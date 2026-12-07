@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!-- WHAT: The four icon drafts (A-D) shown side by side at in-game sizes.
+     WHY:  Kept as design history: option C (the Collector's Card) was chosen and became art/icon.svg. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Collector's Codex: icon options</title>
+<style>
+  body { background: #1b1b1f; color: #e6e6ea; font: 15px/1.4 system-ui, sans-serif; margin: 32px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.lead { color: #a9a9b3; margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .opt { background: #26262c; border-radius: 10px; padding: 18px; }
+  .opt h2 { font-size: 17px; margin: 0 0 4px; }
+  .opt p { color: #b8b8c2; margin: 0 0 14px; font-size: 14px; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .sizes figure { margin: 0; text-align: center; color: #8d8d98; font-size: 12px; }
+  .sizes svg { display: block; margin: 0 auto 4px; }
+  .gah { margin-top: 28px; color: #a9a9b3; }
+</style>
+</head>
+<body>
+<h1>Collector's Codex: icon options</h1>
+<p class="lead">Same tile and gold rim as Global Alt Helper's icon, so the two sit together in the AddOns list. Each shown large, then at 32 and 16 pixels, which is roughly how big it is in game.</p>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26324a"/><stop offset="1" stop-color="#121826"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7dc84"/><stop offset="1" stop-color="#c9962e"/></linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a3b2c"/><stop offset="1" stop-color="#4e1d15"/></linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ff0ff"/><stop offset="1" stop-color="#2c8fd6"/></linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4ead2"/><stop offset="1" stop-color="#d8c8a0"/></linearGradient>
+
+    <!-- A: open book with a gem -->
+    <symbol id="A" viewBox="0 0 256 256">
+      <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+      <path d="M40 76 Q84 60 128 80 Q172 60 216 76 L216 188 Q172 172 128 192 Q84 172 40 188 Z" fill="url(#leather)"/>
+      <path d="M50 80 Q88 68 124 86 L124 182 Q88 166 50 176 Z" fill="url(#card)"/>
+      <path d="M206 80 Q168 68 132 86 L132 182 Q168 166 206 176 Z" fill="url(#card)"/>
+      <path d="M62 102 Q88 94 112 106 M62 122 Q88 114 112 126 M62 142 Q88 134 112 146" stroke="#9c8a62" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M169 98 L192 126 L169 160 L146 126 Z" fill="url(#gem)" stroke="#e8c766" stroke-width="6" stroke-linejoin="round"/>
+    </symbol>
+
+    <!-- B: closed codex with a star clasp -->
+    <symbol id="B" viewBox="0 0 256 256">
+      <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+      <rect x="66" y="44" width="132" height="170" rx="12" fill="#e9e1c8"/>
+      <rect x="58" y="40" width="132" height="170" rx="12" fill="url(#leather)" stroke="#e8c766" stroke-width="6"/>
+      <rect x="58" y="40" width="22" height="170" rx="8" fill="#3a140e"/>
+      <path d="M134 84 L144 110 L171 110 L149 126 L157 152 L134 136 L111 152 L119 126 L97 110 L124 110 Z" fill="url(#gold)"/>
+      <rect x="178" y="112" width="26" height="30" rx="6" fill="url(#gold)"/>
+    </symbol>
+
+    <!-- C: the Collector's Card, tilted, with a star and grade stripe -->
+    <symbol id="C" viewBox="0 0 256 256">
+      <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+      <g transform="rotate(-10 128 128)">
+        <rect x="70" y="40" width="116" height="168" rx="12" fill="url(#card)" stroke="#e8c766" stroke-width="7"/>
+        <rect x="84" y="56" width="88" height="70" rx="6" fill="#26324a"/>
+        <path d="M128 66 L136 86 L157 86 L140 98 L146 118 L128 106 L110 118 L116 98 L99 86 L120 86 Z" fill="url(#gold)"/>
+        <rect x="84" y="140" width="88" height="10" rx="5" fill="#9c8a62"/>
+        <rect x="84" y="160" width="62" height="10" rx="5" fill="#9c8a62"/>
+        <rect x="84" y="180" width="88" height="14" rx="7" fill="#5bd36a"/>
+      </g>
+    </symbol>
+
+    <!-- D: a fan of three set cards (the album) -->
+    <symbol id="D" viewBox="0 0 256 256">
+      <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+      <g transform="rotate(-18 128 210)"><rect x="82" y="52" width="92" height="132" rx="10" fill="#b77a3a" stroke="#1a2130" stroke-width="5"/></g>
+      <g transform="rotate(18 128 210)"><rect x="82" y="52" width="92" height="132" rx="10" fill="#c7ccd6" stroke="#1a2130" stroke-width="5"/></g>
+      <rect x="82" y="46" width="92" height="132" rx="10" fill="url(#gold)" stroke="#1a2130" stroke-width="5"/>
+      <path d="M128 76 L138 102 L165 102 L143 118 L151 144 L128 128 L105 144 L113 118 L91 102 L118 102 Z" fill="#fff6d6"/>
+      <text x="128" y="214" text-anchor="middle" font-family="Georgia, serif" font-size="30" font-weight="bold" fill="#e8c766">B · S · G</text>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="grid">
+  <div class="opt">
+    <h2>A. Open book with a gem</h2>
+    <p>The "Codex" itself: an open book, a collected treasure on the right page. Says "journal of collections".</p>
+    <div class="sizes">
+      <figure><svg width="128" height="128"><use href="#A"/></svg>128</figure>
+      <figure><svg width="32" height="32"><use href="#A"/></svg>32</figure>
+      <figure><svg width="16" height="16"><use href="#A"/></svg>16</figure>
+    </div>
+  </div>
+  <div class="opt">
+    <h2>B. Closed codex with a gold star</h2>
+    <p>A leather-bound book with a gold star and clasp. The boldest shape, so it reads best at small sizes.</p>
+    <div class="sizes">
+      <figure><svg width="128" height="128"><use href="#B"/></svg>128</figure>
+      <figure><svg width="32" height="32"><use href="#B"/></svg>32</figure>
+      <figure><svg width="16" height="16"><use href="#B"/></svg>16</figure>
+    </div>
+  </div>
+  <div class="opt">
+    <h2>C. The Collector's Card</h2>
+    <p>Your favourite part as the icon: a tilted card with a star and a green grade bar.</p>
+    <div class="sizes">
+      <figure><svg width="128" height="128"><use href="#C"/></svg>128</figure>
+      <figure><svg width="32" height="32"><use href="#C"/></svg>32</figure>
+      <figure><svg width="16" height="16"><use href="#C"/></svg>16</figure>
+    </div>
+  </div>
+  <div class="opt">
+    <h2>D. Fan of set cards</h2>
+    <p>Three cards in bronze, silver and gold, like the album's editions. The most "collect them all".</p>
+    <div class="sizes">
+      <figure><svg width="128" height="128"><use href="#D"/></svg>128</figure>
+      <figure><svg width="32" height="32"><use href="#D"/></svg>32</figure>
+      <figure><svg width="16" height="16"><use href="#D"/></svg>16</figure>
+    </div>
+  </div>
+</div>
+
+<p class="gah">These are first drafts: colours, details and mixes (e.g. B's book with D's cards) can all change.</p>
+</body>
+</html>

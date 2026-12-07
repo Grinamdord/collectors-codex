@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    WHAT: Collector's Codex's own icon (option C of art/drafts/icon-options.html): a tilted Collector's Card with a gold
+          star and a green grade bar, on a dark rounded tile with a gold rim.
+    WHY:  The Collector's Card is the addon's centrepiece (owner's pick, 2026-12-06). The tile and rim match Global Alt
+          Helper's icon so the two read as a pair in the AddOns list. Few, bold shapes so it still reads at 16-32 px.
+          Source of truth for tools/build-art.ps1, which renders the in-game TGA and the CurseForge PNG.
+  -->
+  <defs>
+    <!-- WHAT: Tile background gradient (same as GAH's). WHY: Slight depth next to Blizzard's icons. -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26324a"/>
+      <stop offset="1" stop-color="#121826"/>
+    </linearGradient>
+    <!-- WHAT: Gold for the star. WHY: Gold = top grade, the thing collectors chase. -->
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7dc84"/>
+      <stop offset="1" stop-color="#c9962e"/>
+    </linearGradient>
+    <!-- WHAT: Parchment for the card face. WHY: Reads as a collectible card, not a UI panel. -->
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4ead2"/>
+      <stop offset="1" stop-color="#d8c8a0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- WHAT: Rounded tile with a thin gold rim (same shape as GAH's icon). -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+
+  <!-- WHAT: The card, tilted 10 degrees. WHY: The tilt makes it look like a card being shown, not a flat document. -->
+  <g transform="rotate(-10 128 128)">
+    <rect x="70" y="40" width="116" height="168" rx="12" fill="url(#card)" stroke="#e8c766" stroke-width="7"/>
+    <!-- WHAT: Portrait panel with a gold star. -->
+    <rect x="84" y="56" width="88" height="70" rx="6" fill="#26324a"/>
+    <path d="M128 66 L136 86 L157 86 L140 98 L146 118 L128 106 L110 118 L116 98 L99 86 L120 86 Z" fill="url(#gold)"/>
+    <!-- WHAT: Two text lines and a green grade bar. WHY: Hints at the card's details and its grade. -->
+    <rect x="84" y="140" width="88" height="10" rx="5" fill="#9c8a62"/>
+    <rect x="84" y="160" width="62" height="10" rx="5" fill="#9c8a62"/>
+    <rect x="84" y="180" width="88" height="14" rx="7" fill="#5bd36a"/>
+  </g>
+</svg>

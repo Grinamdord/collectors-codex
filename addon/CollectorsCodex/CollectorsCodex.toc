@@ -1,5 +1,6 @@
 ## Interface: 11509, 16001, 20506, 30405, 38002, 40402, 50504, 120105, 120107
 ## Title: Collector's Codex
+## IconTexture: Interface/AddOns/CollectorsCodex/media/icon
 ## Category-enUS: Collections
 ## Notes: Companion to AllTheThings and Global Alt Helper: graded set pieces, set cards, a Collector's Card and a realm-wide collectors' community.
 ## Author: Grinamdord
@@ -12,6 +13,8 @@
 
 # WHAT: Interface list copied from Global Alt Helper's .toc (itself copied from AllTheThings').
 # WHY:  The Codex needs both addons, so it only has to load where they load; a matching list avoids "out of date" flags.
+# WHAT: IconTexture is the addon's own icon (media/icon.tga, built from art/icon.svg by tools/build-art.ps1).
+# WHY:  Shown in the AddOns list and the AddOns menu instead of the game's blank icon.
 # WHAT: Dependencies makes the game refuse to load the Codex without ATT and GAH, and load it after them.
 # WHY:  Collected state comes from ATT and the alts from GAH's saved data; neither can be missing.
 # WHAT: Load order: Core first (namespace, saved data), then the GAH reader, the window, and its pages.
