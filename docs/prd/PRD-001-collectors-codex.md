@@ -171,7 +171,7 @@ The first version includes all of it. The plan is to start big and cut back late
 
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
-| ⬜ | 001 | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) | Addon shell and Roster page | — |
+| ✅ | 001 | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) | Addon shell and Roster page | — |
 | ⬜ | 002 | [#2](https://github.com/Grinamdord/collectors-codex/issues/2) | Check which WoW features work on Forever | — |
 | ⬜ | 003 | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) | Set list and Album page | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) |
 | ⬜ | 004 | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) | Grades, free roll and editions | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |

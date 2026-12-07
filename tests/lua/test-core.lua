@@ -1,0 +1,54 @@
+-- Tests for Core.lua: saved data, the /codex command and the AddOns-menu entry.
+-- Usage: node tests/lua/run.js test-core.lua addon/CollectorsCodex/Core.lua
+local fails, passes = 0, 0
+local function check(name, cond, detail)
+	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
+end
+
+-- WHAT: Stand-ins for the game: an event frame that keeps its handler, the clock, the slash list, chat.
+local handler, registered, frame
+function CreateFrame()
+	frame = { RegisterEvent = function(_, e) registered = e end, UnregisterEvent = function(_, e) registered = nil end,
+		SetScript = function(_, _, fn) handler = fn end }
+	return frame
+end
+local now = 5000
+function time() return now end
+SlashCmdList = {}
+local printed = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) printed[#printed + 1] = s end }
+
+local ns = {}
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+
+check("version set", ns.VERSION == "0.1.0")
+check("/codex registered", SLASH_COLLECTORSCODEX1 == "/codex" and type(SlashCmdList.COLLECTORSCODEX) == "function")
+check("compartment hooks exist", type(CollectorsCodex_OnCompartmentClick) == "function"
+	and type(CollectorsCodex_OnCompartmentEnter) == "function" and type(CollectorsCodex_OnCompartmentLeave) == "function")
+check("waits for its own ADDON_LOADED", registered == "ADDON_LOADED" and CollectorsCodexDB == nil)
+
+-- WHAT: Another addon loading does nothing; this one creates the saved data.
+handler(frame, "ADDON_LOADED", "SomeOtherAddon")
+check("other addon's load ignored", CollectorsCodexDB == nil)
+handler(frame, "ADDON_LOADED", "CollectorsCodex")
+check("saved data created", type(CollectorsCodexDB) == "table" and CollectorsCodexDB.created == 5000
+	and type(CollectorsCodexDB.window) == "table" and CollectorsCodexDB.version == "0.1.0")
+check("stops listening after its load", registered == nil)
+
+-- WHAT: After a /reload the game hands back the saved table; nothing in it is reset.
+CollectorsCodexDB = { created = 1234, window = { page = "roster" }, version = "0.0.9", other = { kept = true } }
+now = 9999
+local db = ns.InitDB()
+check("existing data kept across reload", db.created == 1234 and db.window.page == "roster" and db.other.kept == true)
+check("version updated", db.version == "0.1.0")
+
+-- WHAT: The command opens the window through Window.lua's function, or explains if that file is missing.
+local toggled = 0
+SlashCmdList.COLLECTORSCODEX("")
+check("missing window file reported", #printed == 1 and printed[1]:find("restart", 1, true))
+ns.ToggleWindow = function() toggled = toggled + 1 end
+SlashCmdList.COLLECTORSCODEX("")
+CollectorsCodex_OnCompartmentClick()
+check("command and menu entry toggle the window", toggled == 2)
+
+print(passes .. " passed, " .. fails .. " failed")

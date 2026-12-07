@@ -1,0 +1,64 @@
+-- Collector's Codex: core. Saved data, the /codex command and the AddOns-menu (compartment) entry.
+-- WHAT: `...` gives the addon's folder name and the private table every file of this addon shares.
+-- WHY:  Sharing through `ns` instead of globals keeps the Codex from tainting Blizzard's UI.
+local ADDON_NAME, ns = ...
+
+-- WHAT: The addon's version. WHY: Must match the .toc's "## Version" line; shown in the window title.
+ns.VERSION = "0.1.0"
+
+-- WHAT: Prints one chat line with the addon's coloured prefix.
+-- WHY:  Every message from the Codex is recognisable at a glance in a busy chat frame.
+function ns.Print(text)
+	-- WHAT: DEFAULT_CHAT_FRAME is the main chat window. WHY: The guard keeps tests and early loading from erroring.
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd4a017Collector's Codex|r: " .. tostring(text)) end
+end
+
+-- WHAT: Creates (once) and returns the account-wide saved data table.
+-- WHY:  CollectorsCodexDB is the .toc's SavedVariables, so the game writes it to disk at logout and gives it back at
+--       login; filling in missing parts here means every other file can rely on them existing.
+function ns.InitDB()
+	-- WHAT: Reuse the table the game loaded from disk, or start an empty one on first install.
+	CollectorsCodexDB = CollectorsCodexDB or {}
+	local db = CollectorsCodexDB
+	-- WHAT: When the Codex first ran on this account. WHY: Never overwritten; later issues use it for the free roll.
+	db.created = db.created or time()
+	-- WHAT: Window settings (last page shown). WHY: The window reopens where it was left.
+	db.window = db.window or {}
+	-- WHAT: The version that last wrote this data. WHY: Lets a later version convert old data if its shape changes.
+	db.version = ns.VERSION
+	return db
+end
+
+-- WHAT: Opens or closes the Codex window. WHY: One entry point for the slash command and the AddOns menu.
+local function Toggle()
+	-- WHAT: ns.ToggleWindow is defined by Window.lua. WHY: Guarded so a missing file reports itself instead of erroring.
+	if ns.ToggleWindow then ns.ToggleWindow() else ns.Print("the window file didn't load; restart the game fully.") end
+end
+ns.Toggle = Toggle
+
+-- WHAT: The /codex slash command. WHY: The agreed way to open the window from chat (no minimap button).
+SLASH_COLLECTORSCODEX1 = "/codex"
+SlashCmdList["COLLECTORSCODEX"] = function() Toggle() end
+
+-- WHAT: The AddOns-menu (addon compartment) hooks the .toc names. WHY: They must be globals for the game to find them.
+function CollectorsCodex_OnCompartmentClick() Toggle() end
+function CollectorsCodex_OnCompartmentEnter(_, button)
+	-- WHAT: A short tooltip on the menu entry. WHY: Says what the entry does before it is clicked.
+	if not GameTooltip then return end
+	GameTooltip:SetOwner(button, "ANCHOR_LEFT")
+	GameTooltip:SetText("Collector's Codex")
+	GameTooltip:AddLine("Click to open or close. Also: /codex", 1, 1, 1)
+	GameTooltip:Show()
+end
+function CollectorsCodex_OnCompartmentLeave() if GameTooltip then GameTooltip:Hide() end end
+
+-- WHAT: Sets up the saved data once the game has loaded it (ADDON_LOADED for this addon).
+-- WHY:  Before that event CollectorsCodexDB is still nil, so creating it earlier would wipe the saved copy.
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(self, event, name)
+	-- WHAT: Only react to this addon's own load. WHY: ADDON_LOADED fires once for every addon.
+	if name ~= ADDON_NAME then return end
+	ns.InitDB()
+	self:UnregisterEvent("ADDON_LOADED")
+end)

@@ -1,0 +1,11 @@
+{
+  "name": "collectors-codex-tests",
+  "private": true,
+  "description": "Tests for Collector's Codex. Run: npm install (once, here), then node run-all.js. JSON has no comments: fengari is the Lua engine tests/lua/run.js uses to run the addon's Lua files under Node.",
+  "scripts": {
+    "test": "node run-all.js"
+  },
+  "devDependencies": {
+    "fengari": "0.1.5"
+  }
+}
