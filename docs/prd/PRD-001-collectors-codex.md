@@ -169,8 +169,24 @@ The first version includes all of it. The plan is to start big and cut back late
 
 ## Issues
 
-| Status | Issue | Description | Blocked by |
-|--------|-------|-------------|------------|
+| Status | # | Issue | Description | Blocked by |
+|--------|---|-------|-------------|------------|
+| ⬜ | 001 | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) | Addon shell and Roster page | — |
+| ⬜ | 002 | [#2](https://github.com/Grinamdord/collectors-codex/issues/2) | Check which WoW features work on Forever | — |
+| ⬜ | 003 | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) | Set list and Album page | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) |
+| ⬜ | 004 | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) | Grades, free roll and editions | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
+| ⬜ | 005 | [#5](https://github.com/Grinamdord/collectors-codex/issues/5) | Grade new pieces when obtained | [#2](https://github.com/Grinamdord/collectors-codex/issues/2), [#4](https://github.com/Grinamdord/collectors-codex/issues/4) |
+| ⬜ | 006 | [#6](https://github.com/Grinamdord/collectors-codex/issues/6) | Collector's Card page | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) |
+| ⬜ | 007 | [#7](https://github.com/Grinamdord/collectors-codex/issues/7) | Here page for the current zone | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
+| ⬜ | 008 | [#8](https://github.com/Grinamdord/collectors-codex/issues/8) | Wardrobe page with try-on | [#2](https://github.com/Grinamdord/collectors-codex/issues/2), [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
+| ⬜ | 009 | [#9](https://github.com/Grinamdord/collectors-codex/issues/9) | Luck score for rare and boss drops | [#5](https://github.com/Grinamdord/collectors-codex/issues/5) |
+| ⬜ | 010 | [#10](https://github.com/Grinamdord/collectors-codex/issues/10) | Find other Codex users | [#1](https://github.com/Grinamdord/collectors-codex/issues/1), [#2](https://github.com/Grinamdord/collectors-codex/issues/2) |
+| ⬜ | 011 | [#11](https://github.com/Grinamdord/collectors-codex/issues/11) | View another player's card | [#6](https://github.com/Grinamdord/collectors-codex/issues/6), [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
+| ⬜ | 012 | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) | Realm records and sync | [#5](https://github.com/Grinamdord/collectors-codex/issues/5), [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
+| ⬜ | 013 | [#13](https://github.com/Grinamdord/collectors-codex/issues/13) | Daily Commission, hot zone and streak | [#6](https://github.com/Grinamdord/collectors-codex/issues/6), [#7](https://github.com/Grinamdord/collectors-codex/issues/7) |
+| ⬜ | 014 | [#14](https://github.com/Grinamdord/collectors-codex/issues/14) | Hunt noticeboard | [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
+| ⬜ | 015 | [#15](https://github.com/Grinamdord/collectors-codex/issues/15) | Hall of Fame and monthly seasons | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) |
+| ⬜ | 016 | [#16](https://github.com/Grinamdord/collectors-codex/issues/16) | Review the 3-piece sets | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 
 ## Testing Decisions
 
