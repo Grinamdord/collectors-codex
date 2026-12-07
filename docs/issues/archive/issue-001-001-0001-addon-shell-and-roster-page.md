@@ -1,6 +1,6 @@
 # Issue #1: PRD-001: Addon shell and Roster page
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 001
