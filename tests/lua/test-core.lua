@@ -51,4 +51,13 @@ SlashCmdList.COLLECTORSCODEX("")
 CollectorsCodex_OnCompartmentClick()
 check("command and menu entry toggle the window", toggled == 2)
 
+-- WHAT: "/codex minimap" switches the minimap button instead of the window.
+local switched = 0
+ns.ToggleMinimapButton = function() switched = switched + 1 end
+SlashCmdList.COLLECTORSCODEX("minimap")
+SlashCmdList.COLLECTORSCODEX("  Minimap  ")
+check("/codex minimap switches the button, any case or spacing", switched == 2 and toggled == 2)
+SlashCmdList.COLLECTORSCODEX("something else")
+check("other words still open the window", toggled == 3 and switched == 2)
+
 print(passes .. " passed, " .. fails .. " failed")

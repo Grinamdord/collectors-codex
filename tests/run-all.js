@@ -14,7 +14,7 @@ const ADDON = path.join(ROOT, 'addon', 'CollectorsCodex');
 // WHY:  Explicit, so a new test without a mapping fails loudly instead of being skipped.
 const LUA_TESTS = {
 	'test-core.lua': 'Core.lua', 'test-gahbridge.lua': 'GahBridge.lua', 'test-roster.lua': 'Roster.lua',
-	'test-window.lua': 'Window.lua',
+	'test-window.lua': 'Window.lua', 'test-minimap.lua': 'Minimap.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").

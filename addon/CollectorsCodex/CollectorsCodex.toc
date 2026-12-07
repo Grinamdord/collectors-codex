@@ -17,10 +17,12 @@
 # WHY:  Shown in the AddOns list and the AddOns menu instead of the game's blank icon.
 # WHAT: Dependencies makes the game refuse to load the Codex without ATT and GAH, and load it after them.
 # WHY:  Collected state comes from ATT and the alts from GAH's saved data; neither can be missing.
-# WHAT: Load order: Core first (namespace, saved data), then the GAH reader, the window, and its pages.
+# WHAT: Load order: Core first (namespace, saved data), then the GAH reader, the window, its pages, and the minimap
+#       button (built at login, so its position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
 Core.lua
 GahBridge.lua
 Window.lua
 Roster.lua
+Minimap.lua

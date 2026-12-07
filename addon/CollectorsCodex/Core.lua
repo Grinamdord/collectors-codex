@@ -36,9 +36,19 @@ local function Toggle()
 end
 ns.Toggle = Toggle
 
--- WHAT: The /codex slash command. WHY: The agreed way to open the window from chat (no minimap button).
+-- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button.
+-- WHY:  The agreed way to open the window from chat; the minimap switch lives here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
-SlashCmdList["COLLECTORSCODEX"] = function() Toggle() end
+SlashCmdList["COLLECTORSCODEX"] = function(msg)
+	-- WHAT: The word after /codex, trimmed and lower-cased. WHY: "/codex Minimap " should work too.
+	local word = tostring(msg or ""):match("^%s*(%S*)"):lower()
+	if word == "minimap" then
+		-- WHAT: Guarded like Toggle. WHY: A missing Minimap.lua (no full restart yet) explains itself.
+		if ns.ToggleMinimapButton then ns.ToggleMinimapButton() else ns.Print("the minimap file didn't load; restart the game fully.") end
+	else
+		Toggle()
+	end
+end
 
 -- WHAT: The AddOns-menu (addon compartment) hooks the .toc names. WHY: They must be globals for the game to find them.
 function CollectorsCodex_OnCompartmentClick() Toggle() end
