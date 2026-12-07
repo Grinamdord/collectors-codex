@@ -1,0 +1,203 @@
+# PRD-001: Collector's Codex
+
+**Status:** In Progress
+**Docs Updated:** false
+**Date:** 2026-12-06
+**Author:** Synthesized from design session with the project owner
+
+---
+
+## Problem Statement
+
+Collecting appearances on WoW: Forever is a long, mostly solitary grind. AllTheThings (ATT) says what is missing,
+and Global Alt Helper (GAH) says which alt holds what and where to go. Neither makes collecting *fun* to look at
+or *social*. A finished set looks the same as any other ticked box, there is nothing to show other players, and
+there is no reason to talk to the people farming the same zone.
+
+Addons like The Fishing Log show the other way: invented, game-like flavour (a fish's weight) on top of a real
+activity, cards to fill an album, and a realm-wide community found through a public channel rather than a guild.
+The player wants the same for collecting: sets and alts.
+
+## Solution
+
+A new in-game addon, **Collector's Codex**, which needs ATT and GAH and reads GAH's saved data. It adds:
+
+- **The Collector's Card** (the centrepiece; the window opens on it): one card per account. It shows a rank and
+  title, the alts, the best sets with their grades, the realm records held, the season standing and the daily
+  streak. It can be linked in chat as plain text, and other Codex users can view it.
+- **Grades on set pieces:** every set piece collected gets a condition from 0 to 100 (from "Battered" to
+  "Pristine"), with a small chance of a **Masterwork** roll, like the Fishing Log's fish weights. A set's grade is
+  the average of its pieces' grades; an unfinished set shows a "so far" grade.
+- **Set cards in an album:** one card per set, with an edition (Bronze, Silver, Gold, Masterwork) by grade band.
+- **Zone pages:** for the current zone, the sets that have a piece there, where each piece comes from, who on the
+  realm holds the best grade, and which of the player's alts should come for it.
+- **Roster, Wardrobe and Album pages:** the alts (from GAH), the sets with try-on, and the card collection.
+- **A realm-wide community:** Codex users on the same realm and faction find each other through a public channel
+  and exchange cards, records and hunt notices by whisper. Shared daily and two-hourly goals give everyone the same
+  thing to chase on the same day.
+
+The first version includes all of it. The plan is to start big and cut back later.
+
+## User Stories
+
+### The Collector's Card
+1. As a collector, I want the Codex window to open on my Collector's Card, so that my progress is the first thing I see.
+2. As a collector, I want one card for my whole account, so that every alt's work adds to the same card.
+3. As a collector, I want a rank and title on my card that grow with my collection, so that progress feels like levelling up.
+4. As a collector, I want my best sets and their grades on my card, so that I can show off my finest work.
+5. As a collector, I want the realm records I hold listed on my card, so that others can see what I lead in.
+6. As a collector, I want my season standing on my card, so that I know how I'm doing this month.
+7. As a collector, I want my daily streak on my card, so that I'm encouraged to come back each day.
+8. As a collector, I want my alts listed on my card, so that the card reflects the whole account.
+9. As a collector, I want to link my card in chat as plain text, so that I can share it without special links.
+10. As a collector, I want to right-click a player and choose "View card", so that I can see another Codex user's card.
+11. As a collector, I want to see when another player's card was last updated, so that I know how current it is.
+
+### Grades
+12. As a collector, I want each set piece I collect to get a condition grade from 0 to 100, so that every drop has a little surprise.
+13. As a collector, I want the grade shown with a name (Battered to Pristine), so that it reads like an item description, not a number.
+14. As a collector, I want a rare Masterwork roll, so that some pieces are special to brag about.
+15. As a collector, I want a new copy of a piece to roll again and keep the better grade, so that farming a piece again can still pay off.
+16. As a collector, I want grades from drops, quest rewards, crafting and vendor buys, so that every way of getting a piece counts.
+17. As a collector, I want vendor buys capped lower than earned pieces, so that buying a set doesn't beat farming it.
+18. As a collector, I want a one-time free roll for everything I had already collected when I installed the Codex, so that my past work isn't wasted.
+19. As a collector, I want free-roll grades to count for my own card and set grades but not for realm records, so that records are earned after install.
+20. As a collector, I want grades that others can check from the same inputs, so that the community can trust them.
+21. As a collector, I want to see how a piece was obtained (drop, quest, craft, vendor, free roll), so that the grade has a story.
+22. As a collector, I want a luck score for rare and boss drops (kills against the expected number), so that a lucky or cursed drop is remembered.
+
+### Sets and the album
+23. As a collector, I want sets made of at least 4 commonly named pieces, plus the game's own sets, so that the album holds real sets, not pairs.
+24. As a collector, I want the minimum named-set size to be a setting, so that 3-piece sets can be tried out later.
+25. As a collector, I want a set card for every set, like the Fishing Log's species cards, so that I have an album to fill.
+26. As a collector, I want a set's grade to be the average of its pieces' best grades, so that every piece matters.
+27. As a collector, I want an unfinished set to show a "so far" grade with how many pieces I have, so that I can see where it's heading.
+28. As a collector, I want editions (Bronze, Silver, Gold, Masterwork) by grade band, so that improving a set has visible steps.
+29. As a collector, I want to see each set's realm record (holder, grade, date), so that I know what to beat.
+30. As a collector, I want to sort and filter the album (zone, armour type, edition, finished, missing), so that I can find what to chase.
+
+### Zone pages ("Here")
+31. As a collector, I want the Here page to follow my current zone, so that it's always relevant.
+32. As a collector, I want to see every set that has a piece in this zone, so that I know what's worth doing here.
+33. As a collector, I want each piece's source (mob, quest, vendor, recipe), so that I know how to get it.
+34. As a collector, I want to see who on the realm holds the best grade for these sets, so that I know who I'm competing with.
+35. As a collector, I want to see which of my alts should come here (by armour type and what they still miss), so that I bring the right character.
+36. As a collector, I want the hot zone shown when I'm in it, so that I notice the bonus.
+
+### Roster and Wardrobe
+37. As a collector, I want a Roster page of my alts from GAH's data, so that I can see each one's collecting progress.
+38. As a collector, I want the Roster to show which sets each alt can wear and still miss, so that I can plan.
+39. As a collector, I want a Wardrobe page of sets with a try-on, so that I can see a set before chasing it.
+
+### Community
+40. As a collector, I want to find other Codex users on my realm without joining a guild, so that the community is realm-wide.
+41. As a collector, I want other users' cards and records to reach me automatically, so that I don't have to ask.
+42. As a newcomer, I want to ask for a sync when I first join, so that I get the realm's records straight away.
+43. As a collector, I want record changes announced in a quiet way, so that I notice when someone beats my record.
+44. As a collector, I want a Daily Commission (one set or zone to work on today), the same for everyone, so that we chase the same thing.
+45. As a collector, I want a two-hour hot zone, the same for everyone, so that players gather in one place.
+46. As a collector, I want a hunt-event noticeboard (e.g. "farming Hogger for gloves, join me"), so that I can find company.
+47. As a collector, I want a Hall of Fame (record holders, Masterwork finds, season winners), so that big moments are remembered.
+48. As a collector, I want monthly seasons with standings, so that new players have a fresh chance.
+49. As a collector, I want the addon to stay quiet in combat and in instances, so that it never gets in the way.
+50. As a collector, I want messages sent slowly in the background, so that the server's limit is never hit and chat is never disrupted.
+
+### Settings and safety
+51. As a collector, I want to turn the community features off, so that I can use the Codex alone.
+52. As a collector, I want to hide my card from others, so that I control what I share.
+53. As a collector, I want my grades kept in saved data per account, so that they survive reinstalling characters.
+
+## Implementation Decisions
+
+### Relationship to ATT and GAH
+- Requires ATT and GAH (both listed as dependencies). Reads GAH's saved data read-only (alts, item scan, kills and
+  drops, storage). Never writes to GAH's data.
+- Collected or not comes from ATT, including Forever's own appearance source numbers (the check GAH 0.3.1 added).
+- Its own folder and git repository; no code is copied from GAH beyond what's agreed, and none from The Fishing Log
+  or Overlord ("All Rights Reserved"; ideas only).
+
+### Grades
+- Condition 0–100 with names by band (proposed: Battered 0–19, Worn 20–39, Sturdy 40–59, Fine 60–79,
+  Superb 80–94, Pristine 95–100). Masterwork is a separate flag of about 1%.
+- A grade is derived from fixed inputs (the account's player identifier, the item, the source type and the time of
+  obtaining) through a hash, so the same inputs always give the same grade. Other users can recompute a shared grade
+  from those inputs. This only proves consistency, not that the event happened.
+- Rolled when a set piece is obtained; a later copy rolls again and the better grade is kept, with the first and best
+  dates.
+- Source types: drop, quest reward, crafted, vendor (capped; proposed max 60, no Masterwork), free roll.
+- **Free roll:** once, at first install, for every set piece already collected. Marked as a free roll. Counts for
+  the card and set grades; does **not** count for realm records, which start from the first real obtain after install.
+- A set's grade = the average of its pieces' best grades. Finished set: the grade. Unfinished: a "so far" grade with
+  "n of m pieces".
+- Editions by set grade band (proposed: Bronze < 50, Silver 50–74, Gold 75–94, Masterwork 95+); thresholds tunable.
+- Luck score for rare and boss drops: kills before the drop against the expected number. Kills come from GAH's kill
+  counts; how the expected number is found is open (see Further Notes).
+
+### Sets
+- Sets = groups of at least N commonly named pieces (N a setting, default 4) plus the game's own sets (always
+  included, whatever their size). On the owner's real data that's about 550 sets: 399 named sets of 4+ and the game's
+  sets. 65 named 3-piece sets are left for a later review.
+- The grouping follows GAH's Sets page rules (same name stem, same look counting) so the two addons agree.
+
+### Card
+- One card per account. Rank and title from a collection score (sets finished, grades, records); the formula is a
+  tunable table.
+- Shared with others as a compact summary; full set details are sent only when someone opens the card.
+- Linked in chat as plain text (no custom hyperlinks).
+
+### Community transport
+- Like The Fishing Log's approach (ideas only): join a public channel just to read who else uses the Codex, then talk
+  to each user by addon whisper. Forever refuses addon messages on custom channels.
+- One slow outgoing queue, well under the server's limit (about 10 messages in 10 seconds), shared fairly.
+- Records merge on each client: highest grade wins, earlier date breaks ties. A newcomer asks one or two users for
+  a sync.
+- Daily Commission and the hot zone are derived from the server date and time by a hash, so everyone gets the same
+  without messages.
+- Limits that follow from WoW: only online players, same realm and faction, Codex users only.
+- No sending in combat, in instances, or during chat lockdown; values the game marks as secret are ignored.
+
+### Modules (proposed)
+- **Grade engine** (pure): inputs → grade, band name, Masterwork flag; vendor cap; set average and edition.
+- **Set catalogue** (pure): builds the set list from GAH's item data and ATT's sets, with the minimum-size setting.
+- **Piece tracker:** notices a set piece being obtained and its source type; runs the one-time free roll.
+- **GAH bridge:** reads alts, items, kills and storage from GAH's saved data.
+- **Card model** (pure): score, rank, title, best sets, streak, season standing.
+- **Records** (pure): merge rules, realm records, Hall of Fame, seasons.
+- **Calendar** (pure): Daily Commission and hot zone from the date.
+- **Comms:** channel roster, whisper queue, message encoding, sync.
+- **Pages:** Card, Album, Here, Roster, Wardrobe, Community (noticeboard, Hall of Fame), Settings.
+
+## Issues
+
+| Status | Issue | Description | Blocked by |
+|--------|-------|-------------|------------|
+
+## Testing Decisions
+
+- Test external behaviour only: given inputs, the grade, set average, merged records and daily picks that come out.
+- The pure modules (grade engine, set catalogue, card model, records, calendar, message encoding) get unit tests run
+  under Lua 5.1 with fengari, as in GAH's tests.
+- An optional pass on the owner's real saved data checks the set count and that every collected set piece gets a
+  free roll.
+- In-game checks (HITL) for the piece tracker, pages, and two-player community messaging.
+
+## Out of Scope
+
+- Grades for items that aren't set pieces.
+- Cross-realm or cross-faction community (WoW doesn't allow it).
+- Trading or transferring grades between accounts.
+- A web dashboard page for the Codex (GAH's dashboard may show it later).
+- Proving a grade was really earned (only consistency is checked).
+- Guild-only features (the community is realm-wide by design).
+
+## Further Notes
+
+To check before or during the first issues:
+- **12.x API checks:** the events for loot, quest rewards, crafting and vendor buys (CLEU is forbidden); the
+  right-click "View card" menu; try-on (dressing room) on Forever; joining a public channel and whispering addon
+  messages on Forever.
+- **Luck score:** where the expected number of kills comes from (ATT's drop data, GAH's own drop rates, or a fixed
+  guess per mob type).
+- **3-piece sets:** review the 65 named 3-piece sets with the owner and decide.
+- **Numbers to tune:** grade bands, Masterwork chance, vendor cap, edition thresholds, card score and titles.
+- **Name:** pick the public channel's name and the addon message prefix.

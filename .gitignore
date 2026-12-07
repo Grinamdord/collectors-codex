@@ -1,0 +1,10 @@
+# Local Claude notes and incident reports stay on this machine
+.claude/memory/
+.claude/settings.local.json
+docs/incidents/
+
+# Build output
+dist/
+
+# Test dependencies
+tests/node_modules/
