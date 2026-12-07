@@ -1,6 +1,6 @@
 # Issue #17: PRD-001: Addon icon (the Collector's Card)
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 017
