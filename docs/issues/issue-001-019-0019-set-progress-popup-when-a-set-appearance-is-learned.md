@@ -1,7 +1,9 @@
-# Issue #19: Set-progress popup when a set appearance is learned
+# Issue #19: PRD-001: Set-progress popup when a set appearance is learned
 
 **Status:** open
-**PRD:** N/A
+**Type:** AFK
+**PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
+**PRD Issue #:** 019
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/19
 
 ## Acceptance Criteria
@@ -14,3 +16,8 @@
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-08 — Session start
+Files explored: (to be updated)
+Decisions made: (to be updated)
+Blockers: (to be updated)

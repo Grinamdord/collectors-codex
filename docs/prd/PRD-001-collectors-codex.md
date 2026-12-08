@@ -189,6 +189,7 @@ The first version includes all of it. The plan is to start big and cut back late
 | ⬜ | 016 | [#16](https://github.com/Grinamdord/collectors-codex/issues/16) | Review the 3-piece sets | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ✅ | 017 | [#17](https://github.com/Grinamdord/collectors-codex/issues/17) | Addon icon (the Collector's Card) | — |
 | ✅ | 018 | [#18](https://github.com/Grinamdord/collectors-codex/issues/18) | Minimap button | — |
+| ⬜ | 019 | [#19](https://github.com/Grinamdord/collectors-codex/issues/19) | Set-progress popup when a set appearance is learned | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 
 ## Testing Decisions
 
