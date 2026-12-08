@@ -1,6 +1,6 @@
 # Issue #3: PRD-001: Set list and Album page
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 003
