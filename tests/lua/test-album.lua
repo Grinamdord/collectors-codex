@@ -1,0 +1,176 @@
+-- Tests for Album.lua: filters, sorting, card text, labels, zone line, the cached catalogue and a page refresh.
+-- Usage: node tests/lua/run.js test-album.lua addon/CollectorsCodex/Album.lua
+local fails, passes = 0, 0
+local function check(name, cond, detail)
+	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
+end
+
+-- WHAT: Stand-in frames: every method does nothing except SetText (kept) and the scroll position.
+local function Frame()
+	local f = { texts = {}, scroll = 0 }
+	return setmetatable(f, { __index = function(_, k)
+		if k == "SetText" then return function(self, s) self.text = s end end
+		if k == "GetVerticalScroll" then return function(self) return self.scroll end end
+		if k == "SetVerticalScroll" then return function(self, v) self.scroll = v end end
+		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
+		return function() end
+	end })
+end
+function CreateFrame() return Frame() end
+
+local db = { sets = { minPieces = 4 } }
+local page
+local ns = { InitDB = function() return db end, RegisterPage = function(p) page = p end, ShowPage = function() end }
+-- WHAT: The real catalogue and zone files, loaded beside the Album. WHY: The Album is tested with what it really uses.
+assert(loadfile(ADDON_DIR .. "SetCatalogue.lua"))("CollectorsCodex", ns)
+assert(loadfile(ADDON_DIR .. "Zones.lua"))("CollectorsCodex", ns)
+-- WHAT: Stand-in readers: GAH's items (counting how often they're copied) and ATT (mode and checker).
+local items = {
+	[1] = { n = "Disciple's Gloves", e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 11, k = 2 },
+	[2] = { n = "Disciple's Boots", e = "FEET", c = 4, sc = 1, il = 10, rl = 10, ap = 12, k = 0 },
+	[3] = { n = "Disciple's Robe", e = "ROBE", c = 4, sc = 1, il = 10, rl = 10, ap = 13, k = 0 },
+	[4] = { n = "Disciple's Belt", e = "WAIST", c = 4, sc = 1, il = 10, rl = 10, ap = 14, k = 0 },
+}
+local copies, scannedAt, attMode, owned = 0, 100, "looks", {}
+local alts = { { level = 14 }, { level = 3 } }
+ns.GahBridge = {
+	Alts = function() return alts, true end,
+	ItemsScannedAt = function() return scannedAt end,
+	Items = function() copies = copies + 1; if not items then return nil, {} end; return items, { attCompletionist = false } end,
+}
+ns.AttBridge = { Mode = function() return attMode end, Checker = function() return function(id) return owned[id] end end }
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+local A = ns.Album
+
+-- WHAT: Sets for the pure checks.
+local function set(name, armor, total, collected, lo, hi)
+	return { name = name, key = name, armor = armor, total = total, collected = collected, minLevel = lo, maxLevel = hi, pieces = {} }
+end
+local sets = {
+	set("Zeta", 1, 4, 4, 5, 8),       -- finished cloth, levels 5-8
+	set("Alpha", 3, 8, 2, 25, 32),    -- mail, spans 21-30 and 31-40
+	set("Beta", nil, 3, 0, 55, 60),   -- no armour type ("other")
+	set("Gamma", 4, 6, 5, 42, 48),    -- plate, one piece left
+}
+local function names(list) local t = {}; for i, s in ipairs(list) do t[i] = s.name end; return table.concat(t, ",") end
+local all = { armor = "all", level = "all", show = "all" }
+
+check("no filter keeps everything", #A.Filter(sets, all) == 4)
+check("armour filter", names(A.Filter(sets, { armor = "Mail", level = "all", show = "all" })) == "Alpha")
+check("'other' = no armour type", names(A.Filter(sets, { armor = "other", level = "all", show = "all" })) == "Beta")
+-- WHAT: Each set in one level group only (incident-004). Alpha spans 25-32 but its own level (28) is in 21-30.
+check("a set spanning two ranges is in one group only", names(A.Filter(sets, { armor = "all", level = 3, show = "all" })) == "Alpha"
+	and #A.Filter(sets, { armor = "all", level = 4, show = "all" }) == 0)
+local function lv(rl) return { rl = rl, il = rl + 5 } end
+check("set level = median piece level", A.SetLevel({ pieces = { lv(29), lv(33), lv(31), lv(30), lv(32) } }) == 31)
+check("even count: the lower middle", A.SetLevel({ pieces = { lv(29), lv(30), lv(31), lv(32) } }) == 30)
+check("one odd piece doesn't move it", A.SetLevel({ pieces = { lv(20), lv(41), lv(41), lv(42) } }) == 41)
+check("group of a level", A.GroupOf(1) == 1 and A.GroupOf(30) == 3 and A.GroupOf(31) == 4 and A.GroupOf(60) == 6
+	and A.GroupOf(63) == 6 and A.GroupOf(0) == 1)
+check("finished filter", names(A.Filter(sets, { armor = "all", level = "all", show = "finished" })) == "Zeta")
+
+check("sort by name", names(A.Sort(A.Filter(sets, all), "name")) == "Alpha,Beta,Gamma,Zeta")
+check("sort by most complete", names(A.Sort(A.Filter(sets, all), "complete")) == "Zeta,Gamma,Alpha,Beta")
+check("sort by fewest missing, finished last", names(A.Sort(A.Filter(sets, all), "missing")) == "Gamma,Beta,Alpha,Zeta")
+check("sort by level", names(A.Sort(A.Filter(sets, all), "level")) == "Zeta,Alpha,Gamma,Beta")
+
+-- WHAT: "Within reach": sets whose lowest level is at most the highest character's level + 5.
+check("highest level from alts and the live player", A.HighestLevel(alts, 2) == 14 and A.HighestLevel(alts, 20) == 20
+	and A.HighestLevel({}, nil) == 0)
+check("reach = highest + 5, none when unknown", A.ReachLevel(14) == 19 and A.ReachLevel(0) == nil)
+check("within reach keeps sets starting at or below the reach level",
+	names(A.Sort(A.Filter(sets, { armor = "all", level = "reach", show = "all", reach = 25 }), "name")) == "Alpha,Zeta")
+check("within reach with no known level keeps everything", #A.Filter(sets, { armor = "all", level = "reach", show = "all" }) == 4)
+check("within reach is first, so it's the default", A.OPTIONS.level[1] == "reach" and A.Label("level", "reach") == "Level: Within reach")
+
+local card = A.Card(sets[2])
+check("card text", card.name == "Alpha" and card.armor == "Mail" and card.count == "2 / 8" and card.fill == 0.25
+	and card.level == "Level 25\226\128\14732" and not card.finished)
+check("card for a set with no armour type", A.Card(sets[3]).armor == "Any armour")
+check("finished card reads Complete", A.Card(sets[1]).finished == true and A.Card(sets[1]).count == "Complete")
+
+-- WHAT: The big icon's piece and the icon row.
+local function piece(id, e, ap) return { id = id, e = e, ap = ap, n = "P" .. id } end
+check("main piece is the chest", A.MainPiece({ pieces = { piece(1, "HEAD", 1), piece(2, "CHEST", 2) } }).id == 2)
+check("robe counts as chest", A.MainPiece({ pieces = { piece(1, "FEET", 1), piece(2, "ROBE", 2) } }).id == 2)
+check("no main slot: first piece", A.MainPiece({ pieces = { piece(7, "FINGER", nil), piece(8, "FEET", 1) } }).id == 7)
+
+-- WHAT: Started / not started, search, sidebar groups.
+check("started = some owned, not finished", names(A.Sort(A.Filter(sets, { armor = "all", level = "all", show = "started" }), "name")) == "Alpha,Gamma")
+check("not started = nothing owned", names(A.Filter(sets, { armor = "all", level = "all", show = "none" })) == "Beta")
+sets[2].pieces = { { n = "Bloodmail Gauntlets" } }
+check("search by set name, any case", names(A.Filter(sets, { armor = "all", level = "all", show = "all", search = " zET " })) == "Zeta")
+check("search by a piece's name", names(A.Filter(sets, { armor = "all", level = "all", show = "all", search = "bloodmail" })) == "Alpha")
+check("blank search keeps everything", #A.Filter(sets, { armor = "all", level = "all", show = "all", search = "  " }) == 4)
+local gc = A.GroupCounts(sets, 25)
+check("group counts: finished / total per group", gc.all[1] == 1 and gc.all[2] == 4 and gc.reach[2] == 2 and gc[3][2] == 1
+	and gc[1][1] == 1 and gc[6][2] == 1)
+check("group names", A.GroupName("reach") == "Within reach" and A.GroupName("all") == "All sets"
+	and A.GroupName(3) == "Levels 21\226\128\14730")
+check("summary unfiltered", A.Summary(sets, sets) == "4 sets, 1 finished")
+check("summary filtered", A.Summary({ sets[1] }, sets) == "1 of 4 sets shown, 1 finished")
+
+check("labels", A.Label("armor", "Cloth") == "Armour: Cloth" and A.Label("level", 3) == "Level: 21\226\128\14730"
+	and A.Label("level", "all") == "Level: All" and A.Label("sort", "missing") == "Sort: Fewest missing")
+check("cycle forward and wrap", A.Cycle("sort", "name", 1) == "complete" and A.Cycle("sort", "level", 1) == "name")
+check("cycle back and wrap", A.Cycle("sort", "name", -1) == "level")
+check("zone line names levelling zones for the range", A.ZoneLine(3):find("Levelling zones for 21\226\128\14730: ", 1, true) == 1
+	and A.ZoneLine(3):find("Duskwood", 1, true) and not A.ZoneLine(3):find("Elwynn", 1, true))
+check("no zone line for all levels", A.ZoneLine("all") == "")
+local zl = A.ZoneLine("reach", 14)
+check("within reach line: reach level, highest, zones from highest to reach",
+	zl:find("Sets up to level 19 (highest character 14). Levelling zones for 14\226\128\14719: ", 1, true) == 1
+	and zl:find("Westfall", 1, true) and not zl:find("Duskwood", 1, true), zl)
+check("within reach line with no levels known", A.ZoneLine("reach", 0):find("showing every set", 1, true))
+db.album = { sort = "bogus", level = 3, v = 2 }
+local st = A.Settings()
+check("saved choices kept, bad ones reset", st.sort == "name" and st.level == 3 and st.armor == "all" and st.show == "all")
+db.album = { sort = "level", level = 3 }
+st = A.Settings()
+check("older saved choices switch to within reach once", st.level == "reach" and st.sort == "level" and st.v == 2)
+st.level = "all"
+check("after that the choice is kept", A.Settings().level == "all")
+
+-- WHAT: The cached catalogue.
+local cat = A.Data()
+check("catalogue built from GAH's items", cat and #cat.sets == 1 and cat.sets[1].collected == 1 and copies == 1)
+A.Data()
+check("second open reuses the cache", copies == 1)
+owned[2] = true
+cat = A.Data(true)
+check("a filter click skips the ATT check", cat.sets[1].collected == 1)
+cat = A.Data()
+check("a look collected since is counted on the next open", cat.sets[1].collected == 2)
+db.sets.minPieces = 5
+cat = A.Data()
+check("changing the minimum size rebuilds", copies == 2 and #cat.sets == 0)
+db.sets.minPieces = 4
+A.Data()
+attMode = "items"
+A.Data()
+check("ATT mode change rebuilds", copies == 4)
+scannedAt = 200
+A.Data()
+check("a new GAH scan rebuilds", copies == 5)
+A.ClearCache()
+items = nil
+scannedAt = nil
+local none, why = A.Data()
+check("no GAH item data: says to scan", none == nil and why:find("/gah scanitems", 1, true))
+
+-- WHAT: The page builds and refreshes against stand-in frames without errors.
+items = { [1] = { n = "Disciple's Gloves", e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 11, k = 2 },
+	[2] = { n = "Disciple's Boots", e = "FEET", c = 4, sc = 1, il = 10, rl = 10, ap = 12, k = 0 },
+	[3] = { n = "Disciple's Robe", e = "ROBE", c = 4, sc = 1, il = 10, rl = 10, ap = 13, k = 0 },
+	[4] = { n = "Disciple's Belt", e = "WAIST", c = 4, sc = 1, il = 10, rl = 10, ap = 14, k = 0 } }
+scannedAt, db.album = 300, nil
+check("page registered", page and page.id == "album")
+local f = Frame()
+local ok, err = pcall(page.Build, f)
+check("page builds", ok, err)
+ok, err = pcall(page.Refresh, f)
+check("page refreshes", ok, err)
+check("page summary shown", f.summary and f.summary.text == "1 set, 0 finished", f.summary and f.summary.text)
+check("one card in the list", f.list and #f.list == 1)
+
+print(passes .. " passed, " .. fails .. " failed")

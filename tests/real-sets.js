@@ -1,0 +1,87 @@
+// WHAT: Real-data pass for the set catalogue: builds the sets from this computer's saved GlobalAltHelper.lua with the
+//       Codex's SetCatalogue.lua (run in fengari) and with Global Alt Helper's own web/sets.js, in both counting modes,
+//       and checks they agree set by set (key, pieces, total, collected). Prints the set count at the default minimum.
+// Usage: node tests/real-sets.js <path to GlobalAltHelper.lua> [path to GAH's web folder]
+//        (tests/run-all.js --real finds both itself, so no account folder name is written in the repo.)
+// WHY:  "Grouping follows GAH's Sets page rules so both addons agree" (PRD-001). The Lua copy can drift from sets.js
+//       when either changes; this is what notices. The saved file is private and only on the owner's computer, so the
+//       pass is optional.
+const fs = require('fs');
+const path = require('path');
+const { lua, lauxlib, lualib, to_luastring } = require('fengari');
+
+const [savedFile, gahWeb] = process.argv.slice(2);
+if (!savedFile || !fs.existsSync(savedFile)) { console.log('ERROR no saved file given'); process.exit(1); }
+const ADDON = path.join(__dirname, '..', 'addon', 'CollectorsCodex');
+let fails = 0, passes = 0;
+// WHAT: Same check/summary shape as the Lua tests. WHY: run-all.js reads the "N passed, M failed" line.
+function check(name, cond, detail) {
+	if (cond) passes++; else { fails++; console.log('FAIL ' + name + (detail !== undefined ? ': ' + detail : '')); }
+}
+
+// WHAT: Runs SetCatalogue.lua on the saved file in fengari and returns one "key|pieces|total|collected" line per set.
+// WHY:  The addon file runs exactly as written (no JS rewrite of it), on the same data sets.js sees.
+function luaSets(mode, minPieces) {
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const fwd = p => p.replace(/\\/g, '/');
+	const script = `
+		dofile("${fwd(savedFile)}")
+		local ns = {}
+		assert(loadfile("${fwd(path.join(ADDON, 'SetCatalogue.lua'))}"))("CollectorsCodex", ns)
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "${mode}", minPieces = ${minPieces} })
+		local out = {}
+		for _, s in ipairs(cat.sets) do out[#out + 1] = s.key .. "|" .. #s.pieces .. "|" .. s.total .. "|" .. s.collected end
+		return table.concat(out, "\\n")`;
+	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	return lua.lua_tojsstring(L, -1).split('\n').filter(Boolean);
+}
+
+// WHAT: The same lines from GAH's sets.js, with the same minimum size applied to its named sets.
+function jsSets(mode, minPieces) {
+	const P = require(path.join(gahWeb, 'lua-parse.js'));
+	const S = require(path.join(gahWeb, 'sets.js'));
+	const db = P.parseSavedVariables(fs.readFileSync(savedFile, 'utf8')).GlobalAltHelper;
+	S.setMode(mode);
+	return S.buildSets(db.itemDB.items).filter(s => s.bonus || s.pieces.length >= minPieces)
+		.map(s => `${s.key}|${s.pieces.length}|${s.total}|${s.collected}`);
+}
+
+for (const mode of ['looks', 'items']) {
+	const mine = luaSets(mode, 4);
+	console.log(`${mode}: ${mine.length} sets at the default minimum (4)`);
+	check(`${mode}: some sets built`, mine.length > 0);
+	if (!gahWeb) continue;
+	const theirs = jsSets(mode, 4);
+	const a = new Set(mine), b = new Set(theirs);
+	const onlyMine = mine.filter(x => !b.has(x)), onlyTheirs = theirs.filter(x => !a.has(x));
+	check(`${mode}: same sets as GAH's Sets page`, onlyMine.length === 0 && onlyTheirs.length === 0,
+		`only Codex: ${onlyMine.slice(0, 5).join(', ')} / only GAH: ${onlyTheirs.slice(0, 5).join(', ')}`);
+}
+// WHAT: The Album's level groups on the real sets: each set in exactly one group (incident-004). Prints the sizes.
+// WHY:  A set spanning two ranges once showed in both; the groups' sizes must add up to the whole Album.
+{
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const fwd = p => p.replace(/\\/g, '/');
+	const script = `
+		dofile("${fwd(savedFile)}")
+		local ns = { RegisterPage = function() end }
+		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua" }) do
+			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
+		end
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local sizes, sum = {}, 0
+		for i = 1, #ns.Zones.RANGES do
+			local n = #ns.Album.Filter(cat.sets, { armor = "all", level = i, show = "all" })
+			sizes[i] = n; sum = sum + n
+		end
+		return #cat.sets .. "|" .. sum .. "|" .. table.concat(sizes, ",")`;
+	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	const [all, sum, sizes] = lua.lua_tojsstring(L, -1).split('|');
+	console.log(`level groups (1-10 ... 51-60): ${sizes} sets`);
+	check('every set in exactly one level group', all === sum, `${sum} placed of ${all}`);
+}
+// WHAT: The minimum size moves the count. WHY: Proves the setting is applied (3 keeps more sets than 4).
+check('minimum 3 keeps more sets than 4', luaSets('looks', 3).length > luaSets('looks', 4).length);
+console.log(`${passes} passed, ${fails} failed`);

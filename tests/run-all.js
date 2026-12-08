@@ -1,8 +1,10 @@
 // WHAT: Runs every test: the addon's Lua tests (tests/lua/test-*.lua, each against its addon file) and the
 //       accidental-globals check on every file the .toc loads. Prints one line per test and a summary; exits 1 if
 //       anything failed.
-// Usage: node tests/run-all.js
-// WHY:  One command before every commit and release (same shape as Global Alt Helper's runner).
+// Usage: node tests/run-all.js            fixtures only (works anywhere)
+//        node tests/run-all.js --real     also the real-data pass on this computer's saved GlobalAltHelper.lua
+// WHY:  One command before every commit and release (same shape as Global Alt Helper's runner). --real finds the
+//       saved file by looking through the account folders, so no account folder name is written in the repo (public).
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -14,7 +16,8 @@ const ADDON = path.join(ROOT, 'addon', 'CollectorsCodex');
 // WHY:  Explicit, so a new test without a mapping fails loudly instead of being skipped.
 const LUA_TESTS = {
 	'test-core.lua': 'Core.lua', 'test-gahbridge.lua': 'GahBridge.lua', 'test-roster.lua': 'Roster.lua',
-	'test-window.lua': 'Window.lua', 'test-minimap.lua': 'Minimap.lua',
+	'test-window.lua': 'Window.lua', 'test-minimap.lua': 'Minimap.lua', 'test-setcatalogue.lua': 'SetCatalogue.lua',
+	'test-album.lua': 'Album.lua', 'test-attbridge.lua': 'AttBridge.lua', 'test-zones.lua': 'Zones.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
@@ -51,6 +54,36 @@ for (const file of toc.split(/\r?\n/).map(l => l.trim()).filter(l => /^[^#].*\.l
 	const extra = written === 'none' ? [] : written.split(', ').filter(g => !(ALLOWED_GLOBALS[file] || []).includes(g));
 	const failed = load !== 'ok' || extra.length > 0;
 	results.push({ label: 'globals ' + file, failed, summary: load !== 'ok' ? 'load: ' + load : extra.length ? 'unexpected: ' + extra.join(', ') : 'none', out });
+}
+
+// WHAT: The real saved file for --real: the first GlobalAltHelper.lua under a WoW install's account folders.
+// WHY:  Same search as Global Alt Helper's runner; the account folder is found, never written down.
+function findSaved() {
+	const roots = ['C:\\Program Files (x86)\\World of Warcraft', 'C:\\Program Files\\World of Warcraft'];
+	for (const root of roots) {
+		const acc = path.join(root, '_forever_', 'WTF', 'Account');
+		if (!fs.existsSync(acc)) continue;
+		for (const a of fs.readdirSync(acc)) {
+			const f = path.join(acc, a, 'SavedVariables', 'GlobalAltHelper.lua');
+			if (fs.existsSync(f)) return f;
+		}
+	}
+	return null;
+}
+
+// WHAT: --real: the set catalogue on the real saved file, compared with GAH's own sets.js (GAH_WEB, else a
+//       GlobalAltHelper checkout beside this repository; without it only the set count is reported).
+// WHY:  Optional: the saved file is private and exists only on the owner's computer.
+if (process.argv.includes('--real')) {
+	const saved = findSaved();
+	if (!saved) console.log('--real: no saved GlobalAltHelper.lua found; real-data pass skipped');
+	else {
+		const web = process.env.GAH_WEB || path.join(ROOT, '..', 'GlobalAltHelper', 'web');
+		const args = [path.join(__dirname, 'real-sets.js'), saved];
+		if (fs.existsSync(path.join(web, 'sets.js'))) args.push(web); else console.log('--real: GAH\'s web/sets.js not found; comparison skipped');
+		run('real sets', args);
+		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default/.test(l)).join('\n'));
+	}
 }
 
 for (const r of results) console.log((r.failed ? 'FAIL ' : 'ok   ') + r.label.padEnd(28) + r.summary);

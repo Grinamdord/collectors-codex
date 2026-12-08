@@ -24,6 +24,10 @@ function ns.InitDB()
 	db.created = db.created or time()
 	-- WHAT: Window settings (last page shown). WHY: The window reopens where it was left.
 	db.window = db.window or {}
+	-- WHAT: Set settings; minPieces = the fewest pieces a named set needs (default 4).
+	-- WHY:  PRD-001: 4+ named pieces, kept as a setting so 3-piece sets can be tried later (#16).
+	db.sets = db.sets or {}
+	db.sets.minPieces = db.sets.minPieces or 4
 	-- WHAT: The version that last wrote this data. WHY: Lets a later version convert old data if its shape changes.
 	db.version = ns.VERSION
 	return db
@@ -36,15 +40,36 @@ local function Toggle()
 end
 ns.Toggle = Toggle
 
--- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button.
--- WHY:  The agreed way to open the window from chat; the minimap switch lives here until a Settings page exists.
+-- WHAT: Sets the minimum named-set size from "/codex setsize N" (2 to 10); with no number, says the current one.
+-- WHY:  The setting PRD-001 asks for, reachable until a Settings page exists. Below 2 every pair would be a "set".
+local function SetSize(arg)
+	local db = ns.InitDB()
+	local n = tonumber(arg)
+	if not n then
+		ns.Print("named sets need at least " .. db.sets.minPieces .. " pieces. Change it with /codex setsize N (2 to 10).")
+		return
+	end
+	if n ~= math.floor(n) or n < 2 or n > 10 then ns.Print("setsize must be a whole number from 2 to 10."); return end
+	db.sets.minPieces = n
+	ns.Print("named sets now need at least " .. n .. " pieces. Game sets are always included.")
+	-- WHAT: Redraw the open page. WHY: The Album shows the new set list straight away.
+	if ns.RefreshOpenPage then ns.RefreshOpenPage() end
+end
+ns.SetSize = SetSize
+
+-- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button,
+--       "/codex setsize N" sets the minimum named-set size.
+-- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
-	-- WHAT: The word after /codex, trimmed and lower-cased. WHY: "/codex Minimap " should work too.
-	local word = tostring(msg or ""):match("^%s*(%S*)"):lower()
+	-- WHAT: The word after /codex, trimmed and lower-cased, and what follows it. WHY: "/codex Minimap " should work too.
+	local word, rest = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+	word = word:lower()
 	if word == "minimap" then
 		-- WHAT: Guarded like Toggle. WHY: A missing Minimap.lua (no full restart yet) explains itself.
 		if ns.ToggleMinimapButton then ns.ToggleMinimapButton() else ns.Print("the minimap file didn't load; restart the game fully.") end
+	elseif word == "setsize" then
+		SetSize(rest)
 	else
 		Toggle()
 	end

@@ -70,4 +70,25 @@ GlobalAltHelper = nil
 local _, f4 = B.Alts()
 check("no GAH global: not found", f4 == false)
 
+-- WHAT: GAH's item database (from /gah scanitems): copies of the set fields only, and the scan's info.
+local withItems = { itemDB = { scannedAt = 500, attCompletionist = true, items = {
+	[101] = { n = "Disciple's Gloves", q = 2, e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 11, k = 2,
+		from = { "World Drop > Cloth" }, hunt = { { m = 1 } }, ic = 12345 },
+	[102] = { q = 1 },          -- no name: left out
+	[103] = "not a table",
+} } }
+local beforeItems = dump(withItems)
+local items, info = B.Items(withItems)
+check("items copied with their set fields", items and items[101] and items[101].n == "Disciple's Gloves"
+	and items[101].k == 2 and items[101].ap == 11 and items[101].sc == 1 and items[101].e == "HAND")
+check("big and unused fields left out", items[101].from == nil and items[101].hunt == nil and items[101].ic == nil)
+check("unnamed and broken records left out", items[102] == nil and items[103] == nil)
+check("scan info: ATT mode and scan time", info.attCompletionist == true and info.scannedAt == 500)
+items[101].k = 0
+check("GAH's items unchanged after reading", dump(withItems) == beforeItems)
+check("scan time read cheaply", B.ItemsScannedAt(withItems) == 500)
+local noItems, noInfo = B.Items({ characters = {} })
+check("no item scan: nil", noItems == nil and type(noInfo) == "table" and B.ItemsScannedAt({}) == nil)
+check("item scan with no named items: nil", B.Items({ itemDB = { items = { [1] = { q = 1 } } } }) == nil)
+
 print(passes .. " passed, " .. fails .. " failed")

@@ -3,7 +3,8 @@
 -- WHY:  Later issues add pages (Card, Album, Here, ...) by registering, without changing this file.
 local _, ns = ...
 
-local WIDTH, HEIGHT = 560, 420
+-- WHAT: The window's size. WHY: Wide enough for the Album's sidebar beside five tiles per row (2026-12-07).
+local WIDTH, HEIGHT = 820, 580
 local pages = {}      -- WHAT: Registered pages in tab order. WHY: Tabs are laid out in the order files load.
 local win             -- WHAT: The window, created on first open. WHY: Nothing is built until the player asks for it.
 local current         -- WHAT: The page shown now.
@@ -33,6 +34,11 @@ local function ShowPage(id)
 	ns.InitDB().window.page = id
 end
 ns.ShowPage = ShowPage
+
+-- WHAT: Redraws the page on show, if the window is open. WHY: A setting changed from chat (/codex setsize) shows at once.
+function ns.RefreshOpenPage()
+	if win and win:IsShown() and current then ShowPage(current.id) end
+end
 
 -- WHAT: Makes the tab button and the content frame for one page.
 function ns._AddTab(page, index)

@@ -60,4 +60,19 @@ check("/codex minimap switches the button, any case or spacing", switched == 2 a
 SlashCmdList.COLLECTORSCODEX("something else")
 check("other words still open the window", toggled == 3 and switched == 2)
 
+-- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 4.
+check("minimum set size defaults to 4", ns.InitDB().sets.minPieces == 4)
+local refreshed = 0
+ns.RefreshOpenPage = function() refreshed = refreshed + 1 end
+SlashCmdList.COLLECTORSCODEX("setsize 3")
+check("/codex setsize 3 saves it and redraws", ns.InitDB().sets.minPieces == 3 and refreshed == 1 and toggled == 3)
+printed = {}
+SlashCmdList.COLLECTORSCODEX("SetSize  ")
+check("no number: says the current size", ns.InitDB().sets.minPieces == 3 and printed[1]:find("at least 3", 1, true))
+for _, bad in ipairs({ "1", "11", "2.5", "x" }) do SlashCmdList.COLLECTORSCODEX("setsize " .. bad) end
+check("out-of-range or odd values refused", ns.InitDB().sets.minPieces == 3 and refreshed == 1)
+CollectorsCodexDB.sets.minPieces = 5
+ns.InitDB()
+check("a saved size survives a reload", CollectorsCodexDB.sets.minPieces == 5)
+
 print(passes .. " passed, " .. fails .. " failed")

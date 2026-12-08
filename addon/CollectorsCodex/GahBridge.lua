@@ -68,3 +68,53 @@ function Bridge.Alts(data)
 	table.sort(list, ByLevelThenName)
 	return list, true
 end
+
+-- WHAT: The item-record fields the set catalogue uses (GAH's one/two-letter names, see GAH's ItemScan.lua Record):
+--       n name, q quality, e equip slot, c / sc item class / subclass, il item level, rl required level, set game
+--       item-set number, ap appearance number, k collected (2 own look, 1 same look via another item, 0 no).
+-- WHY:  Copying only these keeps the copy small and leaves GAH's bigger fields (source paths, hunt data) alone.
+local ITEM_FIELDS = { "n", "q", "e", "c", "sc", "il", "rl", "set", "ap", "k" }
+
+-- WHAT: GAH's item database table, or nil. WHY: One place that knows where GAH keeps it.
+local function ItemDB(data)
+	data = data or GahData()
+	local idb = data and type(data.itemDB) == "table" and data.itemDB or nil
+	return idb and type(idb.items) == "table" and idb or nil
+end
+
+-- WHAT: When GAH last scanned its items (nil when it never has). WHY: Lets the Album see a new scan cheaply, without
+--       copying ten thousand records on every refresh.
+function Bridge.ItemsScannedAt(data)
+	local idb = ItemDB(data)
+	return idb and type(idb.scannedAt) == "number" and idb.scannedAt or nil
+end
+
+-- WHAT: GAH's saved item database (`/gah scanitems`) as plain copies: { [itemID] = record }, plus a little about it.
+-- Returns: items (or nil when GAH has none), info = { attCompletionist, scannedAt }.
+-- WHY:  The set catalogue is built from GAH's item scan instead of a scan of the Codex's own. Copies, so nothing the
+--       Codex does can change GAH's saved file. `data` is for tests; in game it is GAH's saved table.
+function Bridge.Items(data)
+	local idb = ItemDB(data)
+	if not idb then return nil, {} end
+	local items, any = {}, false
+	for id, it in pairs(idb.items) do
+		if type(it) == "table" and type(it.n) == "string" then
+			local c = {}
+			-- WHAT: Only numbers and strings are copied. WHY: Same guard as ToAlt: plain values only.
+			for _, f in ipairs(ITEM_FIELDS) do
+				local v = it[f]
+				if type(v) == "number" or type(v) == "string" then c[f] = v end
+			end
+			items[id] = c
+			any = true
+		end
+	end
+	if not any then return nil, {} end
+	local info = {
+		-- WHAT: ATT's mode as GAH last saved it (true = Completionist). WHY: Fallback when ATT can't be asked live.
+		attCompletionist = type(idb.attCompletionist) == "boolean" and idb.attCompletionist or nil,
+		-- WHAT: When GAH last scanned. WHY: The Album rebuilds its sets when a new scan arrives.
+		scannedAt = type(idb.scannedAt) == "number" and idb.scannedAt or nil,
+	}
+	return items, info
+end

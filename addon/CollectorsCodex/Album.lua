@@ -1,0 +1,614 @@
+-- Collector's Codex: the Album page. One card per set, with pieces owned of total, sorted and filtered.
+-- WHAT: A collection journal for sets: a sidebar of level groups with finished/total counts ("Within reach" of the
+--       highest character, all sets, each level range), a search box, Show and Armour chips, a Sort button, and a
+--       grid of tiles (framed icon of the main piece, name, owned / total, bar; finished in gold, not started dark).
+-- WHY:  PRD-001 user stories 25 and 30: an album to fill, and a way to find what to chase. The layout follows the
+--       owner's reference (a collection journal, ideas only, 2026-12-07); level groups replace zones because set
+--       pieces are grouped by level.
+local _, ns = ...
+local Album = {}
+ns.Album = Album
+
+-- ---------------------------------------------------------------------------------------------
+-- Pure parts (tested without the game)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Each control's values in click order, and how each value reads on its button.
+-- WHY:  Click-to-cycle buttons instead of dropdowns: the old dropdown menus were replaced in the 12.x engine, and a
+--       plain button works the same on every client.
+-- WHY (level "reach"): "Within reach" = sets that start at or below the highest character's level plus a margin.
+--       It comes first (the starting view) because most sets are for levels no character has reached yet, and an
+--       Album of mostly empty cards isn't fun to look at (owner, 2026-12-07).
+Album.OPTIONS = {
+	sort = { "name", "complete", "missing", "level" },
+	armor = { "all", "Cloth", "Leather", "Mail", "Plate", "other" },
+	level = { "reach", "all", 1, 2, 3, 4, 5, 6 },
+	show = { "all", "finished", "started", "none" },
+}
+local LABELS = {
+	sort = { name = "Name", complete = "Most complete", missing = "Fewest missing", level = "Level" },
+	armor = { all = "All", other = "Other" },
+	show = { all = "All", finished = "Finished", started = "Started", none = "Not started" },
+}
+
+-- WHAT: A sidebar group's name: "Within reach", "All sets", "Levels 21–30".
+function Album.GroupName(level)
+	if level == "reach" then return "Within reach" end
+	if level == "all" then return "All sets" end
+	local r = ns.Zones.RANGES[level]
+	return "Levels " .. r[1] .. "\226\128\147" .. r[2]
+end
+local TITLES = { sort = "Sort", armor = "Armour", level = "Level", show = "Show" }
+local DASH = "\226\128\147" -- WHAT: An en dash, as UTF-8 bytes. WHY: Lua 5.1 source has no \u escapes.
+
+-- WHAT: Levels above the highest character still counted as "within reach".
+-- WHY:  A few levels of headroom: the next sets to aim for, not only the ones the alts can already wear.
+Album.REACH_MARGIN = 5
+
+-- WHAT: The text "lo–hi" for level range number i. WHY: One format for the button and the zone line.
+local function RangeText(i)
+	local r = ns.Zones.RANGES[i]
+	return r[1] .. DASH .. r[2]
+end
+
+-- WHAT: A control's button text, e.g. "Armour: Cloth".
+function Album.Label(key, value)
+	local v
+	if key == "level" then v = value == "all" and "All" or value == "reach" and "Within reach" or RangeText(value)
+	else v = (LABELS[key] and LABELS[key][value]) or tostring(value) end
+	return TITLES[key] .. ": " .. v
+end
+
+-- WHAT: The highest level among the alts (GAH's saved list) and the character logged in now, or 0 when unknown.
+-- WHY:  The logged-in character may have levelled since GAH last saved it, so its live level counts too.
+function Album.HighestLevel(alts, playerLevel)
+	local top = type(playerLevel) == "number" and playerLevel or 0
+	for _, a in ipairs(alts or {}) do if type(a.level) == "number" and a.level > top then top = a.level end end
+	return top
+end
+
+-- WHAT: The highest set level counted as within reach, or nil when no character level is known.
+-- WHY:  nil makes "Within reach" show everything, so a missing GAH roster never empties the Album.
+function Album.ReachLevel(highest)
+	if not highest or highest <= 0 then return nil end
+	return highest + Album.REACH_MARGIN
+end
+
+-- WHAT: The value after (step 1) or before (step -1) `value` in a control's list, wrapping round.
+function Album.Cycle(key, value, step)
+	local list = Album.OPTIONS[key]
+	local at = 1
+	for i, v in ipairs(list) do if v == value then at = i end end
+	return list[((at - 1 + step) % #list) + 1]
+end
+
+-- WHAT: A set is finished when every piece with a look is collected (and it has at least one).
+local function Finished(s) return s.total > 0 and s.collected >= s.total end
+
+-- WHAT: A set's own level: the median of its pieces' levels (the lower middle one for an even count), cached on the
+--       set; the middle of its level range when it has no pieces.
+-- WHY:  Each set belongs to exactly one level group (incident-004: a set spanning 29-33 was listed under both 21-30
+--       and 31-40). The median is where most of the set is wearable, so one odd low or high piece can't move it.
+function Album.SetLevel(s)
+	if s.level then return s.level end
+	local levels = {}
+	for _, p in ipairs(s.pieces or {}) do levels[#levels + 1] = (ns.SetCatalogue.PieceLevel(p)) end
+	table.sort(levels)
+	if #levels > 0 then s.level = levels[math.floor((#levels + 1) / 2)]
+	else s.level = math.floor(((s.minLevel or 0) + (s.maxLevel or s.minLevel or 0)) / 2) end
+	return s.level
+end
+
+-- WHAT: The level group number (index into Zones.RANGES) a level falls in; below the first or above the last range
+--       goes to that end. WHY: Level 60+ sets join the last range instead of vanishing.
+function Album.GroupOf(level)
+	local ranges = ns.Zones.RANGES
+	for i, r in ipairs(ranges) do if level <= r[2] then return i end end
+	return #ranges
+end
+
+-- WHAT: True when the set's name or one of its pieces' names contains `needle` (already lower-case).
+-- WHY:  Searching "bloodmail" should find the set from any piece, not only by the set's name.
+local function Matches(s, needle)
+	if s.name:lower():find(needle, 1, true) then return true end
+	for _, p in ipairs(s.pieces) do if p.n and p.n:lower():find(needle, 1, true) then return true end end
+	return false
+end
+
+-- WHAT: The sets passing the filters. `opts` = { armor, level, show } as in OPTIONS, plus `reach` (from ReachLevel)
+--       for level "reach" and `search` (any text; empty means none).
+-- WHY:  Armour "other" = sets with no armour type (jewellery, weapons, cloaks only). A set matches a level range when
+--       its own level (SetLevel) is in it, so each set is in one range only. A set is within reach when its lowest
+--       piece is: one piece already wearable makes it worth starting.
+function Album.Filter(sets, opts)
+	local out = {}
+	local range = type(opts.level) == "number" and ns.Zones.RANGES[opts.level] or nil
+	local reach = opts.level == "reach" and opts.reach or nil
+	-- WHAT: The search text, trimmed and lower-case, or nil. WHY: Case doesn't matter; spaces alone mean no search.
+	local needle = type(opts.search) == "string" and opts.search:match("^%s*(.-)%s*$"):lower() or ""
+	if needle == "" then needle = nil end
+	for _, s in ipairs(sets) do
+		local armorName = s.armor and ns.SetCatalogue.ARMOR[s.armor] or "other"
+		local ok = opts.armor == "all" or opts.armor == armorName
+		if ok and range then ok = Album.GroupOf(Album.SetLevel(s)) == opts.level end
+		if ok and reach then ok = (s.minLevel or 0) <= reach end
+		if ok and opts.show == "finished" then ok = Finished(s) end
+		if ok and opts.show == "started" then ok = s.collected > 0 and not Finished(s) end
+		if ok and opts.show == "none" then ok = s.collected == 0 end
+		if ok and needle then ok = Matches(s, needle) end
+		if ok then out[#out + 1] = s end
+	end
+	return out
+end
+
+-- WHAT: Finished and total sets in each sidebar group (Within reach, All, each level range), whatever the other
+--       filters. Returns { [level value] = { finished, total } }.
+-- WHY:  The sidebar shows how far along each group is, like an album's index; the counts stay put while filtering.
+function Album.GroupCounts(sets, reach)
+	local out = {}
+	for _, level in ipairs(Album.OPTIONS.level) do
+		local list = Album.Filter(sets, { armor = "all", level = level, show = "all", reach = reach })
+		local done = 0
+		for _, s in ipairs(list) do if Finished(s) then done = done + 1 end end
+		out[level] = { done, #list }
+	end
+	return out
+end
+
+-- WHAT: Sorts the list in place: "name", "complete" (share owned, highest first), "missing" (fewest pieces left
+--       first, finished sets last), "level" (lowest first). Name breaks every tie.
+-- WHY:  "Fewest missing" puts finished sets last because they have nothing left to chase.
+function Album.Sort(list, by)
+	local function name(a, b) return a.name:lower() < b.name:lower() end
+	local function share(s) return s.total > 0 and s.collected / s.total or 0 end
+	local function left(s) return Finished(s) and math.huge or (s.total - s.collected) end
+	table.sort(list, function(a, b)
+		if by == "complete" and share(a) ~= share(b) then return share(a) > share(b) end
+		if by == "missing" and left(a) ~= left(b) then return left(a) < left(b) end
+		-- WHAT: By the set's own level. WHY: The same level that places it in a sidebar group.
+		if by == "level" and Album.SetLevel(a) ~= Album.SetLevel(b) then return Album.SetLevel(a) < Album.SetLevel(b) end
+		if a.name:lower() ~= b.name:lower() then return name(a, b) end
+		return a.key < b.key
+	end)
+	return list
+end
+
+-- WHAT: What one card shows: name, armour type, level, "owned / total" ("Complete" when finished), finished flag and
+--       the bar's fill (0 to 1).
+function Album.Card(s)
+	local finished = Finished(s)
+	local lvl = s.minLevel == s.maxLevel and tostring(s.minLevel or "?") or ((s.minLevel or "?") .. DASH .. (s.maxLevel or "?"))
+	return {
+		name = s.name,
+		armor = s.armor and ns.SetCatalogue.ARMOR[s.armor] or "Any armour",
+		level = "Level " .. lvl,
+		-- WHAT: "Complete" instead of "6 / 6". WHY: A finished set should read as an achievement, not a sum.
+		count = finished and "Complete" or (s.collected .. " / " .. s.total),
+		finished = finished,
+		fill = s.total > 0 and s.collected / s.total or 0,
+	}
+end
+
+-- WHAT: The piece pictured large on the card: the chest (or robe), else the legs, head or shoulders, else the first.
+-- WHY:  The chest shows most of a set's look; the order falls back to the next most telling slot.
+local MAIN_SLOTS = { "CHEST", "ROBE", "LEGS", "HEAD", "SHOULDER" } -- WHAT: GAH's slot names (INVTYPE_ removed).
+-- WHAT: Returns that piece (the first match in MAIN_SLOTS order).
+function Album.MainPiece(s)
+	for _, slot in ipairs(MAIN_SLOTS) do
+		for _, p in ipairs(s.pieces) do if p.e == slot then return p end end
+	end
+	return s.pieces[1]
+end
+
+-- WHAT: The line above the cards: "558 sets, 37 finished", or "120 of 558 sets shown, 10 finished" when filtered.
+function Album.Summary(shown, all)
+	local done = 0
+	for _, s in ipairs(shown) do if Finished(s) then done = done + 1 end end
+	-- WHAT: "1 set" / "N sets". WHY: Reads naturally when a filter leaves one set.
+	local head = #shown == #all and (#all .. (#all == 1 and " set" or " sets")) or (#shown .. " of " .. #all .. " sets shown")
+	return head .. ", " .. done .. " finished"
+end
+
+-- WHAT: The line under the summary: for "Within reach", the reach level and the levelling zones from the highest
+--       character up to it; for a range, that range's levelling zones; "" for all levels.
+-- WHY:  "Levelling zones", not "zones for the sets": most set pieces are world drops from any monster of about the
+--       right level, so the zones say where to level, not where a set drops (owner, 2026-12-07).
+function Album.ZoneLine(level, highest)
+	if level == "all" then return "" end
+	if level == "reach" then
+		local reach = Album.ReachLevel(highest)
+		if not reach then return "No character levels known yet: showing every set." end
+		local lo = math.max(1, highest)
+		return "Sets up to level " .. reach .. " (highest character " .. highest .. "). Levelling zones for "
+			.. lo .. DASH .. reach .. ": " .. table.concat(ns.Zones.ForRange(lo, reach), ", ")
+	end
+	return "Levelling zones for " .. RangeText(level) .. ": "
+		.. table.concat(ns.Zones.ForRange(ns.Zones.RANGES[level][1], ns.Zones.RANGES[level][2]), ", ")
+end
+
+-- WHAT: The Album's saved control choices, created with defaults. WHY: The Album reopens filtered as it was left.
+-- The settings version (`v`): 2 added "Within reach".
+function Album.Settings()
+	local db = ns.InitDB()
+	db.album = db.album or {}
+	local a = db.album
+	-- WHAT: Saved choices from before "Within reach" existed switch to it once. WHY: It's the new starting view; after
+	--       that the owner's own choice is kept.
+	if a.v ~= 2 then a.level, a.v = "reach", 2 end
+	for key, list in pairs(Album.OPTIONS) do
+		-- WHAT: A saved value no longer in the list falls back to the first. WHY: Old saved data can't break the page.
+		local valid = false
+		for _, v in ipairs(list) do if v == a[key] then valid = true end end
+		if not valid then a[key] = list[1] end
+	end
+	return a
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Data: the set catalogue, cached
+-- ---------------------------------------------------------------------------------------------
+
+local cache -- WHAT: { key, cat } for the last build. WHY: Grouping ~10,000 items is done once, not on every open.
+
+-- WHAT: The current set catalogue, rebuilt when ATT's mode, the minimum size or GAH's item scan changes; then, unless
+--       `skipCheck`, every piece not yet owned is re-checked with ATT. Returns the catalogue, or nil and the text to
+--       show instead.
+-- WHY:  Looks collected while playing show the next time the Album opens, without regrouping. A filter click only
+--       re-sorts what is already known, so it skips the ATT check (thousands of lookups) and stays instant.
+function Album.Data(skipCheck)
+	local minPieces = ns.InitDB().sets.minPieces
+	-- WHAT: The cache key: counting mode, minimum size, GAH's scan time. WHY: Any of them changes the set list.
+	--       The mode falls back to GAH's saved one (kept from the last build) when ATT can't be asked live.
+	local function KeyFor(saved)
+		return ns.AttBridge.Mode(saved) .. ":" .. minPieces .. ":" .. tostring(ns.GahBridge.ItemsScannedAt())
+	end
+	if not cache or cache.key ~= KeyFor(cache.savedMode) then
+		local items, info = ns.GahBridge.Items()
+		-- WHAT: GAH has no item scan yet. WHY: The sets come from GAH's scan; say how to make one.
+		if not items then return nil, "Global Alt Helper has no item data yet. Type /gah scanitems once, then reopen the Album." end
+		local mode = ns.AttBridge.Mode(info.attCompletionist)
+		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist,
+			cat = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces }) }
+	end
+	if not skipCheck then ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker()) end
+	return cache.cat
+end
+
+-- WHAT: Forgets the cached catalogue. WHY: Tests start clean; a later "rescan" button can use it too.
+function Album.ClearCache() cache = nil end
+
+-- ---------------------------------------------------------------------------------------------
+-- Frames
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Layout sizes. The sidebar on the left; the controls, summary and tile grid to its right.
+local SIDE_W, SIDE_ROW_H = 190, 26
+local MAIN_X = SIDE_W + 12 -- WHAT: Where the right-hand part starts.
+local COLS, TILE_W, TILE_H, GAP = 5, 104, 124, 8
+local ROW_H = TILE_H + GAP
+-- WHAT: Tile rows kept as frames. WHY: The grid shows about three rows; one spare covers a part-scrolled view.
+local POOL_ROWS = 4
+local ICON = 44
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark" -- WHAT: Shown while an item's icon isn't known.
+local GOLD, GREY_EDGE = { 1, 0.82, 0 }, { 0.32, 0.30, 0.26 }
+
+-- WHAT: An item's icon (a texture file number) from its item number.
+-- WHY:  The game knows every item's icon without a server round trip; the 12.x engine has C_Item.GetItemIconByID,
+--       older clients the global GetItemIcon.
+local function ItemIcon(id)
+	local f = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+	local icon = f and id and f(id)
+	return icon or QUESTION
+end
+
+-- WHAT: Four 1-pixel edges round a frame, returned as a list so they can be recoloured together.
+-- WHY:  A plain border without a backdrop template (BackdropTemplate differs between client versions).
+local function Border(f, layer)
+	local edges = {}
+	local function edge(p1, p2, w, h)
+		local t = f:CreateTexture(nil, layer or "BORDER")
+		t:SetPoint(p1); t:SetPoint(p2)
+		if w then t:SetWidth(w) else t:SetHeight(h) end
+		edges[#edges + 1] = t
+	end
+	edge("TOPLEFT", "TOPRIGHT", nil, 1); edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+	edge("TOPLEFT", "BOTTOMLEFT", 1, nil); edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+	return edges
+end
+-- WHAT: Colours every edge of a Border at once. WHY: Selected, finished and plain states swap the whole border.
+local function Paint(edges, c) for _, e in ipairs(edges) do e:SetColorTexture(c[1], c[2], c[3], 1) end end
+
+-- WHAT: Hides the game tooltip. WHY: One OnLeave handler shared by every chip and tile.
+local function HideTooltip() if GameTooltip then GameTooltip:Hide() end end
+
+-- WHAT: A flat button (dark fill, thin border, label) that shows when it is the selected one: gold border and text.
+-- WHY:  Used for the sidebar groups and the filter chips; one look for "this is the current choice" everywhere.
+local function Chip(parent, w, h, onClick)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(w, h)
+	b.bg = b:CreateTexture(nil, "BACKGROUND")
+	b.bg:SetAllPoints()
+	b.edges = Border(b)
+	b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.label:SetPoint("LEFT", 8, 0)
+	b.label:SetPoint("RIGHT", -8, 0)
+	b.label:SetJustifyH("LEFT")
+	b.label:SetWordWrap(false)
+	b.right = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.right:SetPoint("RIGHT", -8, 0)
+	b:SetScript("OnClick", onClick)
+	-- WHAT: A light lift on hover. WHY: Shows the chip can be clicked.
+	b:SetScript("OnEnter", function(self) if not self.selected then self.bg:SetColorTexture(0.2, 0.19, 0.17, 0.95) end end)
+	b:SetScript("OnLeave", function(self) if not self.selected then self.bg:SetColorTexture(0.1, 0.1, 0.1, 0.9) end end)
+	return b
+end
+
+-- WHAT: Draws a chip selected or not.
+local function Select(b, on)
+	b.selected = on
+	b.bg:SetColorTexture(on and 0.24 or 0.1, on and 0.2 or 0.1, on and 0.08 or 0.1, on and 0.95 or 0.9)
+	Paint(b.edges, on and GOLD or GREY_EDGE)
+	if on then b.label:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else b.label:SetTextColor(0.95, 0.95, 0.95) end
+end
+
+-- WHAT: The tooltip for a tile: name, armour and level, then each piece with its icon, green when owned.
+-- WHY:  Shows which pieces are still missing without leaving the Album; the icons match the bags.
+local function TileTooltip(tile)
+	local s = tile.set
+	if not s or not GameTooltip then return end
+	local t = Album.Card(s)
+	GameTooltip:SetOwner(tile, "ANCHOR_RIGHT")
+	GameTooltip:SetText(s.name)
+	GameTooltip:AddLine(t.armor .. ", " .. t.level:lower() .. (s.levelGuessed and " (estimated)" or ""), 0.8, 0.8, 0.8)
+	GameTooltip:AddLine(t.count, 1, 0.82, 0)
+	local mode = Album.mode or "looks"
+	for _, p in ipairs(s.pieces) do
+		if p.ap ~= nil then
+			local text = "|T" .. ItemIcon(p.id) .. ":16:16|t " .. p.n
+			if ns.SetCatalogue.IsCollected(p, mode) then GameTooltip:AddLine(text, 0.3, 1, 0.3)
+			else GameTooltip:AddLine(text, 0.55, 0.55, 0.55) end
+		end
+	end
+	GameTooltip:Show()
+end
+
+-- WHAT: Makes one tile: dark panel and border, framed icon, name (two lines), count, progress bar.
+local function NewTile(parent)
+	local c = CreateFrame("Frame", nil, parent)
+	c:SetSize(TILE_W, TILE_H)
+	c.bg = c:CreateTexture(nil, "BACKGROUND")
+	c.bg:SetAllPoints()
+	c.edges = Border(c)
+	-- WHAT: The icon sits in a black slot with its own border, like an item slot.
+	local slot = CreateFrame("Frame", nil, c)
+	slot:SetSize(ICON + 6, ICON + 6)
+	slot:SetPoint("TOP", 0, -10)
+	local slotBg = slot:CreateTexture(nil, "BACKGROUND")
+	slotBg:SetAllPoints()
+	slotBg:SetColorTexture(0, 0, 0, 1)
+	c.slotEdges = Border(slot)
+	c.icon = slot:CreateTexture(nil, "ARTWORK")
+	c.icon:SetSize(ICON, ICON)
+	c.icon:SetPoint("CENTER")
+	-- WHAT: Trim the icon's built-in edge. WHY: Game icons carry a light rim that looks messy inside a slot border.
+	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	c.name = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	c.name:SetPoint("TOP", slot, "BOTTOM", 0, -6)
+	c.name:SetWidth(TILE_W - 10)
+	c.name:SetHeight(24)
+	c.name:SetJustifyH("CENTER")
+	c.name:SetJustifyV("TOP")
+	-- WHAT: At most two lines, cut with "...". WHY: A long set name must not run into the count below.
+	if c.name.SetMaxLines then c.name:SetMaxLines(2) end
+	c.count = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	c.count:SetPoint("BOTTOM", 0, 13)
+	local track = c:CreateTexture(nil, "ARTWORK")
+	track:SetColorTexture(0.22, 0.21, 0.19, 1)
+	track:SetPoint("BOTTOMLEFT", 8, 6)
+	track:SetSize(TILE_W - 16, 4)
+	c.fill = c:CreateTexture(nil, "OVERLAY")
+	c.fill:SetPoint("BOTTOMLEFT", 8, 6)
+	c.fill:SetHeight(4)
+	c:EnableMouse(true)
+	c:SetScript("OnEnter", TileTooltip)
+	c:SetScript("OnLeave", HideTooltip)
+	return c
+end
+
+-- WHAT: Fills a tile from a set.
+-- WHY:  Three looks: finished (gold border, warm panel, gold name, "Complete"), started (normal), not started (dark,
+--       shadowed icon and dim name, kept readable: the owner wants the names visible, 2026-12-07).
+local function FillTile(c, s)
+	local t = Album.Card(s)
+	c.set = s
+	c.name:SetText(t.name)
+	c.count:SetText(t.count)
+	local main = Album.MainPiece(s)
+	c.icon:SetTexture(ItemIcon(main and main.id))
+	local started = s.collected > 0
+	c.icon:SetDesaturated(not started)
+	if started then c.icon:SetVertexColor(1, 1, 1) else c.icon:SetVertexColor(0.35, 0.35, 0.35) end
+	if t.finished then
+		c.bg:SetColorTexture(0.2, 0.15, 0.05, 0.95)
+		Paint(c.edges, GOLD); Paint(c.slotEdges, GOLD)
+		c.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+		c.count:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+	else
+		c.bg:SetColorTexture(0.11, 0.105, 0.1, 0.92)
+		Paint(c.edges, GREY_EDGE); Paint(c.slotEdges, { 0.4, 0.38, 0.33 })
+		if started then c.name:SetTextColor(0.95, 0.95, 0.95) else c.name:SetTextColor(0.6, 0.6, 0.6) end
+		c.count:SetTextColor(0.7, 0.7, 0.7)
+	end
+	-- WHAT: Bar width by share owned (a sliver at 0 so the bar never vanishes); gold when finished, green otherwise.
+	c.fill:SetWidth(math.max(1, (TILE_W - 16) * t.fill))
+	if t.finished then c.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else c.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
+end
+
+-- WHAT: Places the pooled tiles on the rows now in view. WHY: 558 sets would be 558 frames; drawing only what is
+--       visible keeps the window light and scrolling smooth.
+local function Layout(frame)
+	local list = frame.list or {}
+	local first = math.floor((frame.scroll:GetVerticalScroll() or 0) / ROW_H)
+	for j = 0, POOL_ROWS - 1 do
+		local row = first + j
+		for col = 0, COLS - 1 do
+			local tile = frame.tiles[j * COLS + col + 1]
+			local s = list[row * COLS + col + 1]
+			if s then
+				tile:ClearAllPoints()
+				tile:SetPoint("TOPLEFT", col * (TILE_W + GAP), -row * ROW_H)
+				FillTile(tile, s)
+				tile:Show()
+			else
+				tile.set = nil
+				tile:Hide()
+			end
+		end
+	end
+end
+
+-- WHAT: Redraws after a filter change: back to the top, and without the ATT re-check (see Album.Data).
+local function Refilter(frame)
+	frame.scroll:SetVerticalScroll(0)
+	frame.filterOnly = true
+	ns.ShowPage("album")
+end
+
+-- WHAT: A row of chips for one control (`key` in OPTIONS), left to right from (x, y); widths by label length.
+local function ChipRow(frame, key, x, y, labels)
+	frame.chips[key] = {}
+	for _, value in ipairs(Album.OPTIONS[key]) do
+		local text = labels[value] or tostring(value)
+		-- WHAT: Width from the label's length. WHY: Short labels get small chips, as in a tab strip.
+		local w = 18 + 7 * #text
+		local b = Chip(frame, w, 22, function()
+			Album.Settings()[key] = value
+			Refilter(frame)
+		end)
+		b:SetPoint("TOPLEFT", x, y)
+		b.label:SetText(text)
+		b.label:SetJustifyH("CENTER")
+		b.value = value
+		x = x + w + 4
+		frame.chips[key][#frame.chips[key] + 1] = b
+	end
+	return x
+end
+
+-- WHAT: Builds the page's widgets (once): the sidebar of groups, the search box, the Show and Armour chips, the Sort
+--       button, the summary and zone lines, and the tile grid.
+local function Build(frame)
+	-- WHAT: The sidebar: a dark panel with a header and one chip per level group.
+	local side = CreateFrame("Frame", nil, frame)
+	side:SetPoint("TOPLEFT", 0, 0)
+	side:SetPoint("BOTTOMLEFT", 0, 0)
+	side:SetWidth(SIDE_W)
+	local sideBg = side:CreateTexture(nil, "BACKGROUND")
+	sideBg:SetAllPoints()
+	sideBg:SetColorTexture(0.06, 0.06, 0.06, 0.85)
+	Paint(Border(side), GREY_EDGE)
+	local head = side:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	head:SetPoint("TOPLEFT", 10, -10)
+	head:SetText("Sets")
+	frame.sideCount = side:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	frame.sideCount:SetPoint("TOPRIGHT", -10, -12)
+	frame.groups = {}
+	for i, level in ipairs(Album.OPTIONS.level) do
+		local b = Chip(side, SIDE_W - 12, SIDE_ROW_H - 2, function()
+			Album.Settings().level = level
+			Refilter(frame)
+		end)
+		b:SetPoint("TOPLEFT", 6, -36 - (i - 1) * SIDE_ROW_H)
+		b.label:SetText(Album.GroupName(level))
+		b.value = level
+		frame.groups[i] = b
+	end
+
+	-- WHAT: First control row: search box, then the Show chips.
+	frame.chips = {}
+	local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
+	search:SetSize(170, 22)
+	search:SetPoint("TOPLEFT", MAIN_X + 6, 0)
+	search:SetAutoFocus(false)
+	-- WHAT: Filter as you type. WHY: HookScript keeps the template's own placeholder and clear-button handling.
+	search:HookScript("OnTextChanged", function(self)
+		frame.searchText = self:GetText()
+		Refilter(frame)
+	end)
+	frame.search = search
+	ChipRow(frame, "show", MAIN_X + 186, 0, LABELS.show)
+	-- WHAT: Second row: the Armour chips, then the Sort button (left-click forward, right-click back).
+	local x = ChipRow(frame, "armor", MAIN_X, -28, { all = "All armour", other = "Other" })
+	local sort = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	sort:SetSize(150, 22)
+	sort:SetPoint("TOPLEFT", x + 8, -28)
+	sort:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	sort:SetScript("OnClick", function(_, mouse)
+		local a = Album.Settings()
+		a.sort = Album.Cycle("sort", a.sort, mouse == "RightButton" and -1 or 1)
+		Refilter(frame)
+	end)
+	frame.sort = sort
+
+	frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.summary:SetPoint("TOPLEFT", MAIN_X, -58)
+	frame.zones = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.zones:SetPoint("TOPLEFT", MAIN_X, -74)
+	frame.zones:SetPoint("RIGHT", -4, 0)
+	frame.zones:SetJustifyH("LEFT")
+
+	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", MAIN_X, -104)
+	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
+	frame.content = CreateFrame("Frame", nil, scroll)
+	-- WHAT: Exactly the tiles' width (no gap after the last column). WHY: Fits the scroll area without overflowing it.
+	frame.content:SetSize(COLS * TILE_W + (COLS - 1) * GAP, 1)
+	scroll:SetScrollChild(frame.content)
+	-- WHAT: Re-place the tiles whenever the view scrolls. WHY: HookScript keeps the template's own scroll handling.
+	scroll:HookScript("OnVerticalScroll", function() Layout(frame) end)
+	frame.scroll = scroll
+	frame.tiles = {}
+	for i = 1, POOL_ROWS * COLS do frame.tiles[i] = NewTile(frame.content) end
+end
+
+-- WHAT: Fills the page: current sets, filtered and sorted by the saved choices. WHY: Called each time it is shown.
+local function Refresh(frame)
+	local a = Album.Settings()
+	for _, key in ipairs({ "show", "armor" }) do
+		for _, b in ipairs(frame.chips[key]) do Select(b, b.value == a[key]) end
+	end
+	for _, b in ipairs(frame.groups) do Select(b, b.value == a.level) end
+	frame.sort:SetText(Album.Label("sort", a.sort))
+	-- WHAT: The highest character level: GAH's saved alts and the one logged in now.
+	local highest = Album.HighestLevel(ns.GahBridge.Alts(), UnitLevel and UnitLevel("player") or nil)
+	local reach = Album.ReachLevel(highest)
+	frame.zones:SetText(Album.ZoneLine(a.level, highest))
+	local cat, why = Album.Data(frame.filterOnly)
+	frame.filterOnly = nil
+	if not cat then
+		frame.summary:SetText(why)
+		frame.sideCount:SetText("")
+		for _, b in ipairs(frame.groups) do b.right:SetText("") end
+		frame.list = {}
+		frame.content:SetHeight(1)
+		Layout(frame)
+		return
+	end
+	-- WHAT: The counting mode, for the tile tooltips. WHY: "Owned" in the tooltip must match the count on the tile.
+	Album.mode = cat.mode
+	-- WHAT: Each group's "finished/total", and the whole Album's finished count in the header.
+	local counts = Album.GroupCounts(cat.sets, reach)
+	for _, b in ipairs(frame.groups) do
+		local n = counts[b.value]
+		b.right:SetText(n[1] .. "/" .. n[2])
+	end
+	frame.sideCount:SetText(counts.all[1] .. " finished")
+	local list = Album.Sort(Album.Filter(cat.sets, { armor = a.armor, level = a.level, show = a.show, reach = reach,
+		search = frame.searchText }), a.sort)
+	frame.list = list
+	frame.summary:SetText(Album.Summary(list, cat.sets))
+	frame.content:SetHeight(math.max(1, math.ceil(#list / COLS) * ROW_H))
+	Layout(frame)
+end
+
+ns.RegisterPage({ id = "album", title = "Album", Build = Build, Refresh = Refresh })
