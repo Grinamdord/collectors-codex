@@ -1,6 +1,6 @@
 # Issue #19: PRD-001: Set-progress popup when a set appearance is learned
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 019
