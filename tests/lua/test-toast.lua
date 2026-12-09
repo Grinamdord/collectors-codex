@@ -1,0 +1,109 @@
+-- Tests for Toast.lua: which sets moved, the panel's contents, batching, combat waiting, chat lines and the click.
+-- Usage: node tests/lua/run.js test-toast.lua addon/CollectorsCodex/Toast.lua
+local fails, passes = 0, 0
+local function check(name, cond, detail)
+	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
+end
+
+-- WHAT: Stand-in frames that keep their scripts, shown state, height and texts; other methods do nothing.
+local frames = {}
+local function Frame()
+	local f = { scripts = {}, shown = true }
+	frames[#frames + 1] = f
+	return setmetatable(f, { __index = function(_, k)
+		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+		if k == "Show" then return function(self) self.shown = true end end
+		if k == "Hide" then return function(self) self.shown = false end end
+		if k == "IsShown" then return function(self) return self.shown end end
+		if k == "SetText" then return function(self, s) self.text = s end end
+		if k == "SetHeight" then return function(self, h) self.height = h end end
+		if k == "IsMouseOver" then return function() return false end end
+		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
+		return function() end
+	end })
+end
+function CreateFrame() return Frame() end
+UIParent = {}
+-- WHAT: A timer that runs only when the test says so. WHY: Batching is checked without waiting real seconds.
+local timers = {}
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+local function RunTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
+local combat = false
+function InCombatLockdown() return combat end
+
+-- WHAT: A catalogue the test changes by hand, behind a stand-in Album.
+local function set(key, name, total, collected) return { key = key, name = name, total = total, collected = collected, pieces = {} } end
+local cat = { mode = "looks", minPieces = 4, sets = { set("a", "Archer's", 10, 4), set("b", "Brigand's", 4, 3), set("c", "Cutthroat's", 8, 0) } }
+local printed, opened = {}, nil
+local ns = {
+	Album = { Data = function() return cat end, MainPiece = function() return nil end, ItemIcon = function() return 1 end },
+	Print = function(s) printed[#printed + 1] = s end,
+	OpenPage = function(id) opened = id end,
+}
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+local T = ns.Toast
+local events = frames[1]
+local function fire(e) events.scripts.OnEvent(events, e) end
+
+-- WHAT: Pure parts.
+local snap = T.Snapshot(cat)
+check("snapshot keeps counts and the mode", snap.counts.a == 4 and snap.counts.c == 0 and snap.mode == "looks" and snap.minPieces == 4)
+cat.sets[1].collected, cat.sets[2].collected = 5, 4
+local ch = T.Changes(snap, cat)
+check("only sets that went up, finished first", #ch == 2 and ch[1].set.key == "b" and ch[1].finished and ch[2].set.key == "a")
+check("bars run from the old share to the new", ch[2].from == 0.4 and ch[2].to == 0.5)
+check("a mode change compares nothing", #T.Changes({ counts = snap.counts, mode = "items", minPieces = 4 }, cat) == 0)
+check("a new minimum size compares nothing", #T.Changes({ counts = snap.counts, mode = "looks", minPieces = 3 }, cat) == 0)
+check("sets not in the snapshot are left out", #T.Changes({ counts = {}, mode = "looks", minPieces = 4 }, cat) == 0)
+local p = T.Panel(ch)
+check("completion heading", p.heading == "Set complete!" and p.complete and #p.rows == 2 and p.more == 0)
+check("progress heading without a completion", T.Panel({ ch[2] }).heading == "Set progress")
+local many = {}
+for i = 1, 6 do many[i] = { set = set("k" .. i, "S" .. i, 4, 1), from = 0, to = 0.25, finished = false } end
+p = T.Panel(many)
+check("four rows, the rest as more", #p.rows == 4 and p.more == 2)
+check("chat line for finished sets only", #T.ChatLines(ch) == 1 and T.ChatLines(ch)[1] == "Set complete: Brigand's")
+
+-- WHAT: The event flow: snapshot at login, a burst of looks makes one check, the panel and chat line follow.
+cat.sets[1].collected, cat.sets[2].collected = 4, 3
+fire("PLAYER_LOGIN")
+RunTimers()
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+cat.sets[1].collected, cat.sets[2].collected = 5, 4
+RunTimers()
+local panel = frames[2]
+check("one panel for a burst of looks", panel and panel.shown and #printed == 1 and printed[1] == "Set complete: Brigand's")
+check("panel height fits two rows", panel.height == 30 + 2 * 24 + 4, panel and panel.height)
+printed = {}
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+RunTimers()
+check("nothing new: no chat line", #printed == 0)
+panel.scripts.OnClick(panel)
+check("a click opens the Album and closes the panel", opened == "album" and not panel.shown)
+
+-- WHAT: In combat the check waits for combat to end.
+combat = true
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+cat.sets[3].collected = 8
+RunTimers()
+check("nothing shown in combat", #printed == 0 and not panel.shown)
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+check("shown when combat ends", panel.shown and printed[1] == "Set complete: Cutthroat's")
+
+-- WHAT: The panel animates and fades without errors.
+local ok, err = pcall(panel.scripts.OnUpdate, panel, 0.5)
+check("animation step runs", ok, err)
+pcall(panel.scripts.OnUpdate, panel, 10)
+check("fades out after the hold", not panel.shown)
+
+-- WHAT: The sample popup from "/codex testpopup": shows real sets, counts nothing.
+printed = {}
+cat.sets = { set("a", "Archer's", 10, 7), set("b", "Brigand's", 4, 1), set("d", "Done", 4, 4) }
+ok, err = pcall(T.Preview)
+check("preview shows a panel and prints nothing", ok and panel.shown and #printed == 0, err)
+check("preview leaves the counts alone", cat.sets[1].collected == 7 and cat.sets[2].collected == 1)
+check("preview: two unfinished sets fit without a more line", panel.height == 30 + 2 * 24 + 4, panel.height)
+
+print(passes .. " passed, " .. fails .. " failed")

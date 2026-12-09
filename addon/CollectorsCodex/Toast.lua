@@ -1,0 +1,269 @@
+-- Collector's Codex: the set-progress popup.
+-- WHAT: When the game says a look was learned, compares every set's owned count with the last snapshot and shows a
+--       small panel with each set that moved: its icon, name and a bar filling from the old share to the new one.
+--       A finished set gets a gold "Set complete!" heading and a chat line. Clicking the panel opens the Album.
+-- WHY:  Issue #19: learning a set piece should feel like progress. No sound (ATT plays its own when a look is
+--       learned; a second one would compete). Comparing counts, rather than translating the event's source number to
+--       an item, means whatever ATT and the game now count is what shows, and it matches the Album.
+local _, ns = ...
+local Toast = {}
+ns.Toast = Toast
+
+local BATCH = 3        -- WHAT: Seconds to wait for more looks. WHY: A vendor spree becomes one panel, not ten.
+local PRIME_DELAY = 8  -- WHAT: Seconds after login before the first snapshot. WHY: Lets ATT and the game finish loading.
+local MAX_ROWS = 4     -- WHAT: Set rows in one panel; the rest are "+N more sets". WHY: Keeps the panel small.
+local HOLD, FADE, FILL = 6, 1, 0.8 -- WHAT: Seconds shown, seconds to fade, seconds for a bar to fill.
+local GOLD = { 1, 0.82, 0 }
+
+-- ---------------------------------------------------------------------------------------------
+-- Pure parts (tested without the game)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Each set's owned count, by key, plus the counting mode and minimum size it was taken under.
+-- WHY:  A later count is only comparable under the same mode and minimum; otherwise the numbers mean other things.
+function Toast.Snapshot(cat)
+	local counts = {}
+	for _, s in ipairs(cat.sets) do counts[s.key] = s.collected end
+	return { counts = counts, mode = cat.mode, minPieces = cat.minPieces }
+end
+
+-- WHAT: The sets whose owned count went up since `snap`, as { set, from, to, finished } (from/to are shares, 0 to 1).
+--       Finished sets first, then the most complete, then by name. Nothing when the mode or minimum size changed.
+-- WHY:  Only sets that existed in the snapshot are compared, so a rebuilt catalogue can't announce old pieces as new.
+function Toast.Changes(snap, cat)
+	local out = {}
+	if not snap or snap.mode ~= cat.mode or snap.minPieces ~= cat.minPieces then return out end
+	for _, s in ipairs(cat.sets) do
+		local before = snap.counts[s.key]
+		if before and s.collected > before and s.total > 0 then
+			out[#out + 1] = { set = s, from = before / s.total, to = s.collected / s.total, finished = s.collected >= s.total }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.finished ~= b.finished then return a.finished end
+		if a.to ~= b.to then return a.to > b.to end
+		return a.set.name:lower() < b.set.name:lower()
+	end)
+	return out
+end
+
+-- WHAT: The panel's heading, its rows (at most MAX_ROWS) and how many sets didn't fit.
+function Toast.Panel(changes)
+	local anyDone = false
+	for _, c in ipairs(changes) do if c.finished then anyDone = true end end
+	local rows = {}
+	for i = 1, math.min(MAX_ROWS, #changes) do rows[i] = changes[i] end
+	return { heading = anyDone and "Set complete!" or "Set progress", complete = anyDone, rows = rows,
+		more = #changes - #rows }
+end
+
+-- WHAT: The chat lines for finished sets. WHY: The panel fades; the chat line stays so a completion can be looked up.
+function Toast.ChatLines(changes)
+	local out = {}
+	for _, c in ipairs(changes) do if c.finished then out[#out + 1] = "Set complete: " .. c.set.name end end
+	return out
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The panel
+-- ---------------------------------------------------------------------------------------------
+
+local panel
+local ROW_H, BAR_W = 24, 120
+
+-- WHAT: Four 1-pixel edges round a frame. WHY: A plain border without a backdrop template, like the Album's tiles.
+local function Border(f)
+	local edges = {}
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+		local t = f:CreateTexture(nil, "BORDER")
+		t:SetPoint(e[1]); t:SetPoint(e[2])
+		if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
+		edges[#edges + 1] = t
+	end
+	return edges
+end
+
+-- WHAT: Builds the panel once: dark box, heading, MAX_ROWS rows (icon, name, bar), the "+N more" line.
+-- WHY:  A Button so a click can open the Album; not named, so it adds no global.
+local function Build()
+	panel = CreateFrame("Button", nil, UIParent)
+	panel:SetSize(320, 40)
+	panel:SetPoint("TOP", UIParent, "TOP", 0, -140)
+	panel:SetFrameStrata("HIGH")
+	panel:Hide()
+	panel.bg = panel:CreateTexture(nil, "BACKGROUND")
+	panel.bg:SetAllPoints()
+	panel.edges = Border(panel)
+	panel.heading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	panel.heading:SetPoint("TOPLEFT", 10, -8)
+	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	panel.hint:SetPoint("TOPRIGHT", -10, -10)
+	panel.hint:SetText("Click to open the Album")
+	panel.rows = {}
+	for i = 1, MAX_ROWS do
+		local r = {}
+		local y = -30 - (i - 1) * ROW_H
+		r.icon = panel:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(18, 18)
+		r.icon:SetPoint("TOPLEFT", 10, y)
+		r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		r.name = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+		r.name:SetWidth(320 - 10 - 18 - 6 - BAR_W - 18)
+		r.name:SetJustifyH("LEFT")
+		r.name:SetWordWrap(false)
+		r.track = panel:CreateTexture(nil, "ARTWORK")
+		r.track:SetColorTexture(0.22, 0.21, 0.19, 1)
+		r.track:SetSize(BAR_W, 8)
+		r.track:SetPoint("TOPRIGHT", -10, y - 5)
+		r.fill = panel:CreateTexture(nil, "OVERLAY")
+		r.fill:SetHeight(8)
+		r.fill:SetPoint("LEFT", r.track, "LEFT", 0, 0)
+		panel.rows[i] = r
+	end
+	panel.more = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	-- WHAT: Click: close the panel and open the Codex on the Album.
+	panel:SetScript("OnClick", function(self)
+		self:Hide()
+		if ns.OpenPage then ns.OpenPage("album") end
+	end)
+	-- WHAT: Animates the bars, then holds and fades. WHY: The fill from old to new share is the "progress" moment;
+	--       hovering holds the panel so it can be read and clicked.
+	panel:SetScript("OnUpdate", function(self, elapsed)
+		self.t = self.t + elapsed
+		local k = math.min(1, self.t / FILL)
+		for _, r in ipairs(self.rows) do
+			if r.change then r.fill:SetWidth(math.max(1, BAR_W * (r.change.from + (r.change.to - r.change.from) * k))) end
+		end
+		if self:IsMouseOver() then self.t = math.min(self.t, HOLD) end
+		if self.t > HOLD then
+			local a = 1 - (self.t - HOLD) / FADE
+			if a <= 0 then self:Hide() else self:SetAlpha(a) end
+		end
+	end)
+end
+
+-- WHAT: Fills the panel from the changes and shows it from the start (full alpha, bars at their old share).
+local function ShowPanel(changes)
+	if not panel then Build() end
+	local p = Toast.Panel(changes)
+	panel.heading:SetText(p.heading)
+	-- WHAT: Gold box for a completion, dark otherwise.
+	if p.complete then
+		panel.bg:SetColorTexture(0.2, 0.15, 0.05, 0.95)
+		for _, e in ipairs(panel.edges) do e:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) end
+	else
+		panel.bg:SetColorTexture(0.08, 0.08, 0.08, 0.92)
+		for _, e in ipairs(panel.edges) do e:SetColorTexture(0.32, 0.30, 0.26, 1) end
+	end
+	for i, r in ipairs(panel.rows) do
+		local c = p.rows[i]
+		r.change = c
+		local shown = c ~= nil
+		r.icon:SetShown(shown); r.name:SetShown(shown); r.track:SetShown(shown); r.fill:SetShown(shown)
+		if c then
+			local main = ns.Album.MainPiece(c.set)
+			r.icon:SetTexture(ns.Album.ItemIcon(main and main.id))
+			r.name:SetText(c.set.name)
+			-- WHAT: Gold name and bar for a finished set, green bar otherwise (as on the Album's tiles).
+			if c.finished then
+				r.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+				r.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+			else
+				r.name:SetTextColor(0.95, 0.95, 0.95)
+				r.fill:SetColorTexture(0.2, 0.75, 0.3, 1)
+			end
+			r.fill:SetWidth(math.max(1, BAR_W * c.from))
+		end
+	end
+	local height = 30 + #p.rows * ROW_H + 4
+	if p.more > 0 then
+		panel.more:ClearAllPoints()
+		panel.more:SetPoint("TOPLEFT", 34, -height + 2)
+		panel.more:SetText("+" .. p.more .. (p.more == 1 and " more set" or " more sets"))
+		panel.more:Show()
+		height = height + 16
+	else
+		panel.more:Hide()
+	end
+	panel:SetHeight(height)
+	panel.t = 0
+	panel:SetAlpha(1)
+	panel:Show()
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Events: snapshot at login, batch the "look learned" events, wait out combat
+-- ---------------------------------------------------------------------------------------------
+
+local snapshot      -- WHAT: The last Toast.Snapshot. nil until the first one is taken.
+local generation = 0 -- WHAT: Bumped per event. WHY: Only the last timer of a burst runs the check.
+local afterCombat = {} -- WHAT: Work waiting for combat to end: "prime" and/or "check".
+
+-- WHAT: True while in combat. WHY: The check re-reads thousands of pieces and the PRD says stay quiet in combat.
+local function InCombat() return InCombatLockdown and InCombatLockdown() end
+
+-- WHAT: Takes the first snapshot (catalogue built and re-checked, as when the Album opens).
+local function Prime()
+	if InCombat() then afterCombat.prime = true; return end
+	local cat = ns.Album.Data()
+	if cat then snapshot = Toast.Snapshot(cat) end
+end
+
+-- WHAT: Re-checks owned pieces, shows the sets that moved, prints finished ones, and moves the snapshot on.
+local function Check()
+	if InCombat() then afterCombat.check = true; return end
+	local cat = ns.Album.Data()
+	if not cat then return end
+	-- WHAT: No snapshot yet (the first one failed): take one now; this burst can't be compared.
+	if not snapshot then snapshot = Toast.Snapshot(cat); return end
+	local changes = Toast.Changes(snapshot, cat)
+	snapshot = Toast.Snapshot(cat)
+	if #changes == 0 then return end
+	for _, line in ipairs(Toast.ChatLines(changes)) do ns.Print(line) end
+	ShowPanel(changes)
+end
+-- WHAT: A sample popup from real sets: the most complete unfinished set shown finishing, and two more moving one
+--       piece forward. Nothing is saved or counted. WHY: "/codex testpopup" lets the look be checked at any time.
+function Toast.Preview()
+	local cat = ns.Album.Data(true)
+	if not cat then ns.Print("no set data yet: type /gah scanitems once."); return end
+	local list = {}
+	for _, s in ipairs(cat.sets) do if s.total > 1 and s.collected < s.total then list[#list + 1] = s end end
+	table.sort(list, function(a, b) return a.collected / a.total > b.collected / b.total end)
+	local changes = {}
+	for i = 1, math.min(3, #list) do
+		local s = list[i]
+		local to = i == 1 and 1 or (s.collected + 1) / s.total
+		changes[i] = { set = s, from = s.collected / s.total, to = to, finished = to >= 1 }
+	end
+	if #changes == 0 then ns.Print("no unfinished sets to show."); return end
+	ShowPanel(changes)
+end
+
+Toast._Check, Toast._Prime = Check, Prime -- WHAT: For the tests. WHY: The event flow is tested without the game's timer.
+
+-- WHAT: One look learned: (re)start the batch timer. WHY: Looks learned within BATCH seconds share one panel.
+local function OnLookLearned()
+	generation = generation + 1
+	local mine = generation
+	C_Timer.After(BATCH, function() if mine == generation then Check() end end)
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+-- WHAT: The game's "appearance source learned" event (ATT listens to the same one on Forever).
+events:RegisterEvent("TRANSMOG_COLLECTION_SOURCE_ADDED")
+events:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_LOGIN" then
+		C_Timer.After(PRIME_DELAY, Prime)
+	elseif event == "TRANSMOG_COLLECTION_SOURCE_ADDED" then
+		OnLookLearned()
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		-- WHAT: Combat over: run what waited, snapshot first. WHY: A check needs a snapshot to compare with.
+		if afterCombat.prime then afterCombat.prime = nil; Prime() end
+		if afterCombat.check then afterCombat.check = nil; Check() end
+	end
+end)

@@ -58,7 +58,7 @@ end
 ns.SetSize = SetSize
 
 -- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button,
---       "/codex setsize N" sets the minimum named-set size.
+--       "/codex setsize N" sets the minimum named-set size, "/codex testpopup" shows a sample set-progress popup.
 -- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
@@ -70,6 +70,9 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		if ns.ToggleMinimapButton then ns.ToggleMinimapButton() else ns.Print("the minimap file didn't load; restart the game fully.") end
 	elseif word == "setsize" then
 		SetSize(rest)
+	elseif word == "testpopup" then
+		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
+		if ns.Toast then ns.Toast.Preview() else ns.Print("the popup file didn't load; restart the game fully.") end
 	else
 		Toggle()
 	end

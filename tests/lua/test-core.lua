@@ -75,4 +75,13 @@ CollectorsCodexDB.sets.minPieces = 5
 ns.InitDB()
 check("a saved size survives a reload", CollectorsCodexDB.sets.minPieces == 5)
 
+-- WHAT: "/codex testpopup" shows the sample popup, or says the file didn't load.
+printed = {}
+SlashCmdList.COLLECTORSCODEX("testpopup")
+check("testpopup without the popup file explains", printed[1] and printed[1]:find("restart the game fully", 1, true))
+local previewed = false
+ns.Toast = { Preview = function() previewed = true end }
+SlashCmdList.COLLECTORSCODEX("TestPopup")
+check("testpopup shows the sample", previewed and toggled == 3)
+
 print(passes .. " passed, " .. fails .. " failed")

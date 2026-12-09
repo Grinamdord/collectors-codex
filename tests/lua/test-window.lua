@@ -45,6 +45,13 @@ check("switching page refreshes it and remembers it", refreshed.b == 1 and db.wi
 ns.ToggleWindow(); ns.ToggleWindow()
 check("reopens on the page last shown", refreshed.b == 2 and win:IsShown())
 
+-- WHAT: OpenPage opens a closed window straight on the page asked for (the popup's click).
+ns.ToggleWindow()
+check("window closed before OpenPage", not win:IsShown())
+local before = refreshed.a
+ns.OpenPage("a")
+check("OpenPage opens the window on that page", win:IsShown() and db.window.page == "a" and refreshed.a == before + 1)
+
 -- WHAT: A page whose Refresh errors only prints; the window stays usable.
 local printed
 ns.Print = function(s) printed = s end

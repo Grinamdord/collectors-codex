@@ -300,6 +300,8 @@ local function ItemIcon(id)
 	local icon = f and id and f(id)
 	return icon or QUESTION
 end
+-- WHAT: Shared with the set-progress popup. WHY: One place that knows how to get an item's icon.
+Album.ItemIcon = ItemIcon
 
 -- WHAT: Four 1-pixel edges round a frame, returned as a list so they can be recoloured together.
 -- WHY:  A plain border without a backdrop template (BackdropTemplate differs between client versions).

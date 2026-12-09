@@ -18,6 +18,7 @@ const LUA_TESTS = {
 	'test-core.lua': 'Core.lua', 'test-gahbridge.lua': 'GahBridge.lua', 'test-roster.lua': 'Roster.lua',
 	'test-window.lua': 'Window.lua', 'test-minimap.lua': 'Minimap.lua', 'test-setcatalogue.lua': 'SetCatalogue.lua',
 	'test-album.lua': 'Album.lua', 'test-attbridge.lua': 'AttBridge.lua', 'test-zones.lua': 'Zones.lua',
+	'test-toast.lua': 'Toast.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
