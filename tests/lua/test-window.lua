@@ -52,6 +52,12 @@ local before = refreshed.a
 ns.OpenPage("a")
 check("OpenPage opens the window on that page", win:IsShown() and db.window.page == "a" and refreshed.a == before + 1)
 
+-- WHAT: A page without a tab (the set page): shown by OpenPage, never remembered as the page to reopen on.
+local noTabBuilt = false
+ns.RegisterPage({ id = "s", title = "S", noTab = true, Build = function() noTabBuilt = true end, Refresh = function() end })
+ns.OpenPage("s")
+check("a page without a tab is built and shown", noTabBuilt and db.window.page == "a")
+
 -- WHAT: A page whose Refresh errors only prints; the window stays usable.
 local printed
 ns.Print = function(s) printed = s end

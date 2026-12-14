@@ -414,6 +414,10 @@ local function NewTile(parent)
 	c:EnableMouse(true)
 	c:SetScript("OnEnter", TileTooltip)
 	c:SetScript("OnLeave", HideTooltip)
+	-- WHAT: A left click opens the set's page. WHY: Issue #20: every set has a page with the character wearing it.
+	c:SetScript("OnMouseUp", function(self, button)
+		if button == "LeftButton" and self.set and ns.ShowSet then HideTooltip(); ns.ShowSet(self.set.key) end
+	end)
 	return c
 end
 

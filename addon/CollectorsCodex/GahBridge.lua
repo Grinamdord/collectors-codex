@@ -105,6 +105,13 @@ function Bridge.Items(data)
 				local v = it[f]
 				if type(v) == "number" or type(v) == "string" then c[f] = v end
 			end
+			-- WHAT: The source paths ("World Drop > Cloth"), copied as a new list of strings.
+			-- WHY:  The set page says where each piece comes from; a new list keeps GAH's own table out of reach.
+			if type(it.from) == "table" then
+				local from = {}
+				for _, line in ipairs(it.from) do if type(line) == "string" then from[#from + 1] = line end end
+				if #from > 0 then c.from = from end
+			end
 			items[id] = c
 			any = true
 		end

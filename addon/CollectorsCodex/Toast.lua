@@ -1,7 +1,8 @@
 -- Collector's Codex: the set-progress popup.
 -- WHAT: When the game says a look was learned, compares every set's owned count with the last snapshot and shows a
 --       small panel with each set that moved: its icon, name and a bar filling from the old share to the new one.
---       A finished set gets a gold "Set complete!" heading and a chat line. Clicking the panel opens the Album.
+--       A finished set gets a gold "Set complete!" heading and a chat line. Clicking the panel opens the first set's
+--       page.
 -- WHY:  Issue #19: learning a set piece should feel like progress. No sound (ATT plays its own when a look is
 --       learned; a second one would compete). Comparing counts, rather than translating the event's source number to
 --       an item, means whatever ATT and the game now count is what shows, and it matches the Album.
@@ -123,10 +124,13 @@ local function Build()
 		panel.rows[i] = r
 	end
 	panel.more = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	-- WHAT: Click: close the panel and open the Codex on the Album.
+	-- WHAT: Click: close the panel and open the page of the first set it shows (the Album if there is none).
+	-- WHY:  Issue #20: the popup leads to the set it announced; the first row is a completed set when there is one.
 	panel:SetScript("OnClick", function(self)
 		self:Hide()
-		if ns.OpenPage then ns.OpenPage("album") end
+		local first = self.rows[1] and self.rows[1].change
+		if first and ns.ShowSet then ns.ShowSet(first.set.key)
+		elseif ns.OpenPage then ns.OpenPage("album") end
 	end)
 	-- WHAT: Animates the bars, then holds and fades. WHY: The fill from old to new share is the "progress" moment;
 	--       hovering holds the panel so it can be read and clicked.

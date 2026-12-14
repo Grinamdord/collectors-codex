@@ -1,0 +1,132 @@
+-- Tests for SetPage.lua: piece rows (slot, owned, source), header text, finding a set, opening it, and the page
+-- building and filling against stand-in frames (with and without a model).
+-- Usage: node tests/lua/run.js test-setpage.lua addon/CollectorsCodex/SetPage.lua
+local fails, passes = 0, 0
+local function check(name, cond, detail)
+	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
+end
+
+-- WHAT: Stand-in frames that keep texts, shown state and scripts; a model records what it was dressed in.
+local modelOK = true
+local function Frame(kind)
+	local f = { shown = true, scripts = {}, tried = {} }
+	return setmetatable(f, { __index = function(_, k)
+		if k == "SetText" then return function(self, s) self.text = s end end
+		if k == "Show" then return function(self) self.shown = true end end
+		if k == "Hide" then return function(self) self.shown = false end end
+		if k == "SetShown" then return function(self, v) self.shown = v and true or false end end
+		if k == "IsShown" then return function(self) return self.shown end end
+		if k == "SetChecked" then return function(self, v) self.checked = v and true or false end end
+		if k == "GetChecked" then return function(self) return self.checked end end
+		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+		if k == "GetVerticalScroll" then return function() return 0 end end
+		if k == "TryOn" then return function(self, link) self.tried[#self.tried + 1] = link end end
+		if k == "Undress" then return function(self) self.tried = {} end end
+		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
+		-- WHAT: Methods (Capitalised) do nothing; other missing fields are nil, as on real frames.
+		if type(k) == "string" and k:match("^%u") then return function() end end
+		return nil
+	end })
+end
+local models = {}
+function CreateFrame(kind)
+	if kind == "DressUpModel" then
+		if not modelOK then error("unknown frame type") end
+		local m = Frame(kind); models[#models + 1] = m; return m
+	end
+	return Frame(kind)
+end
+C_Timer = { After = function() end }
+
+local db = { sets = { minPieces = 4 } }
+local pages, opened = {}, nil
+local ns = {
+	InitDB = function() return db end,
+	RegisterPage = function(p) pages[p.id] = p end,
+	ShowPage = function() end,
+	OpenPage = function(id) opened = id end,
+}
+-- WHAT: The real catalogue, zones and Album, over stand-in GAH and ATT readers.
+local items = {
+	[1] = { n = "Archer's Jerkin", e = "CHEST", c = 4, sc = 2, il = 38, rl = 33, ap = 11, k = 2, from = { "World Drop > Leather" } },
+	[2] = { n = "Archer's Gloves", e = "HAND", c = 4, sc = 2, il = 35, rl = 30, ap = 12, k = 0 },
+	[3] = { n = "Archer's Belt", e = "WAIST", c = 4, sc = 2, il = 35, rl = 30, ap = 13, k = 0 },
+	[4] = { n = "Archer's Boots", e = "FEET", c = 4, sc = 2, il = 36, rl = 31, ap = 14, k = 2 },
+}
+ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return items, {} end, Alts = function() return {}, true end }
+ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
+for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+local P = ns.SetPage
+
+-- WHAT: Pure parts.
+check("slot names", P.SlotName("ROBE") == "Chest" and P.SlotName("2HWEAPON") == "Two-hand" and P.SlotName("ODD") == "odd"
+	and P.SlotName(nil) == "")
+local cat = ns.Album.Data(true)
+local s = cat.sets[1]
+check("the set is found by key", P.Find(cat, s.key) == s and P.Find(cat, "nope") == nil and P.Find(nil, s.key) == nil)
+local rows = P.Rows(s, "looks")
+local byName = {}
+for _, r in ipairs(rows) do byName[r.name] = r end
+check("one row per piece, in slot order", #rows == 4 and rows[1].name == "Archer's Jerkin" and rows[1].slot == "Chest")
+check("owned and missing", byName["Archer's Jerkin"].owned and byName["Archer's Boots"].owned and not byName["Archer's Gloves"].owned)
+check("source from GAH, or unknown", byName["Archer's Jerkin"].source == "World Drop > Leather"
+	and byName["Archer's Belt"].source == "Source unknown")
+local ring = P.Rows({ pieces = { { id = 9, n = "Ring", e = "FINGER" } } }, "looks")[1]
+check("a piece without a look can't be owned", not ring.hasLook and not ring.owned and ring.slot == "Finger")
+local h = P.Header(s)
+check("header text", h.name == "Archer's" and h.info == "Leather, level 30\226\128\14733" and h.count == "2 / 4 pieces"
+	and h.fill == 0.5 and not h.finished, h.info)
+check("finished header reads Complete", P.Header({ name = "X", total = 2, collected = 2, minLevel = 5, maxLevel = 5, pieces = {} }).count == "Complete")
+
+-- WHAT: Hide helm / hide cape: saved defaults, bad saved data, and which pieces go on the model.
+local hs = P.Settings()
+check("hide settings default to shown", hs.hideHelm == false and hs.hideCape == false and db.setPage == hs)
+db.setPage = { hideHelm = "yes" }
+check("bad saved hide data counts as not hidden", P.Settings().hideHelm == false)
+local dressed = { pieces = { { id = 1, e = "HEAD", ap = 1 }, { id = 2, e = "CLOAK", ap = 2 }, { id = 3, e = "CHEST", ap = 3 },
+	{ id = 4, e = "FINGER" } } }
+check("all pieces with a look are worn by default", #P.Worn(dressed, { hideHelm = false, hideCape = false }) == 3)
+local worn = P.Worn(dressed, { hideHelm = true, hideCape = true })
+check("hidden helm and cape are left off", #worn == 1 and worn[1].id == 3)
+check("hiding only the cape keeps the helm", #P.Worn(dressed, { hideCape = true }) == 2)
+db.setPage = nil
+
+-- WHAT: Opening a set from elsewhere.
+ns.ShowSet(s.key)
+check("ShowSet remembers the set and opens the page", P.key == s.key and opened == "set")
+check("the page has no tab", pages.set and pages.set.noTab == true)
+
+-- WHAT: The page builds and fills; the model wears only the pieces with a look.
+local f = Frame()
+local ok, err = pcall(pages.set.Build, f)
+check("page builds", ok, err)
+ok, err = pcall(pages.set.Refresh, f)
+check("page fills", ok and f.name.text == "Archer's" and f.count.text == "2 / 4 pieces", err)
+check("a row per piece", #f.rows == 4 and f.rows[1].name.text == "Archer's Jerkin" and f.rows[2].source.text ~= nil)
+check("model dressed in the set", #models == 1 and #models[1].tried == 4 and models[1].shown and not f.noModel.shown)
+check("hide boxes start unticked", f.hideBoxes.hideHelm.checked == false and f.hideBoxes.hideCape.checked == false)
+-- WHAT: Ticking "Hide cape" saves it and redresses the set at once. The test set has no cape, so this uses one that does.
+f.set = { pieces = { { id = 5, e = "CLOAK", ap = 5 }, { id = 6, e = "LEGS", ap = 6 } } }
+local box = f.hideBoxes.hideCape
+box:SetChecked(true)
+box.scripts.OnClick(box)
+check("ticking Hide cape saves and redresses without it", db.setPage.hideCape == true and #models[1].tried == 1
+	and models[1].tried[1] == "item:6", #models[1].tried)
+box:SetChecked(false)
+box.scripts.OnClick(box)
+check("unticking puts the cape back", db.setPage.hideCape == false and #models[1].tried == 2)
+P.key = "gone"
+pages.set.Refresh(f)
+check("an unknown set says so", f.name.text == "Set not found" and not f.rows[1].shown)
+
+-- WHAT: A client without the model: the page still works and says why.
+modelOK = false
+P.key = s.key
+local g = Frame()
+pages.set.Build(g)
+ok, err = pcall(pages.set.Refresh, g)
+check("no model: page still fills and explains", ok and g.name.text == "Archer's" and g.noModel.shown
+	and g.noModel.text:find("isn't available", 1, true), err)
+
+print(passes .. " passed, " .. fails .. " failed")

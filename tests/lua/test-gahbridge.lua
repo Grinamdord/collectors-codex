@@ -81,7 +81,10 @@ local beforeItems = dump(withItems)
 local items, info = B.Items(withItems)
 check("items copied with their set fields", items and items[101] and items[101].n == "Disciple's Gloves"
 	and items[101].k == 2 and items[101].ap == 11 and items[101].sc == 1 and items[101].e == "HAND")
-check("big and unused fields left out", items[101].from == nil and items[101].hunt == nil and items[101].ic == nil)
+check("big and unused fields left out", items[101].hunt == nil and items[101].ic == nil)
+-- WHAT: Source paths are copied as a new list of strings (the set page shows them).
+check("source paths copied as a new list", items[101].from and items[101].from[1] == "World Drop > Cloth"
+	and items[101].from ~= withItems.itemDB.items[101].from)
 check("unnamed and broken records left out", items[102] == nil and items[103] == nil)
 check("scan info: ATT mode and scan time", info.attCompletionist == true and info.scannedAt == 500)
 items[101].k = 0

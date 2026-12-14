@@ -80,7 +80,12 @@ fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
 RunTimers()
 check("nothing new: no chat line", #printed == 0)
 panel.scripts.OnClick(panel)
-check("a click opens the Album and closes the panel", opened == "album" and not panel.shown)
+check("without the set page, a click opens the Album and closes the panel", opened == "album" and not panel.shown)
+local shownSet
+ns.ShowSet = function(key) shownSet = key end
+panel.shown = true
+panel.scripts.OnClick(panel)
+check("a click opens the first set's page (the completed one)", shownSet == "b")
 
 -- WHAT: In combat the check waits for combat to end.
 combat = true

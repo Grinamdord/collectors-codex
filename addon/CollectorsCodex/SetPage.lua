@@ -1,0 +1,317 @@
+-- Collector's Codex: the page for one set, opened by clicking an Album tile or the set-progress popup.
+-- WHAT: The set's name, armour and level, a progress bar, the current character wearing only the set's pieces on a
+--       model that turns when dragged, and every piece: icon, name, slot, owned or missing, and where it comes from.
+-- WHY:  Issue #20 (owner, 2026-12-09): a set should have a page of its own, showing what it looks like on the
+--       character and what is still missing. It has no tab: it's reached from a set, and "< Album" goes back.
+local _, ns = ...
+local SetPage = {}
+ns.SetPage = SetPage
+
+-- ---------------------------------------------------------------------------------------------
+-- Pure parts (tested without the game)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Readable slot names for GAH's equip slots (INVTYPE_ removed).
+local SLOTS = {
+	HEAD = "Head", NECK = "Neck", SHOULDER = "Shoulder", CLOAK = "Back", CHEST = "Chest", ROBE = "Chest",
+	BODY = "Shirt", TABARD = "Tabard", WRIST = "Wrist", HAND = "Hands", WAIST = "Waist", LEGS = "Legs", FEET = "Feet",
+	FINGER = "Finger", TRINKET = "Trinket", WEAPON = "One-hand", ["2HWEAPON"] = "Two-hand",
+	WEAPONMAINHAND = "Main hand", WEAPONOFFHAND = "Off hand", SHIELD = "Shield", HOLDABLE = "Held in off hand",
+	RANGED = "Ranged", RANGEDRIGHT = "Ranged", THROWN = "Thrown", RELIC = "Relic",
+}
+
+-- WHAT: A slot's readable name; an unknown slot shows as GAH saved it, a missing one as "".
+function SetPage.SlotName(e) return SLOTS[e] or (type(e) == "string" and e:lower() or "") end
+
+-- WHAT: One row per piece, in the set's slot order: { id, name, slot, hasLook, owned, source }.
+--       `source` is the first of GAH's source paths, or "Source unknown".
+-- WHY:  Owned uses the same rule as the Album's count (`mode`), so the page and the tile agree. Pieces without an
+--       appearance (rings, trinkets) are listed but can't be owned or worn on the model.
+function SetPage.Rows(s, mode)
+	local rows = {}
+	for i, p in ipairs(s.pieces) do
+		local hasLook = p.ap ~= nil
+		rows[i] = {
+			id = p.id, name = p.n or "?", slot = SetPage.SlotName(p.e), hasLook = hasLook,
+			owned = hasLook and ns.SetCatalogue.IsCollected(p, mode) or false,
+			source = type(p.from) == "table" and p.from[1] or "Source unknown",
+		}
+	end
+	return rows
+end
+
+-- WHAT: The header: name, "Cloth, level 29–33" (plus "(estimated)"), the count text and the bar's fill.
+function SetPage.Header(s)
+	local card = ns.Album.Card(s)
+	return {
+		name = s.name,
+		info = card.armor .. ", " .. card.level:lower() .. (s.levelGuessed and " (estimated)" or ""),
+		count = card.finished and "Complete" or (s.collected .. " / " .. s.total .. " pieces"),
+		fill = card.fill, finished = card.finished,
+	}
+end
+
+-- WHAT: The set with this key in the catalogue, or nil.
+function SetPage.Find(cat, key)
+	for _, s in ipairs(cat and cat.sets or {}) do if s.key == key then return s end end
+	return nil
+end
+
+-- WHAT: The slots each "Hide" choice leaves off the model. WHY: GAH saves slots without INVTYPE_ (HEAD, CLOAK).
+local HIDE_SLOTS = { hideHelm = "HEAD", hideCape = "CLOAK" }
+
+-- WHAT: The page's saved choices (hide helm, hide cape), created with defaults (both shown).
+-- WHY:  Saved account-wide so the model looks the same on every set and after a reload (owner request, #20).
+function SetPage.Settings()
+	local db = ns.InitDB()
+	db.setPage = db.setPage or {}
+	local p = db.setPage
+	-- WHAT: Anything not true counts as false. WHY: Old or hand-edited saved data can't break the page.
+	for key in pairs(HIDE_SLOTS) do p[key] = p[key] == true end
+	return p
+end
+
+-- WHAT: The pieces to put on the model: those with a look, minus the helm or cape when hidden.
+-- WHY:  The model is undressed first, so leaving a piece out shows the slot empty, as the game's own "hide" does.
+function SetPage.Worn(s, settings)
+	local hidden = {}
+	for key, slot in pairs(HIDE_SLOTS) do if settings and settings[key] then hidden[slot] = true end end
+	local worn = {}
+	for _, p in ipairs(s.pieces) do
+		if p.ap ~= nil and p.id and not hidden[p.e] then worn[#worn + 1] = p end
+	end
+	return worn
+end
+
+-- WHAT: Opens the window on one set's page. WHY: Called by an Album tile and by the set-progress popup.
+function ns.ShowSet(key)
+	SetPage.key = key
+	ns.OpenPage("set")
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Frames
+-- ---------------------------------------------------------------------------------------------
+
+local MODEL_W, ROW_H, RIGHT_X = 290, 36, 304
+local GOLD = { 1, 0.82, 0 }
+local NO_MODEL = "The character model isn't available on this client."
+
+-- WHAT: A dark panel with a thin border. WHY: Same look as the Album's sidebar.
+local function Panel(parent)
+	local f = CreateFrame("Frame", nil, parent)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.06, 0.06, 0.06, 0.85)
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+		local t = f:CreateTexture(nil, "BORDER")
+		t:SetPoint(e[1]); t:SetPoint(e[2])
+		if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
+		t:SetColorTexture(0.32, 0.30, 0.26, 1)
+	end
+	return f
+end
+
+-- WHAT: Puts the current character on the model, undressed, wearing the set's pieces that have a look (minus a
+--       hidden helm or cape). Returns false when the model can't do it.
+-- WHY:  pcall, because try-on support differs between clients; a failure shows the "not available" text instead of
+--       an error.
+local function Dress(model, s)
+	local worn = SetPage.Worn(s, SetPage.Settings())
+	local ok = pcall(function()
+		model:SetUnit("player")
+		model:Undress()
+		for _, p in ipairs(worn) do model:TryOn("item:" .. p.id) end
+	end)
+	return ok
+end
+
+-- WHAT: Makes the model: a DressUpModel that turns while dragged with the left mouse button. nil if the client can't.
+local function NewModel(parent)
+	local ok, model = pcall(CreateFrame, "DressUpModel", nil, parent)
+	if not ok or not model then return nil end
+	model:SetPoint("TOPLEFT", 4, -4)
+	model:SetPoint("BOTTOMRIGHT", -4, 20)
+	model:EnableMouse(true)
+	-- WHAT: Drag left/right to turn. WHY: Lets the set be seen from the back and sides.
+	model:SetScript("OnMouseDown", function(self, button) if button == "LeftButton" then self.dragX = GetCursorPosition() end end)
+	model:SetScript("OnMouseUp", function(self) self.dragX = nil end)
+	model:SetScript("OnUpdate", function(self)
+		if not self.dragX then return end
+		local x = GetCursorPosition()
+		self:SetFacing((self:GetFacing() or 0) + (x - self.dragX) * 0.01)
+		self.dragX = x
+	end)
+	return model
+end
+
+-- WHAT: The game's item tooltip for a piece row. WHY: Shows the real item, as in bags.
+local function RowTooltip(row)
+	if not row.itemID or not GameTooltip then return end
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.itemID) else GameTooltip:SetHyperlink("item:" .. row.itemID) end
+	GameTooltip:Show()
+end
+
+-- WHAT: Makes one piece row: icon, name, slot (right), source (second line).
+local function NewRow(parent, i, width)
+	local r = CreateFrame("Frame", nil, parent)
+	r:SetSize(width, ROW_H)
+	r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetSize(28, 28)
+	r.icon:SetPoint("TOPLEFT", 2, -4)
+	r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	r.name:SetPoint("TOPLEFT", 38, -4)
+	r.name:SetWidth(width - 38 - 110)
+	r.name:SetJustifyH("LEFT")
+	r.name:SetWordWrap(false)
+	r.slot = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	r.slot:SetPoint("TOPRIGHT", -4, -6)
+	r.source = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	r.source:SetPoint("TOPLEFT", 38, -20)
+	r.source:SetWidth(width - 42)
+	r.source:SetJustifyH("LEFT")
+	r.source:SetWordWrap(false)
+	r:EnableMouse(true)
+	r:SetScript("OnEnter", RowTooltip)
+	r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	return r
+end
+
+-- WHAT: Fills one row: green name when owned, grey icon and name when missing, "no appearance" for jewellery.
+local function FillRow(r, row)
+	r.itemID = row.id
+	r.icon:SetTexture(ns.Album.ItemIcon(row.id))
+	r.icon:SetDesaturated(not row.owned)
+	r.icon:SetAlpha(row.owned and 1 or 0.5)
+	r.name:SetText(row.name)
+	if row.owned then r.name:SetTextColor(0.3, 1, 0.3) else r.name:SetTextColor(0.65, 0.65, 0.65) end
+	r.slot:SetText(row.hasLook and row.slot or (row.slot .. ", no appearance"))
+	r.source:SetText(row.source)
+	r:Show()
+end
+
+-- WHAT: Makes one "Hide …" checkbox for a saved setting; clicking it saves the choice and dresses the model again.
+-- WHY:  A plain CheckButton with its own label, so it doesn't depend on which label field the template has.
+local function NewHideBox(frame, x, key, label)
+	local box = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+	box:SetSize(22, 22)
+	box:SetPoint("TOPLEFT", x, 0)
+	box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	box.label:SetPoint("LEFT", box, "RIGHT", 1, 0)
+	box.label:SetText(label)
+	box:SetScript("OnClick", function(self)
+		SetPage.Settings()[key] = self:GetChecked() and true or false
+		-- WHAT: Redress the shown set. WHY: The change shows at once, without reopening the page.
+		if frame.set and frame.model and frame.model:IsShown() then Dress(frame.model, frame.set) end
+	end)
+	frame.hideBoxes[key] = box
+	return box
+end
+
+-- WHAT: Builds the page's widgets (once): back button, hide boxes, model panel, header, bar and the piece list.
+local function Build(frame)
+	local back = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	back:SetSize(100, 22)
+	back:SetPoint("TOPLEFT", 0, 0)
+	back:SetText("< Album")
+	-- WHAT: Back to the Album as it was. WHY: The Album keeps its group, filters, search and scroll while hidden.
+	back:SetScript("OnClick", function() ns.ShowPage("album") end)
+	-- WHAT: "Hide helm" and "Hide cape" beside the back button, above the model they change. WHY: Owner request (#20).
+	frame.hideBoxes = {}
+	NewHideBox(frame, 112, "hideHelm", "Hide helm")
+	NewHideBox(frame, 200, "hideCape", "Hide cape")
+
+	local side = Panel(frame)
+	side:SetPoint("TOPLEFT", 0, -30)
+	side:SetPoint("BOTTOMLEFT", 0, 0)
+	side:SetWidth(MODEL_W)
+	frame.model = NewModel(side)
+	frame.hint = side:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.hint:SetPoint("BOTTOM", 0, 6)
+	frame.hint:SetText("Drag to turn")
+	frame.noModel = side:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	frame.noModel:SetPoint("CENTER")
+	frame.noModel:SetWidth(MODEL_W - 30)
+	frame.noModel:SetText(NO_MODEL)
+
+	frame.name = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	frame.name:SetPoint("TOPLEFT", RIGHT_X, -30)
+	frame.name:SetPoint("RIGHT", -4, 0)
+	frame.name:SetJustifyH("LEFT")
+	frame.info = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	frame.info:SetPoint("TOPLEFT", RIGHT_X, -54)
+	local track = frame:CreateTexture(nil, "ARTWORK")
+	track:SetColorTexture(0.22, 0.21, 0.19, 1)
+	track:SetPoint("TOPLEFT", RIGHT_X, -78)
+	track:SetSize(300, 10)
+	frame.fill = frame:CreateTexture(nil, "OVERLAY")
+	frame.fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+	frame.fill:SetHeight(10)
+	frame.count = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	frame.count:SetPoint("LEFT", track, "RIGHT", 10, 0)
+
+	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", RIGHT_X, -100)
+	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
+	frame.content = CreateFrame("Frame", nil, scroll)
+	frame.content:SetSize(460, 1)
+	scroll:SetScrollChild(frame.content)
+	frame.scroll = scroll
+	frame.rows = {}
+end
+
+-- WHAT: Shows the model dressed in the set, or the "not available" text.
+local function ShowModel(frame, s)
+	local ok = frame.model and Dress(frame.model, s)
+	if frame.model then frame.model:SetShown(ok and true or false) end
+	frame.hint:SetShown(ok and true or false)
+	frame.noModel:SetShown(not ok)
+	-- WHAT: Dress again a moment later. WHY: The character model loads in the background; items tried on before it
+	--       has loaded can be lost.
+	if ok and C_Timer then
+		local key = s.key
+		C_Timer.After(0.3, function() if SetPage.key == key and frame:IsShown() then Dress(frame.model, s) end end)
+	end
+end
+
+-- WHAT: Fills the page for the chosen set (SetPage.key). WHY: Called each time it is shown.
+local function Refresh(frame)
+	local cat = ns.Album.Data(true)
+	local s = SetPage.Find(cat, SetPage.key)
+	-- WHAT: Remember the shown set, and tick the boxes from the saved choices. WHY: The boxes redress this set.
+	frame.set = s
+	local settings = SetPage.Settings()
+	for key, box in pairs(frame.hideBoxes) do box:SetChecked(settings[key]) end
+	if not s then
+		frame.name:SetText("Set not found")
+		frame.info:SetText("Open it again from the Album.")
+		frame.count:SetText("")
+		frame.fill:SetWidth(1)
+		for _, r in ipairs(frame.rows) do r:Hide() end
+		if frame.model then frame.model:Hide() end
+		frame.hint:Hide(); frame.noModel:Hide()
+		return
+	end
+	local h = SetPage.Header(s)
+	frame.name:SetText(h.name)
+	if h.finished then frame.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else frame.name:SetTextColor(1, 1, 1) end
+	frame.info:SetText(h.info)
+	frame.count:SetText(h.count)
+	frame.fill:SetWidth(math.max(1, 300 * h.fill))
+	if h.finished then frame.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else frame.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
+	local rows = SetPage.Rows(s, cat.mode)
+	for i, row in ipairs(rows) do
+		frame.rows[i] = frame.rows[i] or NewRow(frame.content, i, 460)
+		FillRow(frame.rows[i], row)
+	end
+	for i = #rows + 1, #frame.rows do frame.rows[i]:Hide() end
+	frame.content:SetHeight(math.max(1, #rows * ROW_H))
+	frame.scroll:SetVerticalScroll(0)
+	ShowModel(frame, s)
+end
+
+ns.RegisterPage({ id = "set", title = "Set", noTab = true, Build = Build, Refresh = Refresh })
