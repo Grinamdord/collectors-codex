@@ -147,7 +147,8 @@ The first version includes all of it. The plan is to start big and cut back late
 
 ### Community transport
 - Like The Fishing Log's approach (ideas only): join a public channel just to read who else uses the Codex, then talk
-  to each user by addon whisper. Forever refuses addon messages on custom channels.
+  to each user by addon whisper. Forever refuses addon messages on custom channels (The Fishing Log's finding; in
+  #2's check a channel message did reach its own sender, so #10 re-tests this with two players; see Further Notes).
 - One slow outgoing queue, well under the server's limit (about 10 messages in 10 seconds), shared fairly.
 - Records merge on each client: highest grade wins, earlier date breaks ties. A newcomer asks one or two users for
   a sync.
@@ -172,7 +173,7 @@ The first version includes all of it. The plan is to start big and cut back late
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
 | ✅ | 001 | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) | Addon shell and Roster page | — |
-| ⬜ | 002 | [#2](https://github.com/Grinamdord/collectors-codex/issues/2) | Check which WoW features work on Forever | — |
+| ✅ | 002 | [#2](https://github.com/Grinamdord/collectors-codex/issues/2) | Check which WoW features work on Forever | — |
 | ✅ | 003 | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) | Set list and Album page | [#1](https://github.com/Grinamdord/collectors-codex/issues/1) |
 | ⬜ | 004 | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) | Grades, free roll and editions | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ⬜ | 005 | [#5](https://github.com/Grinamdord/collectors-codex/issues/5) | Grade new pieces when obtained | [#2](https://github.com/Grinamdord/collectors-codex/issues/2), [#4](https://github.com/Grinamdord/collectors-codex/issues/4) |
@@ -213,9 +214,56 @@ The first version includes all of it. The plan is to start big and cut back late
 ## Further Notes
 
 To check before or during the first issues:
-- **12.x API checks:** the events for loot, quest rewards, crafting and vendor buys (CLEU is forbidden); the
-  right-click "View card" menu; try-on (dressing room) on Forever; joining a public channel and whispering addon
-  messages on Forever.
+- **12.x API checks:** done in #2, see below.
+
+### 12.x API checks on Forever (#2, checked in game 2026-12-14/15)
+
+Checked with a throwaway in-game probe (removed afterwards); open world, no instance, no combat lockdown seen.
+
+**How a piece was obtained.** CLEU stays forbidden; these are enough without it:
+- **Drop (use):** `CHAT_MSG_LOOT` with the game's `LOOT_ITEM_SELF` / `LOOT_ITEM_SELF_MULTIPLE` line ("You receive
+  loot:"). `LOOT_READY` fires twice per corpse (before and after `LOOT_OPENED`), and `GetLootSourceInfo(slot)` gives the
+  source GUID (`Creature-…-<npcID>-…`): the mob for the drop's story and #9's luck score. Works with autoloot on and
+  off. A slot with no item link is money. An empty corpse gives `LOOT_READY` with 0 slots.
+- **Quest reward (use):** `QUEST_LOOT_RECEIVED(questID, itemLink, quantity)` at the same moment as the
+  `LOOT_ITEM_PUSHED_SELF` line ("You receive item:"), 3 of 3; `QUEST_TURNED_IN` comes just before or after.
+- **Vendor buy (use):** `hooksecurefunc("BuyMerchantItem", …)` with `GetMerchantItemLink(index)` fires 0.2–0.8 s
+  before the "You receive item:" line, inside `MERCHANT_SHOW` … `MERCHANT_CLOSED`; 5 of 5, quick repeat buys pair up
+  one to one. Match by item link within about 2 s.
+- **Crafted (use):** the `LOOT_ITEM_CREATED_SELF` line ("You create:") is enough on its own, 33 of 33. A player
+  `UNIT_SPELLCAST_SUCCEEDED` comes 0–140 ms before it; `TRADE_SKILL_SHOW` fires when the profession window opens.
+- **Other "You receive item:" lines:** items an NPC hands over (e.g. quest-start items) come with no quest or merchant
+  signal. #5 decides whether they count.
+- **Avoid:** `CRAFT_SHOW` / `CRAFT_CLOSE` (unknown on Forever); `TRADE_SKILL_CLOSE` as a "window closed" signal (it
+  also fires at logout and `/reload`); `CHAT_MSG_LOOT`'s GUID argument (always the player's own, not the source).
+  `ENCOUNTER_LOOT_RECEIVED` exists but wasn't triggered (no boss killed).
+- **How to read the lines:** turn the client's `LOOT_ITEM_*` format strings into Lua patterns (escape, then `%s` →
+  item link, `%d` → count) and try the `_MULTIPLE` forms first, or a single-item pattern swallows "x3". This works in
+  any client language.
+
+**Right-click "View card" (use `Menu.ModifyMenu`).** `Menu.ModifyMenu("MENU_UNIT_" .. which, fn)` adds a line, and a
+click on it works. A target's portrait is `MENU_UNIT_PLAYER` (context gives `name` and `unit = "target"`);
+`MENU_UNIT_TARGET` never fired. A name in chat is `MENU_UNIT_FRIEND` (`name` only). `server` is always nil (Forever has
+no realm part). `PARTY`, `RAID_PLAYER` and `CHAT_ROSTER` weren't opened here; Olympus hooks them on Forever. Avoid the
+old `UnitPopup` dropdowns (they taint).
+
+**Try-on (use).** Confirmed in #20: a `DressUpModel` with `SetUnit("player")`, `Undress()` and `TryOn("item:ID")`.
+
+**Public channel and addon whispers.**
+- **Channel (use):** `JoinTemporaryChannel(name)` joins within 3 s. `GetChannelDisplayInfo(i)` finds its place in the
+  list; `SetSelectedDisplayChannel(index)` (not blocked) and then `C_ChatInfo.GetChannelRosterInfo(index, k)` read
+  the members. `CHANNEL_COUNT_UPDATE` / `CHANNEL_ROSTER_UPDATE` fire; `LeaveChannelByName` leaves. The Fishing Log
+  reports the server sometimes refusing a channel name and a 10-channel limit, so #10 needs a fallback.
+- **Addon message over the channel (unproven):** it returned `Success` and reached its own sender. The Fishing Log
+  says Forever rejects these, so #10 tests it with two players before relying on it; plan on whispers.
+- **Addon whispers (use):** `C_ChatInfo.SendAddonMessage(prefix, text, "WHISPER", name)` returns `Success` and arrived
+  in about 260 ms (self-whisper). One account can't run two clients, so player-to-player delivery is #10's two-player
+  test; The Fishing Log and Olympus whisper between players on Forever.
+- **Character names (important):** Forever names are two-part ("First Last"). `UnitName("player")` returns only the
+  first part, which can't be whispered ("No player named …"). Use `UnitFullName("player")` or
+  `GetUnitName("player", true)`; senders arrive as "First Last". Compare names in that form everywhere.
+- Check `C_ChatInfo.InChatMessagingLockdown()` before sending (false in the open world). No secret values were seen in
+  the open world; guard with `issecretvalue` anyway, as ATT, Olympus and The Fishing Log do.
 - **Luck score:** where the expected number of kills comes from (ATT's drop data, GAH's own drop rates, or a fixed
   guess per mob type).
 - **3-piece sets:** review the 65 named 3-piece sets with the owner and decide.
