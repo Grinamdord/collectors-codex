@@ -1,6 +1,6 @@
 # Issue #2: PRD-001: Check which WoW features work on Forever
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 002
