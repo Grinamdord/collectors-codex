@@ -1,6 +1,6 @@
 # Issue #4: PRD-001: Grades, free roll and editions
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 004
