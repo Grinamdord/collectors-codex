@@ -18,11 +18,16 @@ local function Frame()
 end
 function CreateFrame() return Frame() end
 
-local db = { sets = { minPieces = 4 } }
+local db = { sets = { minPieces = 4 }, created = 1796608304 }
 local page
-local ns = { InitDB = function() return db end, RegisterPage = function(p) page = p end, ShowPage = function() end }
--- WHAT: The real catalogue and zone files, loaded beside the Album. WHY: The Album is tested with what it really uses.
+local printed = {}
+local ns = { InitDB = function() return db end, RegisterPage = function(p) page = p end, ShowPage = function() end,
+	Print = function(s) printed[#printed + 1] = s end }
+function time() return 1800000000 end
+-- WHAT: The real catalogue, grade engine and zone files, loaded beside the Album. WHY: The Album is tested with what it
+--       really uses.
 assert(loadfile(ADDON_DIR .. "SetCatalogue.lua"))("CollectorsCodex", ns)
+assert(loadfile(ADDON_DIR .. "Grades.lua"))("CollectorsCodex", ns)
 assert(loadfile(ADDON_DIR .. "Zones.lua"))("CollectorsCodex", ns)
 -- WHAT: Stand-in readers: GAH's items (counting how often they're copied) and ATT (mode and checker).
 local items = {
@@ -89,6 +94,23 @@ check("card text", card.name == "Alpha" and card.armor == "Mail" and card.count 
 check("card for a set with no armour type", A.Card(sets[3]).armor == "Any armour")
 check("finished card reads Complete", A.Card(sets[1]).finished == true and A.Card(sets[1]).count == "Complete")
 
+-- WHAT: Cards and tooltip lines with grades (issue #4).
+local DOT = " \194\183 "
+local gFin = { grade = 82, band = "Superb", finished = true, edition = "Gold", collected = 4, total = 4, graded = 4 }
+local gSoFar = { grade = 61, band = "Fine", finished = false, collected = 2, total = 8, graded = 2 }
+local cf = A.Card(sets[1], gFin)
+check("finished graded card: edition and grade", cf.count == "Gold" .. DOT .. "82" and cf.edition == "Gold", cf.count)
+check("finished card with no graded piece still reads Complete", A.Card(sets[1], { finished = true, graded = 0 }).count == "Complete"
+	and A.Card(sets[1], { finished = true, graded = 0 }).edition == nil)
+local cs = A.Card(sets[2], gSoFar)
+check("started card: count and so-far grade, no edition", cs.count == "2 / 8" .. DOT .. "61 so far" and cs.edition == nil, cs.count)
+check("ungraded started card unchanged", A.Card(sets[2], { finished = false, graded = 0 }).count == "2 / 8")
+check("tooltip line for a finished set", A.GradeLine(gFin) == "Grade 82 (Superb), Gold edition")
+check("tooltip line for a started set", A.GradeLine(gSoFar) == "So far 61 (Fine), 2 of 8 pieces")
+check("no tooltip line without a grade", A.GradeLine(nil) == nil and A.GradeLine({ finished = true }) == nil)
+check("every edition has a colour", A.EDITION_COLOURS.Bronze and A.EDITION_COLOURS.Silver and A.EDITION_COLOURS.Gold
+	and A.EDITION_COLOURS.Masterwork)
+
 -- WHAT: The big icon's piece and the icon row.
 local function piece(id, e, ap) return { id = id, e = e, ap = ap, n = "P" .. id } end
 check("main piece is the chest", A.MainPiece({ pieces = { piece(1, "HEAD", 1), piece(2, "CHEST", 2) } }).id == 2)
@@ -134,13 +156,20 @@ check("after that the choice is kept", A.Settings().level == "all")
 -- WHAT: The cached catalogue.
 local cat = A.Data()
 check("catalogue built from GAH's items", cat and #cat.sets == 1 and cat.sets[1].collected == 1 and copies == 1)
+-- WHAT: The first checked build runs the free roll: the one collected piece graded, and a chat line says so.
+check("free roll on the first checked build", db.grades.freeRollAt and db.grades.pieces[1] and db.grades.pieces[1].src == "free"
+	and db.grades.pieces[2] == nil and #printed == 1 and printed[1]:find("free roll: 1 collected", 1, true), printed[1])
+local so = A.GradeOf(cat.sets[1])
+check("the set's grade comes from the saved grades", so and so.grade == db.grades.pieces[1].g and so.collected == 1)
 A.Data()
 check("second open reuses the cache", copies == 1)
+check("the free roll doesn't run again", #printed == 1)
 owned[2] = true
 cat = A.Data(true)
 check("a filter click skips the ATT check", cat.sets[1].collected == 1)
 cat = A.Data()
 check("a look collected since is counted on the next open", cat.sets[1].collected == 2)
+check("a piece collected after the free roll isn't graded by it", db.grades.pieces[2] == nil and #printed == 1)
 db.sets.minPieces = 5
 cat = A.Data()
 check("changing the minimum size rebuilds", copies == 2 and #cat.sets == 0)

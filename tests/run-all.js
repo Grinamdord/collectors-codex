@@ -18,7 +18,7 @@ const LUA_TESTS = {
 	'test-core.lua': 'Core.lua', 'test-gahbridge.lua': 'GahBridge.lua', 'test-roster.lua': 'Roster.lua',
 	'test-window.lua': 'Window.lua', 'test-minimap.lua': 'Minimap.lua', 'test-setcatalogue.lua': 'SetCatalogue.lua',
 	'test-album.lua': 'Album.lua', 'test-attbridge.lua': 'AttBridge.lua', 'test-zones.lua': 'Zones.lua',
-	'test-toast.lua': 'Toast.lua', 'test-setpage.lua': 'SetPage.lua',
+	'test-toast.lua': 'Toast.lua', 'test-setpage.lua': 'SetPage.lua', 'test-grades.lua': 'Grades.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
@@ -83,7 +83,7 @@ if (process.argv.includes('--real')) {
 		const args = [path.join(__dirname, 'real-sets.js'), saved];
 		if (fs.existsSync(path.join(web, 'sets.js'))) args.push(web); else console.log('--real: GAH\'s web/sets.js not found; comparison skipped');
 		run('real sets', args);
-		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default/.test(l)).join('\n'));
+		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:/.test(l)).join('\n'));
 	}
 }
 

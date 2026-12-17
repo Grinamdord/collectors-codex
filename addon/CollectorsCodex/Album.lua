@@ -173,20 +173,49 @@ function Album.Sort(list, by)
 	return list
 end
 
--- WHAT: What one card shows: name, armour type, level, "owned / total" ("Complete" when finished), finished flag and
---       the bar's fill (0 to 1).
-function Album.Card(s)
+local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Separates count and grade.
+
+-- WHAT: A set's grade summary (Grades.SetGrade) from the saved grades, under counting `mode` (default: the Album's
+--       current mode), or nil when the grade engine isn't loaded.
+-- WHY:  One place the Album, its tooltip and the set page get a set's grade from, so all three agree.
+function Album.GradeOf(s, mode)
+	if not ns.Grades then return nil end
+	return ns.Grades.SetGrade(s, ns.Grades.DB().pieces, mode or Album.mode or "looks")
+end
+
+-- WHAT: What one card shows: name, armour type, level, the count line, finished flag, the bar's fill (0 to 1), and
+--       the edition (finished, graded sets only). `g` is the set's grade summary (Album.GradeOf), or nil.
+-- WHY:  The count line carries the grade: a finished set reads "Gold · 82" (its edition is the achievement), a started
+--       one "3 / 6 · 61 so far" (PRD story 27). A finished set with no graded piece yet still reads "Complete".
+function Album.Card(s, g)
 	local finished = Finished(s)
 	local lvl = s.minLevel == s.maxLevel and tostring(s.minLevel or "?") or ((s.minLevel or "?") .. DASH .. (s.maxLevel or "?"))
+	local grade = g and g.grade
+	local count
+	if finished then
+		-- WHAT: "Complete" instead of "6 / 6". WHY: A finished set should read as an achievement, not a sum.
+		count = grade and (g.edition .. DOT .. grade) or "Complete"
+	else
+		count = s.collected .. " / " .. s.total .. (grade and (DOT .. grade .. " so far") or "")
+	end
 	return {
 		name = s.name,
 		armor = s.armor and ns.SetCatalogue.ARMOR[s.armor] or "Any armour",
 		level = "Level " .. lvl,
-		-- WHAT: "Complete" instead of "6 / 6". WHY: A finished set should read as an achievement, not a sum.
-		count = finished and "Complete" or (s.collected .. " / " .. s.total),
+		count = count,
 		finished = finished,
 		fill = s.total > 0 and s.collected / s.total or 0,
+		edition = finished and g and g.edition or nil,
 	}
+end
+
+-- WHAT: The tooltip's grade line: "Grade 82 (Superb), Gold edition" for a finished set, "So far 61 (Fine), 3 of 6
+--       pieces" for a started one, or nil when nothing collected is graded.
+-- WHY:  The tile has room for the number only; the tooltip spells out the band and the edition.
+function Album.GradeLine(g)
+	if not g or not g.grade then return nil end
+	if g.finished then return "Grade " .. g.grade .. " (" .. g.band .. "), " .. g.edition .. " edition" end
+	return "So far " .. g.grade .. " (" .. g.band .. "), " .. g.collected .. " of " .. g.total .. " pieces"
 end
 
 -- WHAT: The piece pictured large on the card: the chest (or robe), else the legs, head or shoulders, else the first.
@@ -270,7 +299,14 @@ function Album.Data(skipCheck)
 		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist,
 			cat = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces }) }
 	end
-	if not skipCheck then ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker()) end
+	if not skipCheck then
+		ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker())
+		-- WHAT: The one-time free roll, right after a fresh ATT check, and a chat line saying how many pieces it graded.
+		-- WHY:  It needs pieces' owned state as ATT sees it now; this runs at login (the popup's snapshot), so the free
+		--       roll happens without opening anything. Grades.FreeRoll does nothing once it has run.
+		local n = ns.Grades and ns.Grades.FreeRoll(cache.cat)
+		if n then ns.Print("free roll: " .. n .. " collected set pieces graded. Hover a set in the Album to see its grade.") end
+	end
 	return cache.cat
 end
 
@@ -291,6 +327,10 @@ local POOL_ROWS = 4
 local ICON = 44
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark" -- WHAT: Shown while an item's icon isn't known.
 local GOLD, GREY_EDGE = { 1, 0.82, 0 }, { 0.32, 0.30, 0.26 }
+-- WHAT: Each edition's colour for a finished tile's border, name, count and bar; gold when not yet graded.
+-- WHY:  The edition should be visible at a glance across the grid, like foil on a card.
+local EDITION_COLOURS = { Bronze = { 0.80, 0.50, 0.20 }, Silver = { 0.78, 0.80, 0.86 }, Gold = GOLD, Masterwork = { 1, 0.5, 0.1 } }
+Album.EDITION_COLOURS = EDITION_COLOURS
 
 -- WHAT: An item's icon (a texture file number) from its item number.
 -- WHY:  The game knows every item's icon without a server round trip; the 12.x engine has C_Item.GetItemIconByID,
@@ -358,17 +398,29 @@ end
 local function TileTooltip(tile)
 	local s = tile.set
 	if not s or not GameTooltip then return end
-	local t = Album.Card(s)
+	local g = Album.GradeOf(s)
+	local t = Album.Card(s, g)
 	GameTooltip:SetOwner(tile, "ANCHOR_RIGHT")
 	GameTooltip:SetText(s.name)
 	GameTooltip:AddLine(t.armor .. ", " .. t.level:lower() .. (s.levelGuessed and " (estimated)" or ""), 0.8, 0.8, 0.8)
 	GameTooltip:AddLine(t.count, 1, 0.82, 0)
+	-- WHAT: The grade spelled out, in the edition's colour (gold while unfinished). WHY: The tile shows the number only.
+	local line = Album.GradeLine(g)
+	if line then
+		local c = EDITION_COLOURS[t.edition] or GOLD
+		GameTooltip:AddLine(line, c[1], c[2], c[3])
+	end
 	local mode = Album.mode or "looks"
 	for _, p in ipairs(s.pieces) do
 		if p.ap ~= nil then
 			local text = "|T" .. ItemIcon(p.id) .. ":16:16|t " .. p.n
-			if ns.SetCatalogue.IsCollected(p, mode) then GameTooltip:AddLine(text, 0.3, 1, 0.3)
-			else GameTooltip:AddLine(text, 0.55, 0.55, 0.55) end
+			if ns.SetCatalogue.IsCollected(p, mode) then
+				-- WHAT: An owned piece's grade after its name. WHY: Shows which pieces pull the set's grade up or down.
+				local r = ns.Grades and ns.Grades.Of(p.id)
+				GameTooltip:AddLine(text .. (r and ("  |cffbbbbbb" .. ns.Grades.Text(r) .. "|r") or ""), 0.3, 1, 0.3)
+			else
+				GameTooltip:AddLine(text, 0.55, 0.55, 0.55)
+			end
 		end
 	end
 	GameTooltip:Show()
@@ -422,10 +474,12 @@ local function NewTile(parent)
 end
 
 -- WHAT: Fills a tile from a set.
--- WHY:  Three looks: finished (gold border, warm panel, gold name, "Complete"), started (normal), not started (dark,
---       shadowed icon and dim name, kept readable: the owner wants the names visible, 2026-12-07).
+-- WHY:  Three looks: finished (border, name, count and bar in the edition's colour, gold until graded; warm panel),
+--       started (normal), not started (dark, shadowed icon and dim name, kept readable: the owner wants the names
+--       visible, 2026-12-07).
 local function FillTile(c, s)
-	local t = Album.Card(s)
+	local t = Album.Card(s, Album.GradeOf(s))
+	local colour = EDITION_COLOURS[t.edition] or GOLD
 	c.set = s
 	c.name:SetText(t.name)
 	c.count:SetText(t.count)
@@ -436,18 +490,19 @@ local function FillTile(c, s)
 	if started then c.icon:SetVertexColor(1, 1, 1) else c.icon:SetVertexColor(0.35, 0.35, 0.35) end
 	if t.finished then
 		c.bg:SetColorTexture(0.2, 0.15, 0.05, 0.95)
-		Paint(c.edges, GOLD); Paint(c.slotEdges, GOLD)
-		c.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-		c.count:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+		Paint(c.edges, colour); Paint(c.slotEdges, colour)
+		c.name:SetTextColor(colour[1], colour[2], colour[3])
+		c.count:SetTextColor(colour[1], colour[2], colour[3])
 	else
 		c.bg:SetColorTexture(0.11, 0.105, 0.1, 0.92)
 		Paint(c.edges, GREY_EDGE); Paint(c.slotEdges, { 0.4, 0.38, 0.33 })
 		if started then c.name:SetTextColor(0.95, 0.95, 0.95) else c.name:SetTextColor(0.6, 0.6, 0.6) end
 		c.count:SetTextColor(0.7, 0.7, 0.7)
 	end
-	-- WHAT: Bar width by share owned (a sliver at 0 so the bar never vanishes); gold when finished, green otherwise.
+	-- WHAT: Bar width by share owned (a sliver at 0 so the bar never vanishes); the edition's colour when finished,
+	--       green otherwise.
 	c.fill:SetWidth(math.max(1, (TILE_W - 16) * t.fill))
-	if t.finished then c.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else c.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
+	if t.finished then c.fill:SetColorTexture(colour[1], colour[2], colour[3], 1) else c.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
 end
 
 -- WHAT: Places the pooled tiles on the rows now in view. WHY: 558 sets would be 558 frames; drawing only what is

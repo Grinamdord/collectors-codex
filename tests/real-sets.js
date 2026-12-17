@@ -82,6 +82,48 @@ for (const mode of ['looks', 'items']) {
 	console.log(`level groups (1-10 ... 51-60): ${sizes} sets`);
 	check('every set in exactly one level group', all === sum, `${sum} placed of ${all}`);
 }
+// WHAT: The free roll on the real sets (issue #4): every collected set piece with a look gets exactly one grade, and
+//       nothing else does. Prints how many were graded and the finished sets' editions.
+// WHY:  PRD-001 testing decisions: "an optional pass on the owner's real saved data checks ... that every collected set
+//       piece gets a free roll". Grades go into a throwaway table here; the real saved data is never written.
+{
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const fwd = p => p.replace(/\\/g, '/');
+	const script = `
+		dofile("${fwd(savedFile)}")
+		local db = { created = 1796608304 }
+		time = os.time
+		local ns = { InitDB = function() return db end, RegisterPage = function() end }
+		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do
+			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
+		end
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local want, nWant = {}, 0
+		for _, s in ipairs(cat.sets) do
+			for _, p in ipairs(s.pieces) do
+				if p.ap ~= nil and (p.k == 1 or p.k == 2) and not want[p.id] then want[p.id] = true; nWant = nWant + 1 end
+			end
+		end
+		local n = ns.Grades.FreeRoll(cat)
+		local missing, extra = 0, 0
+		for id in pairs(want) do if not db.grades.pieces[id] then missing = missing + 1 end end
+		for id in pairs(db.grades.pieces) do if not want[id] then extra = extra + 1 end end
+		local ed = { Bronze = 0, Silver = 0, Gold = 0, Masterwork = 0 }
+		local finished = 0
+		for _, s in ipairs(cat.sets) do
+			local g = ns.Grades.SetGrade(s, db.grades.pieces, "looks")
+			if g.edition then ed[g.edition] = ed[g.edition] + 1; finished = finished + 1 end
+		end
+		return n .. "|" .. nWant .. "|" .. missing .. "|" .. extra .. "|" .. finished .. "|"
+			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat))`;
+	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	const [n, want, missing, extra, finished, eds, again] = lua.lua_tojsstring(L, -1).split('|');
+	console.log(`free roll: ${n} collected set pieces graded; finished sets ${finished} (Bronze, Silver, Gold, Masterwork: ${eds})`);
+	check('free roll grades every collected set piece once', n === want && missing === '0' && extra === '0',
+		`${n} graded, ${want} collected, ${missing} missing, ${extra} extra`);
+	check('free roll runs only once', again === 'nil');
+}
 // WHAT: The minimum size moves the count. WHY: Proves the setting is applied (3 keeps more sets than 4).
 check('minimum 3 keeps more sets than 4', luaSets('looks', 3).length > luaSets('looks', 4).length);
 console.log(`${passes} passed, ${fails} failed`);

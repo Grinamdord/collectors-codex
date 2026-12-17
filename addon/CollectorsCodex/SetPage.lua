@@ -23,31 +23,40 @@ local SLOTS = {
 -- WHAT: A slot's readable name; an unknown slot shows as GAH saved it, a missing one as "".
 function SetPage.SlotName(e) return SLOTS[e] or (type(e) == "string" and e:lower() or "") end
 
--- WHAT: One row per piece, in the set's slot order: { id, name, slot, hasLook, owned, source }.
---       `source` is the first of GAH's source paths, or "Source unknown".
+-- WHAT: One row per piece, in the set's slot order: { id, name, slot, hasLook, owned, source, grade, obtained, at }.
+--       `source` is the first of GAH's source paths, or "Source unknown". For an owned piece with a saved grade in
+--       `records` ({ [itemID] = record }): `grade` ("82 Superb"), `obtained` ("Free roll") and `at` (when it was
+--       rolled); otherwise nil.
 -- WHY:  Owned uses the same rule as the Album's count (`mode`), so the page and the tile agree. Pieces without an
---       appearance (rings, trinkets) are listed but can't be owned or worn on the model.
-function SetPage.Rows(s, mode)
+--       appearance (rings, trinkets) are listed but can't be owned or worn on the model. PRD story 21: the grade
+--       comes with how the piece was obtained.
+function SetPage.Rows(s, mode, records)
 	local rows = {}
 	for i, p in ipairs(s.pieces) do
 		local hasLook = p.ap ~= nil
+		local owned = hasLook and ns.SetCatalogue.IsCollected(p, mode) or false
+		local r = owned and records and records[p.id] or nil
 		rows[i] = {
-			id = p.id, name = p.n or "?", slot = SetPage.SlotName(p.e), hasLook = hasLook,
-			owned = hasLook and ns.SetCatalogue.IsCollected(p, mode) or false,
+			id = p.id, name = p.n or "?", slot = SetPage.SlotName(p.e), hasLook = hasLook, owned = owned,
 			source = type(p.from) == "table" and p.from[1] or "Source unknown",
+			grade = r and ns.Grades.Text(r) or nil,
+			obtained = r and (ns.Grades.SOURCES[r.src] or r.src) or nil,
+			at = r and r.best or nil,
 		}
 	end
 	return rows
 end
 
--- WHAT: The header: name, "Cloth, level 29–33" (plus "(estimated)"), the count text and the bar's fill.
-function SetPage.Header(s)
-	local card = ns.Album.Card(s)
+-- WHAT: The header: name, "Cloth, level 29–33" (plus "(estimated)"), the count text, the bar's fill, and the grade
+--       line (Album.GradeLine, "" when nothing is graded) with its edition. `g` is the set's grade summary, or nil.
+function SetPage.Header(s, g)
+	local card = ns.Album.Card(s, g)
 	return {
 		name = s.name,
 		info = card.armor .. ", " .. card.level:lower() .. (s.levelGuessed and " (estimated)" or ""),
 		count = card.finished and "Complete" or (s.collected .. " / " .. s.total .. " pieces"),
 		fill = card.fill, finished = card.finished,
+		grade = ns.Album.GradeLine(g) or "", edition = card.edition,
 	}
 end
 
@@ -146,11 +155,21 @@ local function NewModel(parent)
 	return model
 end
 
--- WHAT: The game's item tooltip for a piece row. WHY: Shows the real item, as in bags.
+-- WHAT: The Codex line added under a piece's item tooltip: "Collector's Codex: 82 Superb, free roll, 2026-12-15",
+--       or nil when the piece has no grade.
+-- WHY:  The tooltip is where players look at an item; it carries the grade, band and how it was obtained (issue #4).
+function SetPage.TooltipLine(row)
+	if not row.grade then return nil end
+	return "Collector's Codex: " .. row.grade .. ", " .. row.obtained:lower() .. (row.at and (", " .. date("%Y-%m-%d", row.at)) or "")
+end
+
+-- WHAT: The game's item tooltip for a piece row, plus the Codex grade line. WHY: Shows the real item, as in bags.
 local function RowTooltip(row)
 	if not row.itemID or not GameTooltip then return end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.itemID) else GameTooltip:SetHyperlink("item:" .. row.itemID) end
+	local line = row.data and SetPage.TooltipLine(row.data)
+	if line then GameTooltip:AddLine(line, 1, 0.82, 0) end
 	GameTooltip:Show()
 end
 
@@ -172,9 +191,12 @@ local function NewRow(parent, i, width)
 	r.slot:SetPoint("TOPRIGHT", -4, -6)
 	r.source = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	r.source:SetPoint("TOPLEFT", 38, -20)
-	r.source:SetWidth(width - 42)
+	r.source:SetWidth(width - 42 - 130)
 	r.source:SetJustifyH("LEFT")
 	r.source:SetWordWrap(false)
+	-- WHAT: The piece's grade, right-aligned on the second line. WHY: Lines up the grades down the list.
+	r.grade = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	r.grade:SetPoint("TOPRIGHT", -4, -20)
 	r:EnableMouse(true)
 	r:SetScript("OnEnter", RowTooltip)
 	r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -184,13 +206,16 @@ end
 -- WHAT: Fills one row: green name when owned, grey icon and name when missing, "no appearance" for jewellery.
 local function FillRow(r, row)
 	r.itemID = row.id
+	r.data = row -- WHAT: The row's data, for the tooltip's grade line.
 	r.icon:SetTexture(ns.Album.ItemIcon(row.id))
 	r.icon:SetDesaturated(not row.owned)
 	r.icon:SetAlpha(row.owned and 1 or 0.5)
 	r.name:SetText(row.name)
 	if row.owned then r.name:SetTextColor(0.3, 1, 0.3) else r.name:SetTextColor(0.65, 0.65, 0.65) end
 	r.slot:SetText(row.hasLook and row.slot or (row.slot .. ", no appearance"))
-	r.source:SetText(row.source)
+	-- WHAT: "Free roll · World Drop > Cloth" for a graded piece. WHY: How it was obtained, then where it comes from.
+	r.source:SetText(row.obtained and (row.obtained .. " \194\183 " .. row.source) or row.source)
+	r.grade:SetText(row.grade or "")
 	r:Show()
 end
 
@@ -244,6 +269,9 @@ local function Build(frame)
 	frame.name:SetJustifyH("LEFT")
 	frame.info = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	frame.info:SetPoint("TOPLEFT", RIGHT_X, -54)
+	-- WHAT: The set's grade line, right of the armour and level. WHY: The set's grade sits with its other facts.
+	frame.grade = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.grade:SetPoint("TOPRIGHT", -30, -54)
 	local track = frame:CreateTexture(nil, "ARTWORK")
 	track:SetColorTexture(0.22, 0.21, 0.19, 1)
 	track:SetPoint("TOPLEFT", RIGHT_X, -78)
@@ -289,6 +317,7 @@ local function Refresh(frame)
 	if not s then
 		frame.name:SetText("Set not found")
 		frame.info:SetText("Open it again from the Album.")
+		frame.grade:SetText("")
 		frame.count:SetText("")
 		frame.fill:SetWidth(1)
 		for _, r in ipairs(frame.rows) do r:Hide() end
@@ -296,14 +325,19 @@ local function Refresh(frame)
 		frame.hint:Hide(); frame.noModel:Hide()
 		return
 	end
-	local h = SetPage.Header(s)
+	local h = SetPage.Header(s, ns.Album.GradeOf(s, cat.mode))
 	frame.name:SetText(h.name)
 	if h.finished then frame.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else frame.name:SetTextColor(1, 1, 1) end
 	frame.info:SetText(h.info)
+	-- WHAT: The grade line in the edition's colour, gold while unfinished. WHY: Matches the Album tile and tooltip.
+	local ec = ns.Album.EDITION_COLOURS[h.edition] or GOLD
+	frame.grade:SetText(h.grade)
+	frame.grade:SetTextColor(ec[1], ec[2], ec[3])
 	frame.count:SetText(h.count)
 	frame.fill:SetWidth(math.max(1, 300 * h.fill))
 	if h.finished then frame.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else frame.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
-	local rows = SetPage.Rows(s, cat.mode)
+	-- WHAT: The saved grades, when the grade engine is loaded. WHY: Without it the rows simply show no grades.
+	local rows = SetPage.Rows(s, cat.mode, ns.Grades and ns.Grades.DB().pieces or nil)
 	for i, row in ipairs(rows) do
 		frame.rows[i] = frame.rows[i] or NewRow(frame.content, i, 460)
 		FillRow(frame.rows[i], row)

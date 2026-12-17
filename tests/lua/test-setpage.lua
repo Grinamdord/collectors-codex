@@ -38,7 +38,8 @@ function CreateFrame(kind)
 end
 C_Timer = { After = function() end }
 
-local db = { sets = { minPieces = 4 } }
+local db = { sets = { minPieces = 4 }, created = 1796608304 }
+function date(fmt, t) return t == 1796608304 and "2026-12-08" or "?" end
 local pages, opened = {}, nil
 local ns = {
 	InitDB = function() return db end,
@@ -55,7 +56,7 @@ local items = {
 }
 ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return items, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
-for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local P = ns.SetPage
 
@@ -78,6 +79,23 @@ local h = P.Header(s)
 check("header text", h.name == "Archer's" and h.info == "Leather, level 30\226\128\14733" and h.count == "2 / 4 pieces"
 	and h.fill == 0.5 and not h.finished, h.info)
 check("finished header reads Complete", P.Header({ name = "X", total = 2, collected = 2, minLevel = 5, maxLevel = 5, pieces = {} }).count == "Complete")
+check("no grade line without grades", h.grade == "" and h.edition == nil)
+
+-- WHAT: Grades on the rows and the header (issue #4): owned, graded pieces show grade, band and how obtained.
+local recs = { [1] = { g = 82, mw = false, src = "free", first = 1796608304, best = 1796608304 },
+	[4] = { g = 40, mw = true, src = "drop", first = 1796608304, best = 1796608304 },
+	[2] = { g = 99, mw = false, src = "drop", first = 1, best = 1 } } -- 2 isn't owned: its record must not show
+local gr = {}
+for _, r in ipairs(P.Rows(s, "looks", recs)) do gr[r.name] = r end
+check("graded owned piece: grade, band, how obtained", gr["Archer's Jerkin"].grade == "82 Superb"
+	and gr["Archer's Jerkin"].obtained == "Free roll" and gr["Archer's Jerkin"].at == 1796608304)
+check("Masterwork shows in the grade", gr["Archer's Boots"].grade == "40 Sturdy, Masterwork" and gr["Archer's Boots"].obtained == "Drop")
+check("a missing piece shows no grade", gr["Archer's Gloves"].grade == nil and gr["Archer's Belt"].grade == nil)
+check("tooltip line: grade, how obtained, date", P.TooltipLine(gr["Archer's Jerkin"]) == "Collector's Codex: 82 Superb, free roll, 2026-12-08",
+	P.TooltipLine(gr["Archer's Jerkin"]))
+check("no tooltip line without a grade", P.TooltipLine(gr["Archer's Gloves"]) == nil)
+local hg = P.Header(s, ns.Grades.SetGrade(s, recs, "looks"))
+check("header grade line for a started set", hg.grade == "So far 61 (Fine), 2 of 4 pieces" and hg.edition == nil, hg.grade)
 
 -- WHAT: Hide helm / hide cape: saved defaults, bad saved data, and which pieces go on the model.
 local hs = P.Settings()
@@ -104,6 +122,14 @@ check("page builds", ok, err)
 ok, err = pcall(pages.set.Refresh, f)
 check("page fills", ok and f.name.text == "Archer's" and f.count.text == "2 / 4 pieces", err)
 check("a row per piece", #f.rows == 4 and f.rows[1].name.text == "Archer's Jerkin" and f.rows[2].source.text ~= nil)
+-- WHAT: With saved grades, the page shows them. WHY: The page reads the grade engine's saved data, not test tables.
+ns.Grades.DB().pieces[1] = { g = 82, mw = false, src = "free", first = 1796608304, best = 1796608304 }
+pages.set.Refresh(f)
+check("page row shows the grade and how obtained", f.rows[1].grade.text == "82 Superb"
+	and f.rows[1].source.text == "Free roll \194\183 World Drop > Leather", f.rows[1].source.text)
+-- WHAT: "2 of 4 pieces" counts owned pieces (two), though only one is graded. WHY: PRD story 27's "n of m pieces".
+check("page header shows the so-far grade", f.grade.text == "So far 82 (Superb), 2 of 4 pieces", f.grade.text)
+check("an ungraded owned piece shows no grade", f.rows[4].grade.text == "" and f.rows[4].name.text == "Archer's Boots")
 check("model dressed in the set", #models == 1 and #models[1].tried == 4 and models[1].shown and not f.noModel.shown)
 check("hide boxes start unticked", f.hideBoxes.hideHelm.checked == false and f.hideBoxes.hideCape.checked == false)
 -- WHAT: Ticking "Hide cape" saves it and redresses the set at once. The test set has no cape, so this uses one that does.
