@@ -1,6 +1,6 @@
 # Issue #5: PRD-001: Grade new pieces when obtained
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 005
