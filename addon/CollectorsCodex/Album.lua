@@ -328,8 +328,9 @@ local ICON = 44
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark" -- WHAT: Shown while an item's icon isn't known.
 local GOLD, GREY_EDGE = { 1, 0.82, 0 }, { 0.32, 0.30, 0.26 }
 -- WHAT: Each edition's colour for a finished tile's border, name, count and bar; gold when not yet graded.
--- WHY:  The edition should be visible at a glance across the grid, like foil on a card.
-local EDITION_COLOURS = { Bronze = { 0.80, 0.50, 0.20 }, Silver = { 0.78, 0.80, 0.86 }, Gold = GOLD, Masterwork = { 1, 0.5, 0.1 } }
+-- WHY:  The edition should be visible at a glance across the grid, like foil on a card. Silver is a cool blue-steel,
+--       not a light grey: a light grey looked the same as the white names of started sets (owner, 2026-12-17).
+local EDITION_COLOURS = { Bronze = { 0.80, 0.50, 0.20 }, Silver = { 0.55, 0.68, 0.88 }, Gold = GOLD, Masterwork = { 1, 0.5, 0.1 } }
 Album.EDITION_COLOURS = EDITION_COLOURS
 
 -- WHAT: An item's icon (a texture file number) from its item number.

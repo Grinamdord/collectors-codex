@@ -20,7 +20,9 @@
 # WHAT: Load order: Core first (namespace, saved data), then the GAH and ATT readers, the set catalogue, the grade
 #       engine (Grades.lua: its set grades use the catalogue's owned rule) and zone list,
 #       the window, its pages (the set page has no tab, so it loads after the tabbed ones), the set-progress popup
-#       (uses the Album's catalogue, so after Album.lua) and the minimap button (built at login, so its position in the list doesn't matter).
+#       (uses the Album's catalogue, so after Album.lua), the piece tracker (Tracker.lua: grades pieces as they're
+#       obtained, using the Album's catalogue and the grade engine) and the minimap button (built at login, so its
+#       position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
 Core.lua
@@ -34,4 +36,5 @@ Roster.lua
 Album.lua
 SetPage.lua
 Toast.lua
+Tracker.lua
 Minimap.lua

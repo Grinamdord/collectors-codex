@@ -151,4 +151,35 @@ check("Of reads one piece", G.Of(10) == d.pieces[10] and G.Of(999) == nil)
 cat.sets[1].pieces[3].k = 2
 check("it never runs again", G.FreeRoll(cat) == nil and d.pieces[12] == nil)
 
+-- WHAT: Obtaining copies (issue #5). A first copy saves its roll; every later copy keeps the better of the two, the first
+--       date stays, and the best date moves only when the new roll wins. WHY: PRD story 15.
+local roll1, rec1, old1 = G.Obtain(500, "drop", 1800000000)
+local want = G.Roll(d.account, 500, "drop", 1800000000)
+check("a first copy saves its roll", old1 == nil and rec1.g == want.g and rec1.src == "drop" and rec1.first == 1800000000
+	and rec1.best == 1800000000 and roll1.g == want.g and d.pieces[500] == rec1)
+local okKeep, better, worse = true, 0, 0
+for k = 1, 300 do
+	local at = 1800000000 + k * 60
+	local before = d.pieces[500]
+	local r, rec, old = G.Obtain(500, "quest", at)
+	local wins = G.Better(r, before)
+	if wins then better = better + 1 else worse = worse + 1 end
+	-- WHAT: The kept record is the winner's; the first date never moves.
+	if old ~= before or rec.first ~= 1800000000 or d.pieces[500] ~= rec
+		or (wins and (rec.g ~= r.g or rec.mw ~= r.mw or rec.src ~= "quest" or rec.best ~= at))
+		or (not wins and (rec.g ~= before.g or rec.mw ~= before.mw or rec.src ~= before.src or rec.best ~= before.best)) then
+		okKeep = false
+	end
+end
+check("later copies keep the better grade, with first and best dates", okKeep and better > 0 and worse > 0, better .. " better, " .. worse .. " worse")
+check("Better: higher grade, or a tie won by Masterwork", G.Better({ g = 5 }, { g = 4 }) and not G.Better({ g = 4 }, { g = 4 })
+	and G.Better({ g = 4, mw = true }, { g = 4 }) and not G.Better({ g = 4, mw = true }, { g = 4, mw = true }))
+-- WHAT: Vendor copies never pass the cap or get Masterwork, across many items and times.
+local vendorOk = true
+for id = 1000, 1999 do
+	local r = G.Obtain(id, "vendor", 1800000000 + id)
+	if r.g > G.TABLE.vendorCap or r.mw then vendorOk = false end
+end
+check("obtained vendor buys stay at or under the cap, no Masterwork", vendorOk)
+
 print(passes .. " passed, " .. fails .. " failed")

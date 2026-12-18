@@ -131,7 +131,9 @@ function Grades.Roll(account, itemID, source, at)
 end
 
 -- WHAT: True when roll `a` beats record `b`: a higher grade, or the same grade with Masterwork where `b` has none.
-local function Better(a, b) return a.g > b.g or (a.g == b.g and a.mw and not b.mw) end
+-- WHY:  Shared by Keep and the tracker's chat line ("up from" or "kept"), so both agree on what "better" means.
+local function Better(a, b) return a.g > b.g or (a.g == b.g and a.mw and not b.mw) or false end
+Grades.Better = Better
 
 -- WHAT: The saved record after a new roll: { g, mw, src, first, best }. The better roll's grade, flag and source are
 --       kept; `first` is when the piece was first graded, `best` when the kept grade was rolled. Returns a new table.
@@ -195,6 +197,20 @@ end
 
 -- WHAT: The saved record for one item, or nil. WHY: The pages ask for one piece at a time.
 function Grades.Of(itemID) return Grades.DB().pieces[itemID] end
+
+-- WHAT: One copy of a piece obtained: rolls it (source "drop", "quest", "craft" or "vendor", `at` = when it was
+--       obtained), saves the better of the new roll and the saved record, and returns the roll, the saved record and
+--       the record before (nil for a first copy).
+-- WHY:  PRD story 15: every copy rolls again and the better grade is kept, with the first and best dates. The old
+--       record comes back so the chat line can say "up from" or "kept".
+function Grades.Obtain(itemID, source, at)
+	local d = Grades.DB()
+	local old = d.pieces[itemID]
+	local roll = Grades.Roll(d.account, itemID, source, at)
+	local rec = Grades.Keep(old, roll)
+	d.pieces[itemID] = rec
+	return roll, rec, old
+end
 
 -- WHAT: The one-time free roll: every set piece with a look that is collected (its own look, or the same look through
 --       another item) and has no grade yet gets one, source "free", timed at the Codex's install time. Returns how many
