@@ -82,6 +82,40 @@ for (const mode of ['looks', 'items']) {
 	console.log(`level groups (1-10 ... 51-60): ${sizes} sets`);
 	check('every set in exactly one level group', all === sum, `${sum} placed of ${all}`);
 }
+// WHAT: The Here page's lists (issue #7) on the real sets for a levelling zone and a dungeon. Prints the counts.
+// WHY:  Shows the zone matching works on GAH's real source paths: Westfall should list world-drop sets of its levels,
+//       and Scholomance (a dungeon, no level range) the sets with a piece from it.
+{
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const fwd = p => p.replace(/\\/g, '/');
+	const script = `
+		dofile("${fwd(savedFile)}")
+		-- WHAT: Do-nothing frames. WHY: Here.lua makes its zone-event frame when it loads.
+		local function Stub() return setmetatable({}, { __index = function() return function() end end }) end
+		CreateFrame = Stub
+		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 4 } } end }
+		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua", "SetPage.lua", "Here.lua" }) do
+			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
+		end
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local out = {}
+		for _, z in ipairs({ "Westfall", "Scholomance" }) do
+			local lo, hi = ns.Zones.Range(z)
+			local r = ns.Here.Lookup(cat.sets, z, "", "looks", lo, hi)
+			local missing = 0
+			for _, e in ipairs(r.named) do missing = missing + #e.missing end
+			out[#out + 1] = z .. "," .. #r.named .. "," .. #r.level .. "," .. missing
+		end
+		return table.concat(out, "|")`;
+	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	const zones = lua.lua_tojsstring(L, -1).split('|').map(z => z.split(','));
+	console.log('here: ' + zones.map(([z, n, l]) => `${z} ${n} from here, ${l} world-drop`).join('; '));
+	const [, , westLevel] = zones[0], [, scholoNamed, scholoLevel, scholoMissing] = zones[1];
+	check('here: Westfall lists world-drop sets of its levels', Number(westLevel) > 0, westLevel);
+	check('here: Scholomance lists its own sets, with no level list', Number(scholoNamed) > 0 && scholoLevel === '0'
+		&& Number(scholoMissing) >= 0, `${scholoNamed} ${scholoLevel}`);
+}
 // WHAT: The free roll on the real sets (issue #4): every collected set piece with a look gets exactly one grade, and
 //       nothing else does. Prints how many were graded and the finished sets' editions.
 // WHY:  PRD-001 testing decisions: "an optional pass on the owner's real saved data checks ... that every collected set

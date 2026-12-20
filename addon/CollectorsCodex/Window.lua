@@ -39,6 +39,14 @@ function ns.RefreshOpenPage()
 	if win and win:IsShown() and current then ShowPage(current.id) end
 end
 
+-- WHAT: The id and title of the page on screen, or nil when the window is closed.
+-- WHY:  The set page's back button returns to the page a set was opened from (Album, Card, Here). With the window
+--       closed (a set opened from the popup) there is no such page, and the set page falls back to the Album.
+function ns.CurrentPage()
+	if win and win:IsShown() and current then return current.id, current.title end
+	return nil
+end
+
 -- WHAT: The tab slot a page gets: its place among the pages that have a tab. WHY: A page without a tab (`noTab`, e.g.
 --       the set page, reached by clicking a set) must not leave a gap in the tab row.
 local function TabSlot(page)

@@ -29,6 +29,18 @@ local LIST = {
 -- WHAT: The Album's level ranges, ten levels each. WHY: Narrow enough that each range names a handful of zones.
 Zones.RANGES = { { 1, 10 }, { 11, 20 }, { 21, 30 }, { 31, 40 }, { 41, 50 }, { 51, 60 } }
 
+-- WHAT: A zone's level range by name (case ignored): lowest, highest; nil when the zone isn't in the list.
+-- WHY:  The Here page (#7) lists world-drop sets that fit the current zone's levels. Cities, dungeons and Forever-only
+--       zones aren't in the list, so they return nil and the page shows only sets whose source names the zone.
+function Zones.Range(name)
+	if type(name) ~= "string" then return nil end
+	local want = name:lower()
+	for _, z in ipairs(LIST) do
+		if z[1]:lower() == want then return z[2], z[3] end
+	end
+	return nil
+end
+
 -- WHAT: The zones suggested for a level range: those sharing at least 2 levels with it, lowest first.
 -- WHY:  A zone that only touches the range's edge (Loch Modan 10–20 for 1–10) isn't where that range levels.
 function Zones.ForRange(lo, hi)

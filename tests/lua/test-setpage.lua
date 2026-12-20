@@ -114,6 +114,19 @@ db.setPage = nil
 ns.ShowSet(s.key)
 check("ShowSet remembers the set and opens the page", P.key == s.key and opened == "set")
 check("the page has no tab", pages.set and pages.set.noTab == true)
+check("back goes to the Album by default", P.back.id == "album" and P.back.title == "Album")
+
+-- WHAT: The back button follows the page a set was opened from (issue #7). WHY: "< Here" returns to the Here page.
+local onScreen = { "here", "Here" }
+ns.CurrentPage = function() if onScreen then return onScreen[1], onScreen[2] end end
+ns.ShowSet(s.key)
+check("opened from Here: back goes to Here", P.back.id == "here" and P.back.title == "Here")
+onScreen = { "set", "Set" }
+ns.ShowSet(s.key)
+check("opened from the set page: back still goes to Here", P.back.id == "here")
+onScreen = nil
+ns.ShowSet(s.key)
+check("opened with the window closed (the popup): back goes to the Album", P.back.id == "album")
 
 -- WHAT: The page builds and fills; the model wears only the pieces with a look.
 local f = Frame()
@@ -121,6 +134,11 @@ local ok, err = pcall(pages.set.Build, f)
 check("page builds", ok, err)
 ok, err = pcall(pages.set.Refresh, f)
 check("page fills", ok and f.name.text == "Archer's" and f.count.text == "2 / 4 pieces", err)
+check("the back button names its page", f.back.text == "< Album", f.back.text)
+local shownPage
+ns.ShowPage = function(id) shownPage = id end
+f.back.scripts.OnClick()
+check("the back button opens that page", shownPage == "album")
 check("a row per piece", #f.rows == 4 and f.rows[1].name.text == "Archer's Jerkin" and f.rows[2].source.text ~= nil)
 -- WHAT: With saved grades, the page shows them. WHY: The page reads the grade engine's saved data, not test tables.
 ns.Grades.DB().pieces[1] = { g = 82, mw = false, src = "free", first = 1796608304, best = 1796608304 }

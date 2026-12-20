@@ -60,6 +60,14 @@ ns.OpenPage("s")
 check("a page without a tab is built and shown", noTabBuilt)
 check("the saved page is no longer written", db.window.page == "b")
 
+-- WHAT: The page on screen, for the set page's back button (issue #7).
+ns.ShowPage("b")
+local id, title = ns.CurrentPage()
+check("current page: id and title while open", id == "b" and title == "B")
+ns.ToggleWindow()
+check("no current page while the window is closed", ns.CurrentPage() == nil)
+ns.ToggleWindow()
+
 -- WHAT: A fresh session (the file loaded again) whose first page has no tab opens on the first tabbed page.
 -- WHY:  The set page needs a clicked set, so it must never be the page a session opens on.
 do

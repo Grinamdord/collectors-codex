@@ -2,7 +2,8 @@
 -- WHAT: The set's name, armour and level, a progress bar, the current character wearing only the set's pieces on a
 --       model that turns when dragged, and every piece: icon, name, slot, owned or missing, and where it comes from.
 -- WHY:  Issue #20 (owner, 2026-12-09): a set should have a page of its own, showing what it looks like on the
---       character and what is still missing. It has no tab: it's reached from a set, and "< Album" goes back.
+--       character and what is still missing. It has no tab: it's reached from a set, and the back button ("< Album", "< Here") returns
+--       to the page it was opened from.
 local _, ns = ...
 local SetPage = {}
 ns.SetPage = SetPage
@@ -92,8 +93,18 @@ function SetPage.Worn(s, settings)
 	return worn
 end
 
--- WHAT: Opens the window on one set's page. WHY: Called by an Album tile and by the set-progress popup.
+-- WHAT: The page the back button returns to: { id, title }. WHY: Starts as the Album, where sets were first reached.
+SetPage.back = { id = "album", title = "Album" }
+
+-- WHAT: Opens the window on one set's page, remembering the page it was opened from for the back button.
+-- WHY:  Called by Album tiles, the Card's best sets, the Here page and the set-progress popup; "< Here" should lead
+--       back to Here, not the Album. From the popup (window closed) or from the set page itself, it goes to the Album.
 function ns.ShowSet(key)
+	-- WHAT: Two plain assignments, not `a and f()`. WHY: `and` keeps only f's first result, which dropped the title.
+	local id, title
+	if ns.CurrentPage then id, title = ns.CurrentPage() end
+	if id and id ~= "set" then SetPage.back = { id = id, title = title }
+	elseif not id then SetPage.back = { id = "album", title = "Album" } end
 	SetPage.key = key
 	ns.OpenPage("set")
 end
@@ -243,8 +254,10 @@ local function Build(frame)
 	back:SetSize(100, 22)
 	back:SetPoint("TOPLEFT", 0, 0)
 	back:SetText("< Album")
-	-- WHAT: Back to the Album as it was. WHY: The Album keeps its group, filters, search and scroll while hidden.
-	back:SetScript("OnClick", function() ns.ShowPage("album") end)
+	-- WHAT: Back to the page the set was opened from, as it was. WHY: The Album keeps its group, filters, search and
+	--       scroll while hidden; the Card and Here pages simply refresh.
+	back:SetScript("OnClick", function() ns.ShowPage(SetPage.back.id) end)
+	frame.back = back
 	-- WHAT: "Hide helm" and "Hide cape" beside the back button, above the model they change. WHY: Owner request (#20).
 	frame.hideBoxes = {}
 	NewHideBox(frame, 112, "hideHelm", "Hide helm")
@@ -310,6 +323,8 @@ end
 local function Refresh(frame)
 	local cat = ns.Album.Data(true)
 	local s = SetPage.Find(cat, SetPage.key)
+	-- WHAT: The back button names the page it returns to ("< Here"). WHY: Says where it leads before it's clicked.
+	frame.back:SetText("< " .. SetPage.back.title)
 	-- WHAT: Remember the shown set, and tick the boxes from the saved choices. WHY: The boxes redress this set.
 	frame.set = s
 	local settings = SetPage.Settings()

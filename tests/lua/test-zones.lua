@@ -21,4 +21,12 @@ local top = Z.ForRange(51, 60)
 check("51-60: endgame zones", has(top, "Eastern Plaguelands") and has(top, "Silithus") and not has(top, "Tanaris"))
 for i, r in ipairs(Z.RANGES) do check("every range suggests a zone (" .. i .. ")", #Z.ForRange(r[1], r[2]) > 0) end
 
+-- WHAT: A zone's range by name (issue #7's Here page).
+local lo, hi = Z.Range("Westfall")
+check("range by name", lo == 10 and hi == 20)
+lo, hi = Z.Range("eastern plaguelands")
+check("range ignores capitals", lo == 53 and hi == 60)
+check("a city, dungeon or unknown zone has no range", Z.Range("Stormwind City") == nil and Z.Range("Scholomance") == nil
+	and Z.Range("") == nil and Z.Range(nil) == nil)
+
 print(passes .. " passed, " .. fails .. " failed")

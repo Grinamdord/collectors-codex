@@ -178,7 +178,7 @@ The first version includes all of it. The plan is to start big and cut back late
 | ✅ | 004 | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) | Grades, free roll and editions | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ✅ | 005 | [#5](https://github.com/Grinamdord/collectors-codex/issues/5) | Grade new pieces when obtained | [#2](https://github.com/Grinamdord/collectors-codex/issues/2), [#4](https://github.com/Grinamdord/collectors-codex/issues/4) |
 | ✅ | 006 | [#6](https://github.com/Grinamdord/collectors-codex/issues/6) | Collector's Card page | [#4](https://github.com/Grinamdord/collectors-codex/issues/4) |
-| ⬜ | 007 | [#7](https://github.com/Grinamdord/collectors-codex/issues/7) | Here page for the current zone | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
+| ✅ | 007 | [#7](https://github.com/Grinamdord/collectors-codex/issues/7) | Here page for the current zone | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ⬜ | 008 | [#8](https://github.com/Grinamdord/collectors-codex/issues/8) | Wardrobe page with try-on | [#2](https://github.com/Grinamdord/collectors-codex/issues/2), [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ⬜ | 009 | [#9](https://github.com/Grinamdord/collectors-codex/issues/9) | Luck score for rare and boss drops | [#5](https://github.com/Grinamdord/collectors-codex/issues/5) |
 | ⬜ | 010 | [#10](https://github.com/Grinamdord/collectors-codex/issues/10) | Find other Codex users | [#1](https://github.com/Grinamdord/collectors-codex/issues/1), [#2](https://github.com/Grinamdord/collectors-codex/issues/2) |
