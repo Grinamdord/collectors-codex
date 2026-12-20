@@ -17,7 +17,7 @@ function ns.RegisterPage(page)
 	if win then ns._AddTab(page) end
 end
 
--- WHAT: Shows one page and hides the others; remembers it for next time.
+-- WHAT: Shows one page and hides the others. WHY: `current` makes the window reopen on it within the session.
 local function ShowPage(id)
 	for _, p in ipairs(pages) do
 		local isIt = p.id == id
@@ -29,9 +29,6 @@ local function ShowPage(id)
 			-- WHAT: Refresh in pcall. WHY: A page bug prints one line instead of breaking the whole window.
 			local ok, err = pcall(p.Refresh, p.frame)
 			if not ok then ns.Print("page '" .. p.title .. "' failed: " .. tostring(err)) end
-			-- WHAT: Remember it for next time, unless it has no tab. WHY: The set page needs a clicked set, so the
-			--       window reopens on the page it was reached from (the Album) instead.
-			if not p.noTab then ns.InitDB().window.page = id end
 		end
 	end
 end
@@ -96,13 +93,13 @@ local function Create()
 	win:Hide()
 end
 
--- WHAT: The page to open on: the one last shown if it still exists and has a tab, else the first.
--- WHY:  Later the Card page will be first. A page without a tab (the set page) needs a set chosen by a click, so
---       after a reload the window opens on a normal page instead.
+-- WHAT: The page the first open of a session shows: the first page with a tab (the Collector's Card).
+-- WHY:  PRD story 1: the window opens on the card, so progress is the first thing seen (issue #6). This replaced
+--       reopening on the page saved at the last /reload. Within a session the window still reopens on the page last
+--       shown (`current`).
 local function StartPage()
-	local saved = ns.InitDB().window.page
-	for _, p in ipairs(pages) do if p.id == saved and not p.noTab then return saved end end
-	return pages[1] and pages[1].id
+	for _, p in ipairs(pages) do if not p.noTab then return p.id end end
+	return nil
 end
 
 -- WHAT: Opens or closes the window (called by /codex and the AddOns menu).

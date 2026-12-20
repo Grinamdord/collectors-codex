@@ -95,7 +95,7 @@ for (const mode of ['looks', 'items']) {
 		local db = { created = 1796608304 }
 		time = os.time
 		local ns = { InitDB = function() return db end, RegisterPage = function() end }
-		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do
+		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "Card.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
 		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
@@ -115,11 +115,23 @@ for (const mode of ['looks', 'items']) {
 			local g = ns.Grades.SetGrade(s, db.grades.pieces, "looks")
 			if g.edition then ed[g.edition] = ed[g.edition] + 1; finished = finished + 1 end
 		end
+		-- WHAT: The Collector's Card (issue #6) on the same grades. WHY: Checks the card counts the same finished sets as
+		--       the editions above, and that its chat line fits the chat box and stays plain text on real set names.
+		local m = ns.Card.Model(cat.sets, function(s) return ns.Grades.SetGrade(s, db.grades.pieces, "looks") end, db.grades.pieces)
+		local line = ns.Card.ChatLine(m.rank, m.score, m.summary, m.best)
+		local card = m.score .. "," .. m.rank.rank .. "," .. m.rank.title .. "," .. m.summary.finished .. "," .. #m.best
+			.. "," .. #line .. "," .. (line:find("|", 1, true) and "pipe" or "plain")
 		return n .. "|" .. nWant .. "|" .. missing .. "|" .. extra .. "|" .. finished .. "|"
-			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat))`;
+			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat))
+			.. "|" .. card`;
 	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	const [n, want, missing, extra, finished, eds, again] = lua.lua_tojsstring(L, -1).split('|');
+	const [n, want, missing, extra, finished, eds, again, card] = lua.lua_tojsstring(L, -1).split('|');
 	console.log(`free roll: ${n} collected set pieces graded; finished sets ${finished} (Bronze, Silver, Gold, Masterwork: ${eds})`);
+	// WHAT: The card's numbers on the real data. WHY: Shows the score and rank the owner should see in game.
+	const [score, rank, title, cardFinished, best, lineLen, plain] = card.split(',');
+	console.log(`card: ${score} points, rank ${rank} ${title}, ${best} best sets, chat line ${lineLen} characters`);
+	check('card counts the finished sets', cardFinished === finished, `${cardFinished} vs ${finished}`);
+	check('card chat line fits and is plain text', Number(lineLen) <= 255 && plain === 'plain', `${lineLen} ${plain}`);
 	check('free roll grades every collected set piece once', n === want && missing === '0' && extra === '0',
 		`${n} graded, ${want} collected, ${missing} missing, ${extra} extra`);
 	check('free roll runs only once', again === 'nil');

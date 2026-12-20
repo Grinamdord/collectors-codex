@@ -22,7 +22,8 @@ end
 function CreateFrame() return NewFrame() end
 UIParent = {}
 UISpecialFrames = {}
-local db = { window = {} }
+-- WHAT: A page saved by an older version. WHY: Since #6 the window ignores it and opens on the first page.
+local db = { window = { page = "b" } }
 local ns = { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 
@@ -34,29 +35,42 @@ ns.RegisterPage({ id = "b", title = "B", Build = function() end, Refresh = funct
 ns.ToggleWindow()
 local win = frames[1]
 check("first toggle opens the window", win and win:IsShown() == true)
-check("opens on the first page", refreshed.a == 1 and refreshed.b == 0)
+check("opens on the first page, not an old saved one", refreshed.a == 1 and refreshed.b == 0)
 check("Escape closes it (registered)", UISpecialFrames[1] == "CollectorsCodexWindow")
 ns.ToggleWindow()
 check("second toggle closes it", win:IsShown() == false)
 
 ns.ToggleWindow()
 ns.ShowPage("b")
-check("switching page refreshes it and remembers it", refreshed.b == 1 and db.window.page == "b")
+check("switching page refreshes it", refreshed.b == 1)
 ns.ToggleWindow(); ns.ToggleWindow()
-check("reopens on the page last shown", refreshed.b == 2 and win:IsShown())
+check("reopens on the page last shown in the session", refreshed.b == 2 and win:IsShown())
 
 -- WHAT: OpenPage opens a closed window straight on the page asked for (the popup's click).
 ns.ToggleWindow()
 check("window closed before OpenPage", not win:IsShown())
 local before = refreshed.a
 ns.OpenPage("a")
-check("OpenPage opens the window on that page", win:IsShown() and db.window.page == "a" and refreshed.a == before + 1)
+check("OpenPage opens the window on that page", win:IsShown() and refreshed.a == before + 1)
 
--- WHAT: A page without a tab (the set page): shown by OpenPage, never remembered as the page to reopen on.
+-- WHAT: A page without a tab (the set page): built and shown by OpenPage.
 local noTabBuilt = false
 ns.RegisterPage({ id = "s", title = "S", noTab = true, Build = function() noTabBuilt = true end, Refresh = function() end })
 ns.OpenPage("s")
-check("a page without a tab is built and shown", noTabBuilt and db.window.page == "a")
+check("a page without a tab is built and shown", noTabBuilt)
+check("the saved page is no longer written", db.window.page == "b")
+
+-- WHAT: A fresh session (the file loaded again) whose first page has no tab opens on the first tabbed page.
+-- WHY:  The set page needs a clicked set, so it must never be the page a session opens on.
+do
+	local ns2 = { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
+	assert(loadfile(ADDON_FILE))("CollectorsCodex", ns2)
+	local shown = {}
+	ns2.RegisterPage({ id = "set", title = "Set", noTab = true, Build = function() end, Refresh = function() shown[#shown + 1] = "set" end })
+	ns2.RegisterPage({ id = "card", title = "Card", Build = function() end, Refresh = function() shown[#shown + 1] = "card" end })
+	ns2.ToggleWindow()
+	check("a session opens on the first tabbed page", shown[1] == "card" and #shown == 1, table.concat(shown, ","))
+end
 
 -- WHAT: A page whose Refresh errors only prints; the window stays usable.
 local printed

@@ -22,7 +22,8 @@ function ns.InitDB()
 	local db = CollectorsCodexDB
 	-- WHAT: When the Codex first ran on this account. WHY: Never overwritten; later issues use it for the free roll.
 	db.created = db.created or time()
-	-- WHAT: Window settings (last page shown). WHY: The window reopens where it was left.
+	-- WHAT: Window settings. WHY: Kept for later window options; since #6 the last page is no longer saved (the window
+	--       opens on the Card each session), and an old saved `page` value is simply left unused.
 	db.window = db.window or {}
 	-- WHAT: Set settings; minPieces = the fewest pieces a named set needs (default 4).
 	-- WHY:  PRD-001: 4+ named pieces, kept as a setting so 3-piece sets can be tried later (#16).

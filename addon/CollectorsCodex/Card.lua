@@ -1,0 +1,335 @@
+-- Collector's Codex: the Collector's Card, the page the window opens on.
+-- WHAT: One card for the whole account: rank and title from a collection score, the alts, the best finished sets
+--       with their grades and editions, and a button that puts a plain-text summary into the chat box.
+-- WHY:  Issue #6 (PRD stories 1-4, 8, 9). The score, titles and best-sets rule are the owner's picks (2026-12-18).
+--       Realm records, season standing and the daily streak (stories 5-7) join the card in later issues.
+local _, ns = ...
+local Card = {}
+ns.Card = Card
+
+-- ---------------------------------------------------------------------------------------------
+-- Tunable numbers (owner, 2026-12-18)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Points per finished set, the extra points a finished set's edition adds, points per graded piece, the rank
+--       titles by lowest score (ascending), and how many best sets the card shows.
+-- WHY:  PRD: "the formula is a tunable table". Every finished set and graded piece counts, and quality counts more.
+--       The thresholds put a collection like the owner's (16 finished sets, 246 graded pieces: 451) on rank 5 of 12,
+--       leaving room to grow. Realm records join the score in #12.
+Card.TABLE = {
+	perSet = 10,
+	editionBonus = { Bronze = 0, Silver = 5, Gold = 15, Masterwork = 30 },
+	perPiece = 1,
+	ranks = {
+		{ 0, "Rummager" }, { 25, "Gatherer" }, { 100, "Hoarder" }, { 250, "Collector" }, { 400, "Curator" },
+		{ 700, "Archivist" }, { 1100, "Connoisseur" }, { 1600, "Antiquarian" }, { 2300, "Master Curator" },
+		{ 3200, "Grand Archivist" }, { 4400, "Keeper of the Codex" }, { 6000, "Living Legend" },
+	},
+	best = 6,
+}
+
+-- WHAT: Editions from best to least. WHY: The summary and the chat line list editions in this order.
+Card.EDITION_ORDER = { "Masterwork", "Gold", "Silver", "Bronze" }
+
+local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as the Album.
+local CHAT_MAX = 255      -- WHAT: The longest line the chat box sends. WHY: A longer one would be cut off.
+
+-- ---------------------------------------------------------------------------------------------
+-- Pure parts (tested without the game)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The number of entries in a table keyed by item number. WHY: Saved grades are keyed, so # doesn't count them.
+local function CountKeys(t)
+	local n = 0
+	for _ in pairs(t or {}) do n = n + 1 end
+	return n
+end
+
+-- WHAT: How many of a set's pieces have a Masterwork grade saved. WHY: Breaks ties between equally graded sets.
+local function MasterworkPieces(s, records)
+	local n = 0
+	for _, p in ipairs(s.pieces or {}) do
+		local r = records and records[p.id]
+		if p.ap ~= nil and r and r.mw then n = n + 1 end
+	end
+	return n
+end
+
+-- WHAT: Goes through every set once. `gradeOf(s)` gives a set's grade summary (Grades.SetGrade's shape); `records`
+--       are the saved piece grades. Returns { finished, editions = { [name] = count }, pieces, graded = list of
+--       { set, grade, edition, mw } for finished, graded sets }.
+-- WHY:  The score, the stats line and the best sets all come from one pass, using the Album's own set grades so the
+--       card and the Album agree.
+function Card.Summarize(sets, gradeOf, records)
+	local out = { finished = 0, editions = {}, pieces = CountKeys(records), graded = {} }
+	for _, s in ipairs(sets or {}) do
+		local g = gradeOf(s)
+		if g and g.finished then
+			out.finished = out.finished + 1
+			-- WHAT: A finished set with no graded piece yet counts as finished but has no edition. WHY: It is done, but
+			--       there is no grade to show or to rank by.
+			if g.grade and g.edition then
+				out.editions[g.edition] = (out.editions[g.edition] or 0) + 1
+				out.graded[#out.graded + 1] = { set = s, grade = g.grade, edition = g.edition, mw = MasterworkPieces(s, records) }
+			end
+		end
+	end
+	return out
+end
+
+-- WHAT: The collection score: points per finished set, each finished set's edition bonus, points per graded piece.
+-- WHY:  The owner's formula (2026-12-18); every number comes from Card.TABLE.
+function Card.Score(summary)
+	local T = Card.TABLE
+	local score = summary.finished * T.perSet + summary.pieces * T.perPiece
+	for name, n in pairs(summary.editions) do score = score + n * (T.editionBonus[name] or 0) end
+	return score
+end
+
+-- WHAT: The rank for a score: { rank (1-based), title, nextTitle, toNext (points still needed) }; nextTitle and
+--       toNext are nil at the top rank.
+-- WHY:  PRD story 3: the rank grows with the collection, and showing the next title gives something to aim for.
+function Card.Rank(score)
+	local ranks = Card.TABLE.ranks
+	local i = 1
+	for j, r in ipairs(ranks) do if score >= r[1] then i = j end end
+	local nxt = ranks[i + 1]
+	return { rank = i, title = ranks[i][2], nextTitle = nxt and nxt[2], toNext = nxt and (nxt[1] - score) }
+end
+
+-- WHAT: The best `n` (default Card.TABLE.best) finished sets: highest grade first, then more Masterwork pieces,
+--       then by name. Returns a new list; `graded` is left as it was.
+-- WHY:  PRD story 4: show off the finest work. The name order makes the choice the same every time.
+function Card.Best(graded, n)
+	local list = {}
+	for i, e in ipairs(graded or {}) do list[i] = e end
+	table.sort(list, function(a, b)
+		if a.grade ~= b.grade then return a.grade > b.grade end
+		if a.mw ~= b.mw then return a.mw > b.mw end
+		return (a.set.name or "") < (b.set.name or "")
+	end)
+	local out = {}
+	for i = 1, math.min(n or Card.TABLE.best, #list) do out[i] = list[i] end
+	return out
+end
+
+-- WHAT: The edition counts as text, best edition first: "9 Silver, 7 Bronze", or "" when there are none.
+-- WHY:  Shared by the stats line and the chat line, so both word the editions the same way.
+function Card.EditionText(editions)
+	local parts = {}
+	for _, name in ipairs(Card.EDITION_ORDER) do
+		local n = editions[name]
+		if n and n > 0 then parts[#parts + 1] = n .. " " .. name end
+	end
+	return table.concat(parts, ", ")
+end
+
+-- WHAT: Text that is safe to type into chat: "|" (the game's code character) becomes "/".
+-- WHY:  PRD: the card is linked as plain text. A "|" in a set name would start a colour or link code and the chat
+--       box would refuse or mangle the line.
+local function Plain(text) return (tostring(text):gsub("|", "/")) end
+
+-- WHAT: The plain-text chat line: "[Collector's Codex] Rank 5 Curator, 451 pts, 16 sets finished (9 Silver,
+--       7 Bronze). Best: <set> Silver 72, <set> Silver 68", with as many best sets as fit in 255 characters.
+-- WHY:  PRD story 9: share the card without special links. The line is cut at a whole set, never mid-name.
+function Card.ChatLine(rank, score, summary, best)
+	local sets = summary.finished == 1 and "1 set finished" or (summary.finished .. " sets finished")
+	local eds = Card.EditionText(summary.editions)
+	local line = "[Collector's Codex] Rank " .. rank.rank .. " " .. rank.title .. ", " .. score .. " pts, " .. sets
+		.. (eds ~= "" and (" (" .. eds .. ")") or "") .. "."
+	line = Plain(line)
+	local sep = " Best: "
+	for _, e in ipairs(best or {}) do
+		local piece = sep .. Plain(e.set.name) .. " " .. e.edition .. " " .. e.grade
+		if #line + #piece > CHAT_MAX then break end
+		line = line .. piece
+		sep = ", "
+	end
+	return line
+end
+
+-- WHAT: Everything the page shows, from the set list (`cat`), a grade function and the saved grades:
+--       { summary, score, rank, best }. WHY: One call for the page, kept apart from frames so it can be tested.
+function Card.Model(sets, gradeOf, records)
+	local summary = Card.Summarize(sets, gradeOf, records)
+	local score = Card.Score(summary)
+	return { summary = summary, score = score, rank = Card.Rank(score), best = Card.Best(summary.graded) }
+end
+
+-- WHAT: The header's lines: "Rank 5 · Curator", "451 points · 249 to Archivist" (or "· top rank") and "16 sets
+--       finished: 9 Silver, 7 Bronze · 246 pieces graded".
+-- WHY:  Kept apart from the frames so the wording is tested.
+function Card.Header(m)
+	local r = m.rank
+	local nextText = r.nextTitle and (r.toNext .. " to " .. r.nextTitle) or "top rank"
+	local s = m.summary
+	local eds = Card.EditionText(s.editions)
+	local sets = s.finished == 1 and "1 set finished" or (s.finished .. " sets finished")
+	local pieces = s.pieces == 1 and "1 piece graded" or (s.pieces .. " pieces graded")
+	return {
+		title = "Rank " .. r.rank .. DOT .. r.title,
+		score = m.score .. " points" .. DOT .. nextText,
+		stats = sets .. (eds ~= "" and (": " .. eds) or "") .. DOT .. pieces,
+	}
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Frames
+-- ---------------------------------------------------------------------------------------------
+
+local GOLD = { 1, 0.82, 0 }
+local ALTS_W, ALT_ROW_H = 220, 18 -- WHAT: The alts column's width and row height.
+local BEST_X = ALTS_W + 20        -- WHAT: Where the best sets start, right of the alts.
+local BEST_W, BEST_H = 270, 58    -- WHAT: One best-set panel. WHY: Two columns of three fit beside the alts.
+local ICON = 40
+
+-- WHAT: The tunable maximum alts listed before "and N more". WHY: The column fits about 20 rows below its heading.
+local MAX_ALTS = 20
+
+-- WHAT: Fills the chat box with the card's line (not sent), or prints it when no chat box can be opened.
+-- WHY:  PRD story 9. The player reads and sends it themselves. ChatFrameUtil.OpenChat is the 12.x name;
+--       ChatFrame_OpenChat the older one (ATT uses the same pair).
+local function ShareInChat(line)
+	local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+	if open then open(line) else ns.Print(line) end
+end
+
+-- WHAT: Four 1-pixel edges round a frame, recoloured together. WHY: Same plain border as the Album's tiles.
+local function Border(f)
+	local edges = {}
+	local function edge(p1, p2, w, h)
+		local t = f:CreateTexture(nil, "BORDER")
+		t:SetPoint(p1); t:SetPoint(p2)
+		if w then t:SetWidth(w) else t:SetHeight(h) end
+		edges[#edges + 1] = t
+	end
+	edge("TOPLEFT", "TOPRIGHT", nil, 1); edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+	edge("TOPLEFT", "BOTTOMLEFT", 1, nil); edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+	return edges
+end
+
+-- WHAT: One best-set panel: icon, name and "Silver · 72", in the edition's colour; a click opens the set page.
+-- WHY:  The best sets are the card's showpiece; the click leads to the set worn, like an Album tile.
+local function NewBest(parent, i)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(BEST_W, BEST_H)
+	local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+	b:SetPoint("TOPLEFT", BEST_X + col * (BEST_W + 10), -118 - row * (BEST_H + 10))
+	b.bg = b:CreateTexture(nil, "BACKGROUND")
+	b.bg:SetAllPoints()
+	b.bg:SetColorTexture(0.2, 0.15, 0.05, 0.95)
+	b.edges = Border(b)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(ICON, ICON)
+	b.icon:SetPoint("LEFT", 9, 0)
+	-- WHAT: Trim the icon's built-in rim. WHY: Same look as the Album's slots.
+	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	b.name:SetPoint("TOPLEFT", ICON + 18, -10)
+	b.name:SetPoint("RIGHT", -8, 0)
+	b.name:SetJustifyH("LEFT")
+	b.name:SetWordWrap(false)
+	b.grade = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.grade:SetPoint("BOTTOMLEFT", ICON + 18, 12)
+	b:SetScript("OnClick", function(self) if self.set and ns.ShowSet then ns.ShowSet(self.set.key) end end)
+	return b
+end
+
+-- WHAT: Fills one best-set panel from an entry of Card.Best.
+-- WHY:  The edition colours are the Album's, so a set looks the same on the card as on its Album tile.
+local function FillBest(b, e)
+	local c = (ns.Album and ns.Album.EDITION_COLOURS[e.edition]) or GOLD
+	b.set = e.set
+	local main = ns.Album and ns.Album.MainPiece(e.set)
+	b.icon:SetTexture(ns.Album and ns.Album.ItemIcon(main and main.id))
+	b.name:SetText(e.set.name)
+	b.name:SetTextColor(c[1], c[2], c[3])
+	b.grade:SetText(e.edition .. DOT .. e.grade .. (e.mw > 0 and (DOT .. e.mw .. " Masterwork") or ""))
+	for _, edge in ipairs(b.edges) do edge:SetColorTexture(c[1], c[2], c[3], 1) end
+	b:Show()
+end
+
+-- WHAT: Builds the page's widgets (once): header, share button, alts column, best-set panels and a message line.
+-- WHY:  Everything is made once and only refilled by Refresh, like the other pages, so opening the card is cheap.
+local function Build(frame)
+	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	frame.title:SetPoint("TOPLEFT", 6, -6)
+	frame.score = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	frame.score:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -6)
+	frame.stats = frame:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	frame.stats:SetPoint("TOPLEFT", frame.score, "BOTTOMLEFT", 0, -4)
+	frame.share = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.share:SetSize(130, 24)
+	frame.share:SetPoint("TOPRIGHT", -6, -6)
+	frame.share:SetText("Share in chat")
+	frame.share:SetScript("OnClick", function() if frame.line then ShareInChat(frame.line) end end)
+	frame.altsHead = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.altsHead:SetPoint("TOPLEFT", 6, -94)
+	frame.alts = {}
+	for i = 1, MAX_ALTS + 1 do
+		local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetPoint("TOPLEFT", 10, -114 - (i - 1) * ALT_ROW_H)
+		fs:SetWidth(ALTS_W - 10)
+		fs:SetJustifyH("LEFT")
+		frame.alts[i] = fs
+	end
+	frame.bestHead = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.bestHead:SetPoint("TOPLEFT", BEST_X, -94)
+	frame.bestHead:SetText("Best sets")
+	frame.best = {}
+	for i = 1, Card.TABLE.best do frame.best[i] = NewBest(frame, i) end
+	-- WHAT: The line shown when there are no best sets or no set data. WHY: An empty area must say why.
+	frame.message = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	frame.message:SetPoint("TOPLEFT", BEST_X, -118)
+	frame.message:SetWidth(BEST_W * 2 + 10)
+	frame.message:SetJustifyH("LEFT")
+end
+
+-- WHAT: The alts column: heading "Alts (7)" and one "Name  60" line each, in class colour, then "and N more".
+-- WHY:  PRD story 8: the card reflects the whole account. The names come from GAH, as on the Roster.
+local function FillAlts(frame)
+	local alts, found = ns.GahBridge.Alts()
+	frame.altsHead:SetText(found and ("Alts (" .. #alts .. ")") or "Alts")
+	for i, fs in ipairs(frame.alts) do
+		local a = alts[i]
+		if not found and i == 1 then
+			fs:SetText("Global Alt Helper hasn't saved any characters yet.")
+		elseif i > MAX_ALTS and a then
+			fs:SetText("and " .. (#alts - MAX_ALTS) .. " more (see Roster)")
+		elseif a then
+			local name = a.classColor and ("|cff" .. a.classColor .. a.name .. "|r") or a.name
+			fs:SetText(name .. "  |cffbbbbbb" .. (a.level or 0) .. "|r")
+		else
+			fs:SetText("")
+		end
+	end
+end
+
+-- WHAT: Fills the card from the current set list and saved grades. WHY: Called each time the page is shown, so the
+--       card is never stale; Album.Data re-checks owned pieces with ATT, as the Album does.
+local function Refresh(frame)
+	FillAlts(frame)
+	local cat, why = ns.Album.Data()
+	for _, b in ipairs(frame.best) do b:Hide() end
+	if not cat then
+		frame.title:SetText("Collector's Card")
+		frame.score:SetText(""); frame.stats:SetText("")
+		frame.message:SetText(why or "")
+		frame.line = nil
+		frame.share:Disable()
+		return
+	end
+	local m = Card.Model(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end, ns.Grades.DB().pieces)
+	local h = Card.Header(m)
+	frame.title:SetText(h.title)
+	frame.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+	frame.score:SetText(h.score)
+	frame.stats:SetText(h.stats)
+	for i, e in ipairs(m.best) do FillBest(frame.best[i], e) end
+	-- WHAT: Say why the area is empty. WHY: A new collector sees how to fill it instead of a blank space.
+	frame.message:SetText(#m.best == 0 and "No finished sets yet. Finish a set in the Album and it shows here." or "")
+	frame.line = Card.ChatLine(m.rank, m.score, m.summary, m.best)
+	frame.share:Enable()
+end
+
+ns.RegisterPage({ id = "card", title = "Card", Build = Build, Refresh = Refresh })

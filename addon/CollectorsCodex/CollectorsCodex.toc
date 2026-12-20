@@ -19,7 +19,8 @@
 # WHY:  Collected state comes from ATT and the alts from GAH's saved data; neither can be missing.
 # WHAT: Load order: Core first (namespace, saved data), then the GAH and ATT readers, the set catalogue, the grade
 #       engine (Grades.lua: its set grades use the catalogue's owned rule) and zone list,
-#       the window, its pages (the set page has no tab, so it loads after the tabbed ones), the set-progress popup
+#       the window, its pages (the Card first, so it is the first tab and the page the window opens on; the set page
+#       has no tab, so it loads after the tabbed ones), the set-progress popup
 #       (uses the Album's catalogue, so after Album.lua), the piece tracker (Tracker.lua: grades pieces as they're
 #       obtained, using the Album's catalogue and the grade engine) and the minimap button (built at login, so its
 #       position in the list doesn't matter).
@@ -32,6 +33,7 @@ SetCatalogue.lua
 Grades.lua
 Zones.lua
 Window.lua
+Card.lua
 Roster.lua
 Album.lua
 SetPage.lua
