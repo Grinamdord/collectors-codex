@@ -1,6 +1,6 @@
 # Issue #6: PRD-001: Collector's Card page
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 006
