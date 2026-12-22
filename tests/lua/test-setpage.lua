@@ -22,6 +22,7 @@ local function Frame(kind)
 		if k == "GetVerticalScroll" then return function() return 0 end end
 		if k == "TryOn" then return function(self, link) self.tried[#self.tried + 1] = link end end
 		if k == "Undress" then return function(self) self.tried = {} end end
+		if k == "SetPortraitZoom" then return function(self, z) self.portraitZoom = z end end
 		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
 		-- WHAT: Methods (Capitalised) do nothing; other missing fields are nil, as on real frames.
 		if type(k) == "string" and k:match("^%u") then return function() end end
@@ -36,7 +37,9 @@ function CreateFrame(kind)
 	end
 	return Frame(kind)
 end
-C_Timer = { After = function() end }
+-- WHAT: The timer keeps its last callback so a test can fire it. WHY: The model is dressed again a moment later.
+local timerFn
+C_Timer = { After = function(_, fn) timerFn = fn end }
 
 local db = { sets = { minPieces = 4 }, created = 1796608304 }
 function date(fmt, t) return t == 1796608304 and "2026-12-08" or "?" end
@@ -149,6 +152,38 @@ check("page row shows the grade and how obtained", f.rows[1].grade.text == "82 S
 check("page header shows the so-far grade", f.grade.text == "So far 82 (Superb), 2 of 4 pieces", f.grade.text)
 check("an ungraded owned piece shows no grade", f.rows[4].grade.text == "" and f.rows[4].name.text == "Archer's Boots")
 check("model dressed in the set", #models == 1 and #models[1].tried == 4 and models[1].shown and not f.noModel.shown)
+-- WHAT: The second dressing a moment later (issue #8 moved it into a shared function; this pins its behaviour).
+-- WHY:  Items tried on before the character model has loaded can be lost, so the set is put on again; but only if
+--       the same set is still shown on a visible page.
+models[1].tried = {}
+timerFn()
+check("dressed again a moment later", #models[1].tried == 4)
+models[1].tried = {}
+f.shown = false
+timerFn()
+check("not dressed again once the page is hidden", #models[1].tried == 0)
+f.shown = true
+-- WHAT: Another set opened: ShowSet changes the key and Refresh the frame's shown set, so both change here.
+local savedKey, savedSet = P.key, f.set
+P.key, f.set = "other", { key = "other", pieces = {} }
+timerFn()
+check("not dressed again once another set is shown", #models[1].tried == 0)
+P.key, f.set = savedKey, savedSet
+-- WHAT: Mouse-wheel zoom (owner request, #8): limits, the wheel, and the zoom kept when the model is dressed again.
+check("zoom steps in and out", P.Zoom(0, 1) == 0.1 and P.Zoom(0.3, -1) == 0.2 and P.Zoom(nil, 1) == 0.1)
+check("zoom stops at the whole character and at the closest", P.Zoom(0, -1) == 0 and P.Zoom(0.7, 1) == 0.7)
+local z = 0
+for _ = 1, 7 do z = P.Zoom(z, 1) end
+check("seven steps reach the closest exactly", z == 0.7, z)
+local m = models[1]
+m.scripts.OnMouseWheel(m, 1); m.scripts.OnMouseWheel(m, 1)
+check("the wheel zooms the model", m.zoom == 0.2 and m.portraitZoom == 0.2, m.portraitZoom)
+m.portraitZoom = nil
+pages.set.Refresh(f)
+check("the zoom is kept when the model is dressed again", m.portraitZoom == 0.2 and #m.tried == 4)
+m.scripts.OnMouseWheel(m, -1); m.scripts.OnMouseWheel(m, -1)
+check("the wheel zooms back out to the whole character", m.zoom == 0 and m.portraitZoom == 0)
+check("the hint mentions zoom", f.hint.text == "Drag to turn, scroll to zoom")
 check("hide boxes start unticked", f.hideBoxes.hideHelm.checked == false and f.hideBoxes.hideCape.checked == false)
 -- WHAT: Ticking "Hide cape" saves it and redresses the set at once. The test set has no cape, so this uses one that does.
 f.set = { pieces = { { id = 5, e = "CLOAK", ap = 5 }, { id = 6, e = "LEGS", ap = 6 } } }

@@ -117,8 +117,8 @@ local MODEL_W, ROW_H, RIGHT_X = 290, 36, 304
 local GOLD = { 1, 0.82, 0 }
 local NO_MODEL = "The character model isn't available on this client."
 
--- WHAT: A dark panel with a thin border. WHY: Same look as the Album's sidebar.
-local function Panel(parent)
+-- WHAT: A dark panel with a thin border. WHY: Same look as the Album's sidebar; shared with the Wardrobe (#8).
+function SetPage.Panel(parent)
 	local f = CreateFrame("Frame", nil, parent)
 	local bg = f:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
@@ -136,19 +136,35 @@ end
 -- WHAT: Puts the current character on the model, undressed, wearing the set's pieces that have a look (minus a
 --       hidden helm or cape). Returns false when the model can't do it.
 -- WHY:  pcall, because try-on support differs between clients; a failure shows the "not available" text instead of
---       an error.
-local function Dress(model, s)
+--       an error. Shared with the Wardrobe (#8), so both pages dress the model the same way.
+function SetPage.Dress(model, s)
 	local worn = SetPage.Worn(s, SetPage.Settings())
 	local ok = pcall(function()
 		model:SetUnit("player")
+		-- WHAT: Put the zoom back. WHY: SetUnit resets the camera; browsing sets shouldn't undo the player's zoom.
+		if model.zoom and model.SetPortraitZoom then model:SetPortraitZoom(model.zoom) end
 		model:Undress()
 		for _, p in ipairs(worn) do model:TryOn("item:" .. p.id) end
 	end)
 	return ok
 end
 
--- WHAT: Makes the model: a DressUpModel that turns while dragged with the left mouse button. nil if the client can't.
+-- WHAT: The model's zoom: 0 is the whole character, MAX_ZOOM the closest (head and shoulders); each wheel notch moves
+--       ZOOM_STEP. WHY: The same range the game's own dressing room allows for a player model.
+SetPage.MAX_ZOOM, SetPage.ZOOM_STEP = 0.7, 0.1
+
+-- WHAT: The zoom after one wheel turn (`delta` +1 in, -1 out), kept between 0 and MAX_ZOOM.
+-- WHY:  Pure, so the limits are tested; rounded to two places so repeated steps don't drift (0.1 isn't exact in floats).
+function SetPage.Zoom(zoom, delta)
+	local z = (zoom or 0) + (delta or 0) * SetPage.ZOOM_STEP
+	z = math.max(0, math.min(SetPage.MAX_ZOOM, z))
+	return math.floor(z * 100 + 0.5) / 100
+end
+
+-- WHAT: Makes the model: a DressUpModel that turns while dragged with the left mouse button and zooms with the mouse
+--       wheel. nil if the client can't.
 local function NewModel(parent)
+	-- WHAT: pcall around CreateFrame. WHY: A client without DressUpModel errors here; the page then says so instead.
 	local ok, model = pcall(CreateFrame, "DressUpModel", nil, parent)
 	if not ok or not model then return nil end
 	model:SetPoint("TOPLEFT", 4, -4)
@@ -163,7 +179,29 @@ local function NewModel(parent)
 		self:SetFacing((self:GetFacing() or 0) + (x - self.dragX) * 0.01)
 		self.dragX = x
 	end)
+	-- WHAT: Mouse wheel zooms in and out (owner request, #8). The zoom is kept on the model, so it survives a redress.
+	-- WHY:  pcall: SetPortraitZoom is how the game's dressing room zooms, but a client without it shouldn't error.
+	model.zoom = 0
+	model:EnableMouseWheel(true)
+	model:SetScript("OnMouseWheel", function(self, delta)
+		self.zoom = SetPage.Zoom(self.zoom, delta)
+		pcall(self.SetPortraitZoom, self, self.zoom)
+	end)
 	return model
+end
+
+-- WHAT: Fills a model panel (`side`, `width` wide): the model, the "Drag to turn" hint and the "not available" text,
+--       kept on the page frame as frame.model, frame.hint and frame.noModel for SetPage.ShowModel.
+-- WHY:  The set page and the Wardrobe (#8) show the same model; one builder keeps them alike.
+function SetPage.AddModel(frame, side, width)
+	frame.model = NewModel(side)
+	frame.hint = side:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.hint:SetPoint("BOTTOM", 0, 6)
+	frame.hint:SetText("Drag to turn, scroll to zoom")
+	frame.noModel = side:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	frame.noModel:SetPoint("CENTER")
+	frame.noModel:SetWidth(width - 30)
+	frame.noModel:SetText(NO_MODEL)
 end
 
 -- WHAT: The Codex line added under a piece's item tooltip: "Collector's Codex: 82 Superb, free roll, 2026-12-15",
@@ -175,7 +213,8 @@ function SetPage.TooltipLine(row)
 end
 
 -- WHAT: The game's item tooltip for a piece row, plus the Codex grade line. WHY: Shows the real item, as in bags.
-local function RowTooltip(row)
+--       Shared with the Wardrobe's piece list (#8): a row needs .itemID and .data (a SetPage.Rows row).
+function SetPage.RowTooltip(row)
 	if not row.itemID or not GameTooltip then return end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.itemID) else GameTooltip:SetHyperlink("item:" .. row.itemID) end
@@ -209,7 +248,7 @@ local function NewRow(parent, i, width)
 	r.grade = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	r.grade:SetPoint("TOPRIGHT", -4, -20)
 	r:EnableMouse(true)
-	r:SetScript("OnEnter", RowTooltip)
+	r:SetScript("OnEnter", SetPage.RowTooltip)
 	r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 	return r
 end
@@ -230,22 +269,31 @@ local function FillRow(r, row)
 	r:Show()
 end
 
--- WHAT: Makes one "Hide …" checkbox for a saved setting; clicking it saves the choice and dresses the model again.
--- WHY:  A plain CheckButton with its own label, so it doesn't depend on which label field the template has.
-local function NewHideBox(frame, x, key, label)
+-- WHAT: Makes one "Hide …" checkbox for a saved setting at (x, y) on the page; clicking it saves the choice and
+--       dresses the shown set (frame.set) again.
+-- WHY:  A plain CheckButton with its own label, so it doesn't depend on which label field the template has. Shared
+--       with the Wardrobe (#8): the choice is saved once, so both pages' models match.
+function SetPage.NewHideBox(frame, x, key, label, y)
 	local box = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
 	box:SetSize(22, 22)
-	box:SetPoint("TOPLEFT", x, 0)
+	box:SetPoint("TOPLEFT", x, y or 0)
 	box.label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	box.label:SetPoint("LEFT", box, "RIGHT", 1, 0)
 	box.label:SetText(label)
 	box:SetScript("OnClick", function(self)
 		SetPage.Settings()[key] = self:GetChecked() and true or false
 		-- WHAT: Redress the shown set. WHY: The change shows at once, without reopening the page.
-		if frame.set and frame.model and frame.model:IsShown() then Dress(frame.model, frame.set) end
+		if frame.set and frame.model and frame.model:IsShown() then SetPage.Dress(frame.model, frame.set) end
 	end)
+	frame.hideBoxes = frame.hideBoxes or {}
 	frame.hideBoxes[key] = box
 	return box
+end
+
+-- WHAT: Ticks the hide boxes from the saved choices. WHY: Another page may have changed them since this one was shown.
+function SetPage.TickHideBoxes(frame)
+	local settings = SetPage.Settings()
+	for key, box in pairs(frame.hideBoxes or {}) do box:SetChecked(settings[key]) end
 end
 
 -- WHAT: Builds the page's widgets (once): back button, hide boxes, model panel, header, bar and the piece list.
@@ -259,22 +307,14 @@ local function Build(frame)
 	back:SetScript("OnClick", function() ns.ShowPage(SetPage.back.id) end)
 	frame.back = back
 	-- WHAT: "Hide helm" and "Hide cape" beside the back button, above the model they change. WHY: Owner request (#20).
-	frame.hideBoxes = {}
-	NewHideBox(frame, 112, "hideHelm", "Hide helm")
-	NewHideBox(frame, 200, "hideCape", "Hide cape")
+	SetPage.NewHideBox(frame, 112, "hideHelm", "Hide helm")
+	SetPage.NewHideBox(frame, 200, "hideCape", "Hide cape")
 
-	local side = Panel(frame)
+	local side = SetPage.Panel(frame)
 	side:SetPoint("TOPLEFT", 0, -30)
 	side:SetPoint("BOTTOMLEFT", 0, 0)
 	side:SetWidth(MODEL_W)
-	frame.model = NewModel(side)
-	frame.hint = side:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	frame.hint:SetPoint("BOTTOM", 0, 6)
-	frame.hint:SetText("Drag to turn")
-	frame.noModel = side:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	frame.noModel:SetPoint("CENTER")
-	frame.noModel:SetWidth(MODEL_W - 30)
-	frame.noModel:SetText(NO_MODEL)
+	SetPage.AddModel(frame, side, MODEL_W)
 
 	frame.name = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	frame.name:SetPoint("TOPLEFT", RIGHT_X, -30)
@@ -305,17 +345,18 @@ local function Build(frame)
 	frame.rows = {}
 end
 
--- WHAT: Shows the model dressed in the set, or the "not available" text.
-local function ShowModel(frame, s)
-	local ok = frame.model and Dress(frame.model, s)
+-- WHAT: Shows the model dressed in the set, or the "not available" text. The page keeps the shown set in frame.set.
+-- WHY:  Shared with the Wardrobe (#8), where clicking a set redresses the model without leaving the page.
+function SetPage.ShowModel(frame, s)
+	local ok = frame.model and SetPage.Dress(frame.model, s)
 	if frame.model then frame.model:SetShown(ok and true or false) end
 	frame.hint:SetShown(ok and true or false)
 	frame.noModel:SetShown(not ok)
-	-- WHAT: Dress again a moment later. WHY: The character model loads in the background; items tried on before it
-	--       has loaded can be lost.
+	-- WHAT: Dress again a moment later, if the same set is still shown on a visible page.
+	-- WHY:  The character model loads in the background; items tried on before it has loaded can be lost. frame.set,
+	--       not SetPage.key, so it works on any page that shows a model; a quick click to another set isn't undone.
 	if ok and C_Timer then
-		local key = s.key
-		C_Timer.After(0.3, function() if SetPage.key == key and frame:IsShown() then Dress(frame.model, s) end end)
+		C_Timer.After(0.3, function() if frame.set == s and frame:IsShown() then SetPage.Dress(frame.model, s) end end)
 	end
 end
 
@@ -327,8 +368,7 @@ local function Refresh(frame)
 	frame.back:SetText("< " .. SetPage.back.title)
 	-- WHAT: Remember the shown set, and tick the boxes from the saved choices. WHY: The boxes redress this set.
 	frame.set = s
-	local settings = SetPage.Settings()
-	for key, box in pairs(frame.hideBoxes) do box:SetChecked(settings[key]) end
+	SetPage.TickHideBoxes(frame)
 	if not s then
 		frame.name:SetText("Set not found")
 		frame.info:SetText("Open it again from the Album.")
@@ -360,7 +400,7 @@ local function Refresh(frame)
 	for i = #rows + 1, #frame.rows do frame.rows[i]:Hide() end
 	frame.content:SetHeight(math.max(1, #rows * ROW_H))
 	frame.scroll:SetVerticalScroll(0)
-	ShowModel(frame, s)
+	SetPage.ShowModel(frame, s)
 end
 
 ns.RegisterPage({ id = "set", title = "Set", noTab = true, Build = Build, Refresh = Refresh })
