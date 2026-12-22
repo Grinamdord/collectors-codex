@@ -2,7 +2,7 @@
 -- WHAT: When the game says a look was learned, compares every set's owned count with the last snapshot and shows a
 --       small panel with each set that moved: its icon, name and a bar filling from the old share to the new one.
 --       A finished set gets a gold "Set complete!" heading and a chat line. Clicking the panel opens the first set's
---       page.
+--       page. The panel stays until closed with its X (or the click); more looks while it is open are added to it.
 -- WHY:  Issue #19: learning a set piece should feel like progress. No sound (ATT plays its own when a look is
 --       learned; a second one would compete). Comparing counts, rather than translating the event's source number to
 --       an item, means whatever ATT and the game now count is what shows, and it matches the Album.
@@ -13,7 +13,10 @@ ns.Toast = Toast
 local BATCH = 3        -- WHAT: Seconds to wait for more looks. WHY: A vendor spree becomes one panel, not ten.
 local PRIME_DELAY = 8  -- WHAT: Seconds after login before the first snapshot. WHY: Lets ATT and the game finish loading.
 local MAX_ROWS = 4     -- WHAT: Set rows in one panel; the rest are "+N more sets". WHY: Keeps the panel small.
-local HOLD, FADE, FILL = 6, 1, 0.8 -- WHAT: Seconds shown, seconds to fade, seconds for a bar to fill.
+-- WHAT: Seconds for a bar to fill.
+-- WHY:  The panel no longer fades on its own (owner, 2026-12-21: it went too fast to read which sets moved), so only
+--       the fill is timed.
+local FILL = 0.8
 local GOLD = { 1, 0.82, 0 }
 
 -- ---------------------------------------------------------------------------------------------
@@ -28,6 +31,17 @@ function Toast.Snapshot(cat)
 	return { counts = counts, mode = cat.mode, minPieces = cat.minPieces }
 end
 
+-- WHAT: Sorts changes in place: finished sets first, then the most complete, then by name.
+-- WHY:  A completion is the bigger news, so it leads; shared by Changes and Merge so both order the panel alike.
+local function SortChanges(list)
+	table.sort(list, function(a, b)
+		if a.finished ~= b.finished then return a.finished end
+		if a.to ~= b.to then return a.to > b.to end
+		return a.set.name:lower() < b.set.name:lower()
+	end)
+	return list
+end
+
 -- WHAT: The sets whose owned count went up since `snap`, as { set, from, to, finished } (from/to are shares, 0 to 1).
 --       Finished sets first, then the most complete, then by name. Nothing when the mode or minimum size changed.
 -- WHY:  Only sets that existed in the snapshot are compared, so a rebuilt catalogue can't announce old pieces as new.
@@ -40,12 +54,26 @@ function Toast.Changes(snap, cat)
 			out[#out + 1] = { set = s, from = before / s.total, to = s.collected / s.total, finished = s.collected >= s.total }
 		end
 	end
-	table.sort(out, function(a, b)
-		if a.finished ~= b.finished then return a.finished end
-		if a.to ~= b.to then return a.to > b.to end
-		return a.set.name:lower() < b.set.name:lower()
-	end)
-	return out
+	return SortChanges(out)
+end
+
+-- WHAT: The changes still on an open panel (`old`) joined with new ones: a set in both keeps its first "from" and
+--       takes the new "to"; the rest are added. Sorted as Changes sorts.
+-- WHY:  The panel stays until closed (owner, 2026-12-21), so a second batch of looks must not replace sets not read
+--       yet; a set that moved twice shows its whole progress since the panel opened.
+function Toast.Merge(old, new)
+	local out, byKey = {}, {}
+	for _, c in ipairs(old or {}) do
+		local copy = { set = c.set, from = c.from, to = c.to, finished = c.finished }
+		out[#out + 1] = copy
+		byKey[c.set.key] = copy
+	end
+	for _, c in ipairs(new or {}) do
+		local had = byKey[c.set.key]
+		if had then had.set, had.to, had.finished = c.set, c.to, c.finished
+		else out[#out + 1] = { set = c.set, from = c.from, to = c.to, finished = c.finished } end
+	end
+	return SortChanges(out)
 end
 
 -- WHAT: The panel's heading, its rows (at most MAX_ROWS) and how many sets didn't fit.
@@ -99,8 +127,15 @@ local function Build()
 	panel.heading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	panel.heading:SetPoint("TOPLEFT", 10, -8)
 	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	panel.hint:SetPoint("TOPRIGHT", -10, -10)
-	panel.hint:SetText("Click to open the Album")
+	panel.hint:SetPoint("TOPRIGHT", -30, -10)
+	panel.hint:SetText("Click to open the set")
+	-- WHAT: The X in the top corner: closes the panel and forgets its sets. WHY: Owner, 2026-12-21: the panel stays
+	--       until the player has read it. The game's own close button, so it looks like every other X.
+	local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+	close:SetSize(24, 24)
+	close:SetPoint("TOPRIGHT", 0, 0)
+	close:SetScript("OnClick", function() Toast.Close() end)
+	panel.close = close
 	panel.rows = {}
 	for i = 1, MAX_ROWS do
 		local r = {}
@@ -127,30 +162,37 @@ local function Build()
 	-- WHAT: Click: close the panel and open the page of the first set it shows (the Album if there is none).
 	-- WHY:  Issue #20: the popup leads to the set it announced; the first row is a completed set when there is one.
 	panel:SetScript("OnClick", function(self)
-		self:Hide()
 		local first = self.rows[1] and self.rows[1].change
+		Toast.Close()
 		if first and ns.ShowSet then ns.ShowSet(first.set.key)
 		elseif ns.OpenPage then ns.OpenPage("album") end
 	end)
-	-- WHAT: Animates the bars, then holds and fades. WHY: The fill from old to new share is the "progress" moment;
-	--       hovering holds the panel so it can be read and clicked.
+	-- WHAT: Animates the bars from the old share to the new, then stops. WHY: The fill is the "progress" moment; the
+	--       panel itself stays until closed.
 	panel:SetScript("OnUpdate", function(self, elapsed)
+		if self.t >= FILL then return end
 		self.t = self.t + elapsed
 		local k = math.min(1, self.t / FILL)
 		for _, r in ipairs(self.rows) do
 			if r.change then r.fill:SetWidth(math.max(1, BAR_W * (r.change.from + (r.change.to - r.change.from) * k))) end
 		end
-		if self:IsMouseOver() then self.t = math.min(self.t, HOLD) end
-		if self.t > HOLD then
-			local a = 1 - (self.t - HOLD) / FADE
-			if a <= 0 then self:Hide() else self:SetAlpha(a) end
-		end
 	end)
 end
 
--- WHAT: Fills the panel from the changes and shows it from the start (full alpha, bars at their old share).
+-- WHAT: Hides the panel and forgets the sets it showed. WHY: The next batch of looks then starts a fresh panel.
+function Toast.Close()
+	if panel then
+		panel:Hide()
+		panel.changes = nil
+	end
+end
+
+-- WHAT: Fills the panel from the changes and shows it from the start (bars at their old share). While the panel is
+--       open, the new changes are joined to the ones it already shows (Toast.Merge).
 local function ShowPanel(changes)
 	if not panel then Build() end
+	if panel:IsShown() and panel.changes then changes = Toast.Merge(panel.changes, changes) end
+	panel.changes = changes
 	local p = Toast.Panel(changes)
 	panel.heading:SetText(p.heading)
 	-- WHAT: Gold box for a completion, dark otherwise.
@@ -193,7 +235,6 @@ local function ShowPanel(changes)
 	end
 	panel:SetHeight(height)
 	panel.t = 0
-	panel:SetAlpha(1)
 	panel:Show()
 end
 
@@ -243,6 +284,8 @@ function Toast.Preview()
 		changes[i] = { set = s, from = s.collected / s.total, to = to, finished = to >= 1 }
 	end
 	if #changes == 0 then ns.Print("no unfinished sets to show."); return end
+	-- WHAT: A fresh panel, not joined to an open one. WHY: The sample shouldn't mix with real progress.
+	Toast.Close()
 	ShowPanel(changes)
 end
 

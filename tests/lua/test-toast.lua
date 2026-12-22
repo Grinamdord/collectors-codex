@@ -63,6 +63,17 @@ for i = 1, 6 do many[i] = { set = set("k" .. i, "S" .. i, 4, 1), from = 0, to = 
 p = T.Panel(many)
 check("four rows, the rest as more", #p.rows == 4 and p.more == 2)
 check("chat line for finished sets only", #T.ChatLines(ch) == 1 and T.ChatLines(ch)[1] == "Set complete: Brigand's")
+-- WHAT: Joining a new batch to an open panel's sets (the panel stays until closed, owner 2026-12-21).
+local a1 = { set = set("a", "Archer's", 10, 5), from = 0.4, to = 0.5, finished = false }
+local c1 = { set = set("c", "Cutthroat's", 8, 1), from = 0, to = 0.125, finished = false }
+local a2 = { set = set("a", "Archer's", 10, 10), from = 0.5, to = 1, finished = true }
+local merged = T.Merge({ a1, c1 }, { a2 })
+check("merge: a set in both keeps its first start and takes the new end", #merged == 2 and merged[1].set.key == "a"
+	and merged[1].from == 0.4 and merged[1].to == 1 and merged[1].finished)
+check("merge: sets only in the old batch stay", merged[2].set.key == "c" and merged[2].to == 0.125)
+check("merge: the old list isn't changed", a1.to == 0.5 and not a1.finished)
+check("merge: new sets are added and sorted", #T.Merge({ c1 }, { a1 }) == 2 and T.Merge({ c1 }, { a1 })[1].set.key == "a")
+check("merge with nothing open is the new batch", #T.Merge(nil, { a1 }) == 1)
 
 -- WHAT: The event flow: snapshot at login, a burst of looks makes one check, the panel and chat line follow.
 cat.sets[1].collected, cat.sets[2].collected = 4, 3
@@ -97,11 +108,28 @@ combat = false
 fire("PLAYER_REGEN_ENABLED")
 check("shown when combat ends", panel.shown and printed[1] == "Set complete: Cutthroat's")
 
--- WHAT: The panel animates and fades without errors.
+-- WHAT: The panel animates its bars and then stays until closed with its X (owner, 2026-12-21: it went too fast).
 local ok, err = pcall(panel.scripts.OnUpdate, panel, 0.5)
 check("animation step runs", ok, err)
 pcall(panel.scripts.OnUpdate, panel, 10)
-check("fades out after the hold", not panel.shown)
+pcall(panel.scripts.OnUpdate, panel, 60)
+check("stays open after a minute", panel.shown)
+check("the hint says a click opens the set", panel.hint.text == "Click to open the set")
+
+-- WHAT: More looks while the panel is open are added to it, not put in its place.
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+cat.sets[1].collected = 6
+RunTimers()
+check("a second batch joins the open panel", panel.shown and #panel.changes == 2 and panel.changes[1].set.key == "c"
+	and panel.changes[2].set.key == "a" and panel.height == 30 + 2 * 24 + 4)
+panel.close.scripts.OnClick(panel.close)
+-- WHAT: rawget, because a stand-in frame answers any missing field with a do-nothing function.
+check("the X closes the panel and forgets its sets", not panel.shown and rawget(panel, "changes") == nil)
+fire("TRANSMOG_COLLECTION_SOURCE_ADDED")
+cat.sets[1].collected = 7
+RunTimers()
+check("after closing, the next batch starts a fresh panel", panel.shown and #panel.changes == 1 and panel.changes[1].set.key == "a"
+	and panel.changes[1].from == 0.6)
 
 -- WHAT: The sample popup from "/codex testpopup": shows real sets, counts nothing.
 printed = {}
