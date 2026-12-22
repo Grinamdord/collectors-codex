@@ -24,8 +24,9 @@
 #       set page's model, which it calls only when shown; the set page has no tab, so it loads after the tabbed ones),
 #       the set-progress popup (uses the Album's catalogue, so after Album.lua), the luck score (Luck.lua: the mob each
 #       looted item came from, and the item-tooltip line; before the tracker, which asks it at each drop), the piece
-#       tracker (Tracker.lua: grades pieces as they're obtained, using the Album's catalogue and the grade engine) and
-#       the minimap button (built at login, so its position in the list doesn't matter).
+#       tracker (Tracker.lua: grades pieces as they're obtained, using the Album's catalogue and the grade engine), the
+#       community transport (Comms.lua: channel, whisper queue; it only calls the window at run time) and the minimap
+#       button (built at login, so its position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
 Core.lua
@@ -44,4 +45,5 @@ SetPage.lua
 Toast.lua
 Luck.lua
 Tracker.lua
+Comms.lua
 Minimap.lua

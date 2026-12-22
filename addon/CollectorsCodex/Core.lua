@@ -29,6 +29,10 @@ function ns.InitDB()
 	-- WHY:  PRD-001: 4+ named pieces, kept as a setting so 3-piece sets can be tried later (#16).
 	db.sets = db.sets or {}
 	db.sets.minPieces = db.sets.minPieces or 4
+	-- WHAT: Community settings; on unless the player turned it off. WHY: PRD story 51: the community can be switched
+	--       off for using the Codex alone (issue #10); kept per account.
+	db.community = db.community or {}
+	if db.community.on == nil then db.community.on = true end
 	-- WHAT: The version that last wrote this data. WHY: Lets a later version convert old data if its shape changes.
 	db.version = ns.VERSION
 	return db
@@ -60,7 +64,8 @@ ns.SetSize = SetSize
 
 -- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button,
 --       "/codex setsize N" sets the minimum named-set size, "/codex testpopup" shows a sample set-progress popup,
---       "/codex tracktest" makes every item obtained print its source until /reload.
+--       "/codex tracktest" makes every item obtained print its source until /reload, "/codex community" turns the
+--       community on or off, "/codex commtest" prints every community message until /reload.
 -- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
@@ -75,6 +80,16 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	elseif word == "tracktest" then
 		-- WHAT: Session-only tracker test switch. WHY: Check each obtain source in game with any item (issue #5).
 		if ns.Tracker then ns.Tracker.ToggleTest() else ns.Print("the tracker file didn't load; restart the game fully.") end
+	elseif word == "community" then
+		-- WHAT: Turns the community on or off and says which. WHY: PRD story 51, until a Settings page exists.
+		if not ns.Comms then ns.Print("the community file didn't load; restart the game fully."); return end
+		local on = not ns.Comms.IsOn()
+		ns.Comms.SetOn(on)
+		ns.Print(on and "community on: joining the CollectorsCodex channel to find other Codex users."
+			or "community off: left the channel; the Codex sends nothing.")
+	elseif word == "commtest" then
+		-- WHAT: Session-only community test switch. WHY: The two-player check of issue #10.
+		if ns.Comms then ns.Comms.ToggleTest() else ns.Print("the community file didn't load; restart the game fully.") end
 	elseif word == "testpopup" then
 		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
 		if ns.Toast then ns.Toast.Preview() else ns.Print("the popup file didn't load; restart the game fully.") end

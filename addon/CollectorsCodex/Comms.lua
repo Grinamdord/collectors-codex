@@ -1,0 +1,391 @@
+-- Collector's Codex: the community transport. Finds other Codex users and sends them messages, slowly.
+-- WHAT: Joins a public channel only to see who else is in it, then greets each member once by addon whisper; a member
+--       counts as a Codex user once their Codex answers. Every message goes through one slow queue.
+-- WHY:  PRD-001's community transport (issue #10), an idea from The Fishing Log (no code copied): a realm-wide
+--       community without a guild. Anyone can /join a public channel, so the whisper answer is what proves a Codex.
+local _, ns = ...
+local Comms = {}
+ns.Comms = Comms
+
+-- WHAT: The hidden addon-message prefix and the channel names tried in order. WHY: Chosen by the owner (2026-12-22);
+--       the server sometimes refuses a channel name (The Fishing Log's finding), so two fallbacks follow.
+Comms.PREFIX = "CCodex"
+Comms.CHANNELS = { "CollectorsCodex", "CollectorsCodex2", "CollectorsCodex3" }
+-- WHAT: Seconds between two sends. WHY: 1 per 1.5 s is about 6 in 10 s, well under the server's ~10 in 10 s.
+Comms.GAP = 1.5
+-- WHAT: The most messages kept waiting. WHY: A crowded channel must not grow the queue without end.
+Comms.MAX_QUEUE = 50
+-- WHAT: The longest message the game sends. WHY: SendAddonMessage refuses anything over 255 bytes.
+Comms.MAX_LEN = 255
+local JOIN_WAIT = 5     -- WHAT: Seconds to wait for a join before trying the next name.
+local LOGIN_WAIT = 8    -- WHAT: Seconds after login before joining. WHY: The game joins its own channels first.
+local TICK = 0.5        -- WHAT: How often the queue is checked. WHY: Fine enough for the 1.5 s gap.
+local POLL = 30         -- WHAT: Seconds between roster reads. WHY: Catches joins/leaves if a roster event is missed.
+
+-- ---------------------------------------------------------------- encoding
+
+-- WHAT: Percent-escapes the characters the format uses. WHY: ":" separates fields, "%" starts an escape, and "|" is
+--       the game's text-code character; a field may hold any text (a set name, a player's note) later.
+local function Escape(s)
+	return (tostring(s):gsub("[%%:|\n]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+-- WHAT: Undoes Escape. WHY: The receiver gets back the exact field text.
+local function Unescape(s)
+	return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+-- WHAT: One message: a kind letter, then its fields, joined by ":" ("H:0.1.0"). Nil when it would be too long.
+-- WHY:  Short and readable in /codex commtest; the kind letter says how to read the fields.
+function Comms.Encode(kind, ...)
+	local parts = { Escape(kind) }
+	for i = 1, select("#", ...) do parts[#parts + 1] = Escape(select(i, ...) or "") end
+	local text = table.concat(parts, ":")
+	if #text > Comms.MAX_LEN then return nil end
+	return text
+end
+
+-- WHAT: The kind and the list of fields of a message, or nil for something that isn't text.
+function Comms.Decode(text)
+	if type(text) ~= "string" or text == "" then return nil end
+	local fields = {}
+	-- WHAT: Split on ":", keeping empty fields. WHY: "H::x" has an empty second field, not two fields.
+	for part in (text .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = Unescape(part) end
+	local kind = table.remove(fields, 1)
+	return kind, fields
+end
+
+-- ---------------------------------------------------------------- the queue
+
+-- WHAT: A new outgoing queue. WHY: One queue for everything the Codex sends, so the rate limit holds in total.
+function Comms.NewQueue(gap, max)
+	return { items = {}, gap = gap or Comms.GAP, max = max or Comms.MAX_QUEUE, last = nil }
+end
+
+-- WHAT: Adds a message; false when the same one is already waiting or the queue is full.
+-- WHY:  A repeated roster event must not send the same hello twice; a full queue drops the newest, not the oldest.
+function Comms.Push(q, target, text, dist)
+	if not text then return false end
+	for _, e in ipairs(q.items) do
+		if e.target == target and e.text == text and e.dist == dist then return false end
+	end
+	if #q.items >= q.max then return false end
+	q.items[#q.items + 1] = { target = target, text = text, dist = dist or "WHISPER" }
+	return true
+end
+
+-- WHAT: Takes the next message if the gap since the last one has passed; nil otherwise.
+-- WHY:  The only way out of the queue, so no burst can beat the rate (first in, first out).
+function Comms.Pop(q, now)
+	if #q.items == 0 then return nil end
+	if q.last and now - q.last < q.gap then return nil end
+	q.last = now
+	return table.remove(q.items, 1)
+end
+
+-- WHAT: Empties the queue. WHY: Turning community off must stop everything still waiting.
+function Comms.Clear(q) q.items = {} end
+
+-- ---------------------------------------------------------------- state
+
+Comms.queue = Comms.NewQueue()
+Comms.users = {}     -- WHAT: Confirmed Codex users: key -> { name, version }.
+Comms.members = nil  -- WHAT: The channel's members: key -> name; nil until the roster has been read.
+Comms.greeted = {}   -- WHAT: Members sent a hello this session. WHY: One hello each, not one per roster event.
+Comms.replied = {}   -- WHAT: Members sent an answer this session. WHY: Two Codexes greeting each other stop there.
+Comms.channel = nil  -- WHAT: The channel name being joined or joined.
+Comms.joined = false
+Comms.test = false   -- WHAT: /codex commtest: print every message. WHY: The two-player check (until /reload).
+
+-- WHAT: The community settings in the saved data. WHY: On by default; the setting lasts across sessions.
+local function Settings()
+	local db = ns.InitDB()
+	db.community = db.community or {}
+	if db.community.on == nil then db.community.on = true end
+	return db.community
+end
+
+-- WHAT: Whether community features are on.
+function Comms.IsOn() return Settings().on ~= false end
+
+-- WHAT: A name in the form used as a key. WHY: Forever's two-part names may differ in case between the roster and
+--       a whisper's sender; the key matches them, while the name itself is kept for whispering.
+local function Key(name) return name and name:lower() or nil end
+
+-- WHAT: True for a value the game marks secret. WHY: PRD-001: secret values are ignored, never read or compared.
+local function Secret(v) return issecretvalue and issecretvalue(v) and true or false end
+
+-- WHAT: Prints a line in test mode only.
+local function Debug(text) if Comms.test then ns.Print("commtest: " .. text) end end
+
+-- WHAT: The player's own whisperable name ("First Last"). WHY: #2 found UnitName gives only the first part.
+function Comms.Self()
+	return (GetUnitName and GetUnitName("player", true)) or (UnitName and UnitName("player")) or nil
+end
+
+-- WHAT: Tells the window and anything else showing the count. WHY: The title bar updates as users come and go.
+local function Changed() if ns.UpdateOnline then ns.UpdateOnline() end end
+
+-- WHAT: How many confirmed Codex users are online.
+function Comms.Count()
+	local n = 0
+	for _ in pairs(Comms.users) do n = n + 1 end
+	return n
+end
+
+-- WHAT: The words for the count ("3 Codex users online"), or "Community off".
+function Comms.OnlineText(on, n)
+	if not on then return "Community off" end
+	if n == 0 then return "No other Codex users online" end
+	return n == 1 and "1 Codex user online" or (n .. " Codex users online")
+end
+
+-- WHAT: The count's words now. WHY: One call for the title bar and the minimap tooltip.
+function Comms.StatusText() return Comms.OnlineText(Comms.IsOn(), Comms.Count()) end
+
+-- WHAT: Whether sending is allowed now: community on, not in combat, not in an instance, not in chat lockdown.
+-- WHY:  PRD story 49: the Codex stays quiet in combat and instances; the game blocks addon chat during lockdown.
+function Comms.CanSend()
+	if not Comms.IsOn() then return false end
+	if InCombatLockdown and InCombatLockdown() then return false end
+	if IsInInstance and IsInInstance() then return false end
+	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return false end
+	return true
+end
+
+-- ---------------------------------------------------------------- handshake
+
+-- WHAT: Records a confirmed Codex user. WHY: Counted from now until they leave the channel.
+local function AddUser(key, name, version)
+	local had = Comms.users[key]
+	Comms.users[key] = { name = name, version = version }
+	if not had then Changed() end
+end
+
+-- WHAT: Takes a fresh member list (key -> name): greets new members, drops users who left.
+-- WHY:  A member who leaves (logs off) is no longer online; one who comes back is greeted again.
+function Comms.OnRoster(names)
+	if not Comms.IsOn() then return end
+	local me = Key(Comms.Self())
+	Comms.members = names
+	for key, name in pairs(names) do
+		if key ~= me and not Comms.greeted[key] then
+			Comms.greeted[key] = true
+			Comms.Push(Comms.queue, name, Comms.Encode("H", ns.VERSION), "WHISPER")
+		end
+	end
+	local changed = false
+	for key in pairs(Comms.users) do
+		if not names[key] then Comms.users[key] = nil; changed = true end
+	end
+	for key in pairs(Comms.greeted) do
+		if not names[key] then Comms.greeted[key] = nil; Comms.replied[key] = nil end
+	end
+	if changed then Changed() end
+end
+
+-- WHAT: Handles one received addon message (the CHAT_MSG_ADDON arguments).
+-- WHY:  A hello gets one answer; a hello or an answer confirms the sender's Codex.
+function Comms.OnMessage(prefix, text, dist, sender)
+	if Secret(prefix) or Secret(text) or Secret(sender) or Secret(dist) then return end
+	if prefix ~= Comms.PREFIX or not Comms.IsOn() or type(sender) ~= "string" then return end
+	local key = Key(sender)
+	if key == Key(Comms.Self()) then
+		-- WHAT: The game echoes channel messages to their sender. WHY: Shown in test mode, then ignored.
+		Debug("own " .. tostring(dist) .. " message came back: " .. tostring(text))
+		return
+	end
+	Debug("received " .. tostring(text) .. " from " .. sender .. " by " .. tostring(dist))
+	local kind, fields = Comms.Decode(text)
+	if kind == "H" then
+		AddUser(key, sender, fields[1])
+		-- WHAT: They greeted us, so our own hello isn't needed. WHY: One answer is enough to confirm both ways.
+		Comms.greeted[key] = true
+		if not Comms.replied[key] then
+			Comms.replied[key] = true
+			Comms.Push(Comms.queue, sender, Comms.Encode("A", ns.VERSION), "WHISPER")
+		end
+	elseif kind == "A" then
+		AddUser(key, sender, fields[1])
+	end
+end
+
+-- WHAT: Sends the next queued message if sending is allowed and the gap has passed.
+-- WHY:  Called every TICK; a blocked moment (combat, an instance) only delays messages, the queue keeps them.
+function Comms.Tick(now)
+	if not Comms.CanSend() then return end
+	local e = Comms.Pop(Comms.queue, now)
+	if not e then return end
+	local target = e.target
+	-- WHAT: A channel message goes to the channel's number. WHY: SendAddonMessage takes the number, not the name.
+	if e.dist == "CHANNEL" then
+		target = GetChannelName and GetChannelName(e.target) or 0
+		if not target or target == 0 then return end
+	end
+	local result = C_ChatInfo.SendAddonMessage(Comms.PREFIX, e.text, e.dist, target)
+	Debug("sent " .. e.text .. " to " .. tostring(e.target) .. " by " .. e.dist .. " (" .. tostring(result) .. ")")
+end
+
+-- ---------------------------------------------------------------- the channel
+
+-- WHAT: True when a channel-list name is this channel. WHY: The list may show "5. CollectorsCodex".
+local function SameChannel(shown, name)
+	if type(shown) ~= "string" or Secret(shown) then return false end
+	shown = shown:lower():gsub("^%d+%.%s*", "")
+	return shown == name:lower()
+end
+
+-- WHAT: A member's whisperable name. WHY: If the roster gives only a first name (#2 found UnitName does), the GUID's
+--       player info may give the full two-part one; a name with a space is already whole.
+function Comms.FullName(name, guid)
+	if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+	if name:find(" ", 1, true) or not guid or Secret(guid) or not GetPlayerInfoByGUID then return name end
+	local _, _, _, _, _, full = GetPlayerInfoByGUID(guid)
+	if type(full) == "string" and not Secret(full) and #full > #name then return full end
+	return name
+end
+
+-- WHAT: Reads the channel's members (key -> name), or nil when it can't be read now.
+-- WHY:  The game reads a roster through the chat-channel list: select the channel, then read its rows.
+function Comms.ReadRoster()
+	if not Comms.joined or not GetNumDisplayChannels then return nil end
+	-- WHAT: Leave the player's open Chat Channels window alone. WHY: Selecting a channel would change what it shows.
+	if ChannelFrame and ChannelFrame.IsShown and ChannelFrame:IsShown() then return nil end
+	for i = 1, GetNumDisplayChannels() do
+		local shown, header, _, _, count = GetChannelDisplayInfo(i)
+		if not header and SameChannel(shown, Comms.channel) then
+			-- WHAT: Select it only when it isn't already. WHY: Selecting can fire a roster event, which reads again.
+			if not GetSelectedDisplayChannel or GetSelectedDisplayChannel() ~= i then SetSelectedDisplayChannel(i) end
+			local names = {}
+			for k = 1, tonumber(count) or 0 do
+				local name, _, _, guid = C_ChatInfo.GetChannelRosterInfo(i, k)
+				name = Comms.FullName(name, guid)
+				if name then names[Key(name)] = name end
+			end
+			return names
+		end
+	end
+	return nil
+end
+
+-- WHAT: Reads the roster and acts on it. WHY: Called on roster events and every POLL seconds.
+function Comms.Refresh()
+	local names = Comms.ReadRoster()
+	if names then Comms.OnRoster(names) end
+end
+
+-- WHAT: Reads the roster once, ROSTER_WAIT seconds after the first of a burst of roster events.
+-- WHY:  The game sends several events per change; one read is enough and keeps the selection calls rare.
+local ROSTER_WAIT = 2
+local refreshPending = false
+function Comms.SoonRefresh()
+	if refreshPending then return end
+	refreshPending = true
+	C_Timer.After(ROSTER_WAIT, function() refreshPending = false; pcall(Comms.Refresh) end)
+end
+
+-- WHAT: Stops the channel's chat lines showing in the chat windows. WHY: The channel is for the addon, not for talk.
+local function HideFromChat(name)
+	if not ChatFrame_RemoveChannel then return end
+	for i = 1, (NUM_CHAT_WINDOWS or 1) do
+		local frame = _G["ChatFrame" .. i]
+		if frame then pcall(ChatFrame_RemoveChannel, frame, name) end
+	end
+end
+
+-- WHAT: Joins the i-th channel name; after JOIN_WAIT seconds checks it worked, else tries the next name.
+function Comms.TryJoin(i)
+	if not Comms.IsOn() then return end
+	local name = Comms.CHANNELS[i]
+	if not name then Debug("no channel could be joined"); return end
+	Comms.channel, Comms.joined = name, false
+	JoinTemporaryChannel(name)
+	C_Timer.After(JOIN_WAIT, function()
+		-- WHAT: Turned off, or another attempt started, while waiting. WHY: A stale check must do nothing.
+		if not Comms.IsOn() or Comms.channel ~= name then return end
+		local id = GetChannelName(name)
+		if id and id ~= 0 then
+			Comms.joined = true
+			HideFromChat(name)
+			Debug("joined " .. name .. " (channel " .. tostring(id) .. ")")
+			-- WHAT: One hello over the channel itself. WHY: Tests whether Forever delivers addon messages on a custom
+			--       channel to other players (PRD further notes); whispers are the plan either way.
+			Comms.Push(Comms.queue, name, Comms.Encode("H", ns.VERSION), "CHANNEL")
+			Comms.Refresh()
+		else
+			Debug(name .. " couldn't be joined; trying the next name")
+			Comms.TryJoin(i + 1)
+		end
+	end)
+end
+
+-- WHAT: Starts the community (joins the channel). WHY: Does nothing when already started.
+function Comms.Start()
+	if not Comms.IsOn() or Comms.channel then return end
+	Comms.TryJoin(1)
+end
+
+-- WHAT: Stops everything: leaves the channel, empties the queue, forgets the users.
+-- WHY:  PRD story 51: with community off the Codex sends nothing and isn't in the channel.
+function Comms.Stop()
+	if Comms.channel and LeaveChannelByName then LeaveChannelByName(Comms.channel) end
+	Comms.channel, Comms.joined, Comms.members = nil, false, nil
+	Comms.Clear(Comms.queue)
+	Comms.users, Comms.greeted, Comms.replied = {}, {}, {}
+	Changed()
+end
+
+-- WHAT: Turns community on or off and saves the choice. WHY: /codex community, and a Settings page later.
+function Comms.SetOn(on)
+	Settings().on = on and true or false
+	if on then Comms.Start() else Comms.Stop() end
+	Changed()
+end
+
+-- WHAT: Switches test mode. WHY: /codex commtest shows every message for the two-player check.
+function Comms.ToggleTest()
+	Comms.test = not Comms.test
+	ns.Print("community test " .. (Comms.test and "on: every message is printed until /reload." or "off."))
+	if Comms.test then
+		ns.Print("commtest: " .. Comms.StatusText() .. "; channel " .. tostring(Comms.channel)
+			.. (Comms.joined and " (joined)" or " (not joined)") .. "; " .. #Comms.queue.items .. " waiting.")
+	end
+end
+
+-- ---------------------------------------------------------------- events
+
+-- WHAT: The event frame: login starts things; roster events re-read the members; addon messages are handled.
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("CHANNEL_ROSTER_UPDATE")
+events:RegisterEvent("CHANNEL_COUNT_UPDATE")
+events:RegisterEvent("CHAT_MSG_ADDON")
+events:SetScript("OnEvent", function(_, event, ...)
+	-- WHAT: Every handler in pcall. WHY: A bug here prints a line instead of breaking chat or the window.
+	local ok, err = pcall(function(...)
+		if event == "CHAT_MSG_ADDON" then
+			Comms.OnMessage(...)
+		elseif event == "PLAYER_LOGIN" then
+			-- WHAT: Register the prefix. WHY: The game only delivers addon messages for registered prefixes.
+			if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(Comms.PREFIX) end
+			-- WHAT: The join runs later, outside this handler's pcall, so it gets its own. WHY: A missing channel function
+			--       on this client prints one line instead of a Lua error popup.
+			C_Timer.After(LOGIN_WAIT, function()
+				local okStart, errStart = pcall(Comms.Start)
+				if not okStart then ns.Print("community error: " .. tostring(errStart)) end
+			end)
+			-- WHAT: The queue's clock, and a roster read every POLL seconds.
+			local ticks = 0
+			C_Timer.NewTicker(TICK, function()
+				-- WHAT: In pcall like the events. WHY: An error would otherwise repeat every TICK.
+				local okTick, errTick = pcall(Comms.Tick, GetTime())
+				if not okTick then Debug("send error: " .. tostring(errTick)) end
+				ticks = ticks + 1
+				if ticks * TICK >= POLL then ticks = 0; pcall(Comms.Refresh) end
+			end)
+		elseif Comms.joined then
+			Comms.SoonRefresh()
+		end
+	end, ...)
+	if not ok then ns.Print("community error: " .. tostring(err)) end
+end)

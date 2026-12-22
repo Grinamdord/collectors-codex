@@ -7,7 +7,7 @@ end
 
 -- WHAT: A stand-in frame. Like the game's, it starts SHOWN; any method not listed does nothing.
 -- WHY:  The first-open bug (incident-003) came from new frames being shown by default.
-local frames = {}
+local frames, fonts = {}, {}
 local function NewFrame()
 	local f = { shown = true, enabled = true }
 	function f:Show() self.shown = true end
@@ -15,7 +15,12 @@ local function NewFrame()
 	function f:IsShown() return self.shown end
 	function f:SetShown(v) self.shown = v and true or false end
 	function f:SetEnabled(v) self.enabled = v and true or false end
-	function f:CreateFontString() return setmetatable({}, { __index = function() return function() end end }) end
+	-- WHAT: Font strings keep their text. WHY: The title bar's online count is checked.
+	function f:CreateFontString()
+		local fs = { SetText = function(s, t) s.text = t end }
+		fonts[#fonts + 1] = fs
+		return setmetatable(fs, { __index = function() return function() end end })
+	end
 	frames[#frames + 1] = f
 	return setmetatable(f, { __index = function() return function() end end })
 end
@@ -86,5 +91,15 @@ ns.Print = function(s) printed = s end
 ns.RegisterPage({ id = "c", title = "C", Build = function() end, Refresh = function() error("boom") end })
 ns.ShowPage("c")
 check("a failing page prints a line instead of breaking", printed and printed:find("boom", 1, true))
+
+-- WHAT: The title bar shows the community count and follows UpdateOnline (issue #10).
+local function HasText(t) for _, fs in ipairs(fonts) do if fs.text == t then return fs end end end
+local count = 2
+ns.Comms = { StatusText = function() return count .. " Codex users online" end }
+ns.UpdateOnline()
+check("title bar shows the online count", HasText("2 Codex users online") ~= nil)
+count = 5
+ns.UpdateOnline()
+check("title bar count updates", HasText("5 Codex users online") ~= nil)
 
 print(passes .. " passed, " .. fails .. " failed")

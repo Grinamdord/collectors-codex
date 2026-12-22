@@ -84,4 +84,21 @@ ns.Toast = { Preview = function() previewed = true end }
 SlashCmdList.COLLECTORSCODEX("TestPopup")
 check("testpopup shows the sample", previewed and toggled == 3)
 
+-- WHAT: Community: on by default in the saved data; "/codex community" switches it; "/codex commtest" toggles test.
+check("community on by default", ns.InitDB().community.on == true)
+CollectorsCodexDB.community.on = false
+check("a saved 'off' survives a reload", ns.InitDB().community.on == false)
+printed = {}
+SlashCmdList.COLLECTORSCODEX("community")
+check("community without the file explains", printed[1] and printed[1]:find("restart the game fully", 1, true))
+local on, tests = false, 0
+ns.Comms = { IsOn = function() return on end, SetOn = function(v) on = v end, ToggleTest = function() tests = tests + 1 end }
+printed = {}
+SlashCmdList.COLLECTORSCODEX("Community")
+check("/codex community turns it on and says so", on == true and printed[1]:find("community on", 1, true))
+SlashCmdList.COLLECTORSCODEX("community")
+check("again turns it off and says so", on == false and printed[2]:find("community off", 1, true))
+SlashCmdList.COLLECTORSCODEX("commtest")
+check("/codex commtest toggles test mode", tests == 1 and toggled == 3)
+
 print(passes .. " passed, " .. fails .. " failed")

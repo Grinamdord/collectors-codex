@@ -59,6 +59,12 @@ check("click opens or closes the window", toggled == 1)
 b.scripts.OnEnter(b)
 check("tooltip names the addon and the hide command", tip[1] == "Collector's Codex" and table.concat(tip, " "):find("/codex minimap", 1, true))
 b.scripts.OnLeave(b)
+-- WHAT: With the community file loaded, the tooltip also gives the online count (issue #10).
+ns.Comms = { StatusText = function() return "3 Codex users online" end }
+b.scripts.OnEnter(b)
+check("tooltip shows the online count", table.concat(tip, " "):find("3 Codex users online", 1, true))
+b.scripts.OnLeave(b)
+ns.Comms = nil
 
 -- WHAT: Dragging follows the cursor and saves the angle.
 b.scripts.OnDragStart(b)

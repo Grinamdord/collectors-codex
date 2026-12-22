@@ -93,12 +93,22 @@ local function Create()
 	win.title = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	win.title:SetPoint("TOP", 0, -5)
 	win.title:SetText("Collector's Codex " .. ns.VERSION)
+	-- WHAT: "N Codex users online" at the left of the title bar. WHY: Seen on every page without taking page space
+	--       (issue #10; the owner chose the title bar over a footer, which would overlap the pages).
+	win.online = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	win.online:SetPoint("TOPLEFT", 10, -6)
+	ns.UpdateOnline()
 	-- WHAT: Escape closes the window. WHY: Standard behaviour for game windows.
 	if UISpecialFrames then table.insert(UISpecialFrames, "CollectorsCodexWindow") end
 	for _, p in ipairs(pages) do ns._AddTab(p) end
 	-- WHAT: Start hidden. WHY: New frames are shown by default, so the toggle saw a fresh window as already open and
 	--       closed it: the first /codex did nothing (incident-003).
 	win:Hide()
+end
+
+-- WHAT: Rewrites the title bar's online count. WHY: Comms.lua calls it whenever users come or go.
+function ns.UpdateOnline()
+	if win and win.online then win.online:SetText(ns.Comms and ns.Comms.StatusText() or "") end
 end
 
 -- WHAT: The page the first open of a session shows: the first page with a tab (the Collector's Card).

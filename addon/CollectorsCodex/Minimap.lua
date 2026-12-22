@@ -49,6 +49,8 @@ local function ShowTooltip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 	GameTooltip:SetText("Collector's Codex")
 	GameTooltip:AddLine("Click to open or close.", 1, 1, 1)
+	-- WHAT: The community count in gold. WHY: Issue #10: how many Codex users are online, without opening the window.
+	if ns.Comms then GameTooltip:AddLine(ns.Comms.StatusText(), 0.83, 0.63, 0.09) end
 	-- WHAT: Grey hint line. WHY: Tells how to move or hide the button without a settings page.
 	GameTooltip:AddLine("Drag to move. /codex minimap hides it.", 0.7, 0.7, 0.7)
 	GameTooltip:Show()
