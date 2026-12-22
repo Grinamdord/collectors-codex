@@ -62,6 +62,9 @@ function SetPage.Header(s, g)
 		count = card.finished and "Complete" or (s.collected .. " / " .. s.total .. " pieces"),
 		fill = card.fill, finished = card.finished,
 		grade = ns.Album.GradeLine(g) or "", edition = card.edition,
+		-- WHAT: The set's realm record line, or "No realm record yet". WHY: PRD story 29 (#12); "" without Records.lua.
+		record = ns.Records and (ns.Records.Line(s.key) or "No realm record yet") or "",
+		recordShort = ns.Records and ns.Records.ShortLine(s.key) or nil,
 	}
 end
 
@@ -342,9 +345,13 @@ local function Build(frame)
 	frame.fill:SetHeight(10)
 	frame.count = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	frame.count:SetPoint("LEFT", track, "RIGHT", 10, 0)
+	-- WHAT: The realm record line under the bar. WHY: PRD story 29: holder, grade and date of the set's record (#12).
+	frame.record = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.record:SetPoint("TOPLEFT", RIGHT_X, -96)
+	frame.record:SetTextColor(0.5, 0.8, 1)
 
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", RIGHT_X, -100)
+	scroll:SetPoint("TOPLEFT", RIGHT_X, -114)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
 	frame.content = CreateFrame("Frame", nil, scroll)
 	frame.content:SetSize(460, 1)
@@ -382,6 +389,7 @@ local function Refresh(frame)
 		frame.info:SetText("Open it again from the Album.")
 		frame.grade:SetText("")
 		frame.count:SetText("")
+		frame.record:SetText("")
 		frame.fill:SetWidth(1)
 		for _, r in ipairs(frame.rows) do r:Hide() end
 		if frame.model then frame.model:Hide() end
@@ -397,6 +405,7 @@ local function Refresh(frame)
 	frame.grade:SetText(h.grade)
 	frame.grade:SetTextColor(ec[1], ec[2], ec[3])
 	frame.count:SetText(h.count)
+	frame.record:SetText(h.record)
 	frame.fill:SetWidth(math.max(1, 300 * h.fill))
 	if h.finished then frame.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else frame.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
 	-- WHAT: The saved grades, when the grade engine is loaded. WHY: Without it the rows simply show no grades.

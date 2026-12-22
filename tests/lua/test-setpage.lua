@@ -234,4 +234,15 @@ ok, err = pcall(pages.set.Refresh, g)
 check("no model: page still fills and explains", ok and g.name.text == "Archer's" and g.noModel.shown
 	and g.noModel.text:find("isn't available", 1, true), err)
 
+-- WHAT: The header's record lines (#12): the record, "No realm record yet", or nothing without Records.lua.
+ns.Records = { Line = function(key) return key == "rec" and "Realm record: 85 Superb by Ann, 2026-12-20" or nil end,
+	ShortLine = function(key) return key == "rec" and "record 85 by Ann" or nil end }
+local hr = P.Header({ key = "rec", name = "X", total = 2, collected = 1, minLevel = 5, maxLevel = 5, pieces = {} })
+check("header record line", hr.record == "Realm record: 85 Superb by Ann, 2026-12-20" and hr.recordShort == "record 85 by Ann")
+local hn = P.Header({ key = "none", name = "X", total = 2, collected = 1, minLevel = 5, maxLevel = 5, pieces = {} })
+check("header without a record", hn.record == "No realm record yet" and hn.recordShort == nil)
+ns.Records = nil
+check("header without Records.lua", P.Header({ key = "rec", name = "X", total = 2, collected = 1, minLevel = 5, maxLevel = 5,
+	pieces = {} }).record == "")
+
 print(passes .. " passed, " .. fails .. " failed")

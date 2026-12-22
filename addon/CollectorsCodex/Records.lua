@@ -1,0 +1,299 @@
+-- Collector's Codex: realm records (issue #12). The best grade per set on the realm, with its holder and date.
+-- WHAT: Each client keeps the realm's records and merges every record it hears of: the higher grade wins, and at the
+--       same grade the earlier date. A player's own record for a set counts only real grades (not the free roll).
+--       New or better own records are whispered to the Codex users online; a client asks two users for all their
+--       records once per session; a beaten record of yours gets a quiet chat line.
+-- WHY:  PRD stories 19, 29, 34, 41-43. The owner's choices (2026-12-22): a set has a record grade only when it is
+--       finished and every piece has a real grade; records held add to the card score; records show in the Album
+--       tooltip, the set page and Wardrobe, the Here page and the Card.
+local _, ns = ...
+local Records = {}
+ns.Records = Records
+
+-- WHAT: `unpack` is global in WoW's Lua 5.1 and table.unpack in the tests' Lua 5.3. WHY: One name for both.
+local unpack = unpack or table.unpack
+
+Records.SYNC_ASKS = 2   -- WHAT: Users asked for a sync per session. WHY: PRD-001: a newcomer asks one or two users.
+Records.SYNC_GAP = 60   -- WHAT: Seconds before the same player's sync request is answered again.
+Records.MAX_SEND = 150  -- WHAT: The most records sent in one sync answer. WHY: About 50 messages, the queue's size.
+Records.FIELDS = 6      -- WHAT: Fields per record in a message: key, set name, grade, holder, account, date.
+                        -- WHY:  Pack and Unpack must agree on it; a change needs every client updated.
+local LOGIN_WAIT = 15   -- WHAT: Seconds after login before own records are worked out. WHY: ATT and GAH load first.
+local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as other pages.
+
+-- ---------------------------------------------------------------------------------------------
+-- Pure parts (tested without the game)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: A piece's best real grade: { g, mw, at }, or nil when it has only a free-roll grade.
+-- WHY:  Grades.Keep saves `real` since #12; a piece graded before then has none saved, so its kept grade counts when
+--       that grade's source wasn't the free roll (dated when it was rolled).
+function Records.RealOf(r)
+	if type(r) ~= "table" then return nil end
+	if r.real then return r.real end
+	if r.src and r.src ~= "free" and r.g then return { g = r.g, mw = r.mw, at = r.best or r.first } end
+	return nil
+end
+
+-- WHAT: The player's own record grade for a set: { g, at }, or nil. It exists only when every piece with a look is
+--       collected and has a real grade; g is their average (rounded), at the latest of their dates.
+-- WHY:  PRD story 19 and the owner's choice: records are earned after install, so a free-roll piece must be
+--       obtained again before the set counts.
+function Records.Own(s, records, mode)
+	local sum, n, latest = 0, 0, 0
+	for _, p in ipairs(s.pieces or {}) do
+		if p.ap ~= nil then
+			if not ns.SetCatalogue.IsCollected(p, mode) then return nil end
+			local real = Records.RealOf(records and records[p.id])
+			if not real then return nil end
+			sum, n = sum + real.g, n + 1
+			if (real.at or 0) > latest then latest = real.at end
+		end
+	end
+	if n == 0 then return nil end
+	return { g = math.floor(sum / n + 0.5), at = latest }
+end
+
+-- WHAT: True when record `a` beats record `b`: a higher grade, or the same grade reached earlier.
+-- WHY:  PRD-001's merge rule; every client applies it the same way, so all end up with the same records.
+function Records.Better(a, b)
+	if not b then return true end
+	if a.g ~= b.g then return a.g > b.g end
+	return (a.at or 0) < (b.at or 0)
+end
+
+-- WHAT: Merges one record into `sets` (key -> record). Returns true and the record it replaced (or nil) when it won.
+-- WHY:  One rule (Better) for own and received records, so every client ends up holding the same winner.
+function Records.Merge(sets, rec)
+	local old = sets[rec.key]
+	if old and not Records.Better(rec, old) then return false end
+	sets[rec.key] = rec
+	return true, old
+end
+
+-- WHAT: The date of a record as "2026-12-20". WHY: Records are compared by day at a glance; the time isn't needed.
+local Date = date or (os and os.date)
+local function Day(t) return (Date and t) and Date("%Y-%m-%d", t) or "?" end
+
+-- WHAT: The record line: "You hold the realm record: 85 Superb (2026-12-20)" or "Realm record: 85 Superb by <name>,
+--       2026-12-20"; nil without a record. WHY: PRD story 29: holder, grade and date, to know what to beat.
+function Records.Text(rec, myAcct)
+	if not rec then return nil end
+	local grade = rec.g .. " " .. ns.Grades.Band(rec.g)
+	if rec.acct == myAcct then return "You hold the realm record: " .. grade .. " (" .. Day(rec.at) .. ")" end
+	return "Realm record: " .. grade .. " by " .. rec.holder .. ", " .. Day(rec.at)
+end
+
+-- WHAT: The short form for tight spaces: "your record 85" or "record 85 by <name>". WHY: The Here and Wardrobe lines.
+function Records.Short(rec, myAcct)
+	if not rec then return nil end
+	if rec.acct == myAcct then return "your record " .. rec.g end
+	return "record " .. rec.g .. " by " .. rec.holder
+end
+
+-- WHAT: The records an account holds, by set name. WHY: PRD story 5: the Card lists them.
+function Records.Held(sets, acct)
+	local list = {}
+	for _, rec in pairs(sets or {}) do if rec.acct == acct then list[#list + 1] = rec end end
+	table.sort(list, function(a, b) return (a.name or "") < (b.name or "") end)
+	return list
+end
+
+-- WHAT: The Card's line: "Realm records held: 3 · Alpha, Beta, Gamma" (names cut to fit), or "none yet".
+-- WHY:  The Card has one line of room for records; the count matters more than every name.
+function Records.HeldText(held, maxLen)
+	if #held == 0 then return "Realm records held: none yet" end
+	local line = "Realm records held: " .. #held .. DOT
+	for i, rec in ipairs(held) do
+		local part = (i > 1 and ", " or "") .. rec.name
+		if #line + #part > (maxLen or 110) then return line .. (i > 1 and ", ..." or "...") end
+		line = line .. part
+	end
+	return line
+end
+
+-- WHAT: Records as messages: each a list of fields (6 per record) that fits in one addon message.
+-- WHY:  Many small "R" messages instead of one long split one, so a lost message loses only a few records.
+function Records.Pack(list)
+	local out, cur = {}, {}
+	for _, rec in ipairs(list) do
+		local f = { rec.key, rec.name, rec.g, rec.holder, rec.acct, rec.at }
+		local try = {}
+		for _, v in ipairs(cur) do try[#try + 1] = v end
+		for _, v in ipairs(f) do try[#try + 1] = v end
+		if ns.Comms.Encode("R", unpack(try)) then
+			cur = try
+		elseif #cur > 0 then
+			out[#out + 1] = cur
+			cur = ns.Comms.Encode("R", unpack(f)) and f or {}
+		end
+	end
+	if #cur > 0 then out[#out + 1] = cur end
+	return out
+end
+
+-- WHAT: Received text made safe to show: "|" becomes "/", cut at 64 characters. WHY: A "|" would start a game text
+--       code on the page, and set names and holders come from other players.
+local function Shown(text) return (tostring(text or ""):gsub("|", "/")):sub(1, 64) end
+
+-- WHAT: The records in a received "R" message, each checked; bad ones are skipped.
+-- WHY:  The fields come from another player's client and may be old, broken or forged.
+function Records.Unpack(fields)
+	local out = {}
+	for j = 1, #fields - Records.FIELDS + 1, Records.FIELDS do
+		local key, g, acct, at = fields[j], tonumber(fields[j + 2]), fields[j + 4], tonumber(fields[j + 5])
+		if key and key ~= "" and g and g >= 0 and g <= 100 and acct and acct ~= "" and at then
+			out[#out + 1] = { key = key, name = Shown(fields[j + 1]), g = math.floor(g), holder = Shown(fields[j + 3]),
+				acct = Shown(acct), at = at }
+		end
+	end
+	return out
+end
+
+-- WHAT: The quiet line for a beaten record: "<name> took the realm record for <set>: 85 Superb (yours was 80)."
+-- WHY:  PRD story 43: noticed, without a popup or sound.
+function Records.BeatenText(rec, old)
+	return rec.holder .. " took the realm record for " .. rec.name .. ": " .. rec.g .. " " .. ns.Grades.Band(rec.g)
+		.. " (yours was " .. old.g .. ")."
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Saved data and the community
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The saved records: { sets = { [key] = record } }. WHY: Kept between sessions; records outlive a logout.
+function Records.DB()
+	local db = ns.InitDB()
+	db.records = db.records or {}
+	db.records.sets = db.records.sets or {}
+	return db.records
+end
+
+-- WHAT: This account's ID. WHY: "Yours" means this account, on any alt; the random ID says nothing about the player.
+local function Account() return ns.Grades.DB().account end
+
+-- WHAT: The record for one set, or nil.
+function Records.For(key) return key and Records.DB().sets[key] or nil end
+
+-- WHAT: The record line for one set, or nil. WHY: One call for the pages.
+function Records.Line(key) return Records.Text(Records.For(key), Account()) end
+
+-- WHAT: The short record text for one set, or nil.
+function Records.ShortLine(key) return Records.Short(Records.For(key), Account()) end
+
+-- WHAT: The records this account holds. WHY: The Card lists them and scores them.
+function Records.Mine() return Records.Held(Records.DB().sets, Account()) end
+
+-- WHAT: Redraws the open page. WHY: A record arriving or changing shows at once.
+local function Redraw() if ns.RefreshOpenPage then ns.RefreshOpenPage() end end
+
+-- WHAT: Sends records to one player as "R" messages. Returns false when the queue had no room.
+local function SendTo(name, list)
+	for _, fields in ipairs(Records.Pack(list)) do
+		if not ns.Comms.Send(name, "R", unpack(fields)) then return false end
+	end
+	return true
+end
+
+-- WHAT: Works out the player's own records from the current sets and grades, merges them, and whispers the new or
+--       better ones to every confirmed Codex user. Returns the records that changed.
+-- WHY:  Called after a real piece is graded and once after login; PRD story 41: records reach others by themselves.
+function Records.Update()
+	local cat = ns.Album and ns.Album.Data()
+	if not cat then return {} end
+	local sets, pieces, acct = Records.DB().sets, ns.Grades.DB().pieces, Account()
+	local holder = ns.Comms and ns.Comms.Self() or "?"
+	local changed = {}
+	for _, s in ipairs(cat.sets) do
+		local own = Records.Own(s, pieces, cat.mode)
+		if own then
+			local rec = { key = s.key, name = s.name, g = own.g, holder = holder, acct = acct, at = own.at }
+			local won, old = Records.Merge(sets, rec)
+			if won then
+				changed[#changed + 1] = rec
+				-- WHAT: Say so when it takes another player's record. WHY: A first record is quiet; beating someone isn't.
+				if old and old.acct ~= acct then ns.Print("you took the realm record for " .. s.name .. ": " .. rec.g .. " "
+					.. ns.Grades.Band(rec.g) .. " (" .. old.holder .. " had " .. old.g .. ").") end
+			end
+		end
+	end
+	if #changed > 0 and ns.Comms and ns.Comms.IsOn() then
+		for _, u in pairs(ns.Comms.users) do SendTo(u.name, changed) end
+	end
+	if #changed > 0 then Redraw() end
+	return changed
+end
+
+-- WHAT: Takes records from another player ("R"), merges them, and notes a beaten record of this account's.
+-- WHY:  PRD story 43: a beaten record is told in one quiet chat line, not a popup.
+function Records.OnRecords(sender, fields)
+	local sets, acct, any = Records.DB().sets, Account(), false
+	for _, rec in ipairs(Records.Unpack(fields)) do
+		local won, old = Records.Merge(sets, rec)
+		if won then
+			any = true
+			if old and old.acct == acct and rec.acct ~= acct then ns.Print(Records.BeatenText(rec, old)) end
+		end
+	end
+	if any then Redraw() end
+end
+
+local lastSync = {} -- WHAT: Asker key -> when last answered. WHY: A repeated request isn't answered again for a while.
+
+-- WHAT: Answers a sync request ("W") with the realm records this client knows, newest first, up to MAX_SEND.
+-- WHY:  PRD story 42: a newcomer gets the realm's records straight away, not only the answerer's own.
+function Records.OnSyncRequest(sender, _, key)
+	local now = GetTime and GetTime() or 0
+	if lastSync[key] and now - lastSync[key] < Records.SYNC_GAP then return end
+	lastSync[key] = now
+	local list = {}
+	for _, rec in pairs(Records.DB().sets) do list[#list + 1] = rec end
+	table.sort(list, function(a, b) return (a.at or 0) > (b.at or 0) end)
+	for i = Records.MAX_SEND + 1, #list do list[i] = nil end
+	SendTo(sender, list)
+end
+
+local asked = {} -- WHAT: Users asked for a sync this session.
+local askedCount = 0
+
+-- WHAT: Asks a newly confirmed user for a sync, for the first SYNC_ASKS users of the session.
+-- WHY:  PRD story 42; asking everyone would flood the queue with copies of the same records.
+function Records.OnNewUser(key, name)
+	if askedCount >= Records.SYNC_ASKS or asked[key] then return end
+	asked[key] = true
+	askedCount = askedCount + 1
+	ns.Comms.Send(name, "W")
+end
+
+-- WHAT: The /codex records report: works out own records now, then "you hold 3 of 12 realm records known: Alpha,
+--       Beta, Gamma". WHY: Lets the player check records without waiting for a drop or opening each set.
+function Records.Report()
+	Records.Update()
+	local known = 0
+	for _ in pairs(Records.DB().sets) do known = known + 1 end
+	local mine = Records.Mine()
+	local names = {}
+	for i = 1, math.min(5, #mine) do names[i] = mine[i].name end
+	return "you hold " .. #mine .. " of " .. known .. " realm records known" .. (#names > 0 and (": " .. table.concat(names, ", ")
+		.. (#mine > 5 and ", ..." or "")) or "") .. "."
+end
+
+-- WHAT: Clears the session's sync state. WHY: Tests start again; the game starts each session fresh anyway.
+function Records._ResetSession() asked, askedCount, lastSync = {}, 0, {} end
+
+-- WHAT: Registers the messages and the new-user hook. WHY: Comms.lua loads first.
+if ns.Comms then
+	ns.Comms.Handle("R", Records.OnRecords)
+	ns.Comms.Handle("W", Records.OnSyncRequest)
+	ns.Comms.OnUser(Records.OnNewUser)
+end
+
+-- WHAT: Works out own records once after login, in pcall. WHY: Records earned before this version need no new drop.
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function()
+	C_Timer.After(LOGIN_WAIT, function()
+		local ok, err = pcall(Records.Update)
+		if not ok then ns.Print("records error: " .. tostring(err)) end
+	end)
+end)

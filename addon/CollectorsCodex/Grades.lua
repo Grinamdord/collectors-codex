@@ -135,13 +135,25 @@ end
 local function Better(a, b) return a.g > b.g or (a.g == b.g and a.mw and not b.mw) or false end
 Grades.Better = Better
 
--- WHAT: The saved record after a new roll: { g, mw, src, first, best }. The better roll's grade, flag and source are
---       kept; `first` is when the piece was first graded, `best` when the kept grade was rolled. Returns a new table.
+-- WHAT: The best real (not free-roll) roll after a new roll: { g, mw, at }, or nil while there is none.
+-- WHY:  PRD story 19: realm records count only grades earned after install (issue #12). A free-roll grade kept as the
+--       piece's best would otherwise hide a lower real one.
+local function KeepReal(old, roll)
+	local was = old and old.real
+	if roll.src == "free" then return was end
+	if not was or Better(roll, was) then return { g = roll.g, mw = roll.mw, at = roll.at } end
+	return was
+end
+
+-- WHAT: The saved record after a new roll: { g, mw, src, first, best, real }. The better roll's grade, flag and source
+--       are kept; `first` is when the piece was first graded, `best` when the kept grade was rolled, `real` the best
+--       real roll (see KeepReal). Returns a new table.
 -- WHY:  PRD story 15: a new copy rolls again and the better grade stays, so farming a piece again can still pay off.
 function Grades.Keep(old, roll)
-	if not old then return { g = roll.g, mw = roll.mw, src = roll.src, first = roll.at, best = roll.at } end
-	if Better(roll, old) then return { g = roll.g, mw = roll.mw, src = roll.src, first = old.first, best = roll.at } end
-	return { g = old.g, mw = old.mw, src = old.src, first = old.first, best = old.best }
+	local real = KeepReal(old, roll)
+	if not old then return { g = roll.g, mw = roll.mw, src = roll.src, first = roll.at, best = roll.at, real = real } end
+	if Better(roll, old) then return { g = roll.g, mw = roll.mw, src = roll.src, first = old.first, best = roll.at, real = real } end
+	return { g = old.g, mw = old.mw, src = old.src, first = old.first, best = old.best, real = real }
 end
 
 -- WHAT: A set's grade from its collected pieces' saved grades (`records` = { [itemID] = record }), under the Album's

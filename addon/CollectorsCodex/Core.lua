@@ -66,7 +66,8 @@ ns.SetSize = SetSize
 --       "/codex setsize N" sets the minimum named-set size, "/codex testpopup" shows a sample set-progress popup,
 --       "/codex tracktest" makes every item obtained print its source until /reload, "/codex community" turns the
 --       community on or off, "/codex commtest" prints every community message until /reload, "/codex hidecard" hides
---       or shows the card to other players, "/codex card First Last" views another Codex user's card.
+--       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
+--       says how many realm records are held and known.
 -- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
@@ -103,6 +104,9 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		if not ns.CardView then ns.Print("the card viewer file didn't load; restart the game fully."); return end
 		if rest == "" then ns.Print("usage: /codex card First Last"); return end
 		ns.CardView.Open(rest)
+	elseif word == "records" then
+		-- WHAT: The realm records report. WHY: Checks issue #12's records without opening every set.
+		if ns.Records then ns.Print(ns.Records.Report()) else ns.Print("the records file didn't load; restart the game fully.") end
 	elseif word == "testpopup" then
 		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
 		if ns.Toast then ns.Toast.Preview() else ns.Print("the popup file didn't load; restart the game fully.") end

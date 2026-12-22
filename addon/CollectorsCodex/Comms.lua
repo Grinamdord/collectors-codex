@@ -185,11 +185,24 @@ end
 
 -- ---------------------------------------------------------------- handshake
 
+Comms.userHooks = {} -- WHAT: Functions told of each newly confirmed user. WHY: Records asks new users for a sync (#12).
+
+-- WHAT: Registers a function(key, name) called when a user is first confirmed.
+-- WHY:  Lets other files react to a new user without Comms knowing about them.
+function Comms.OnUser(fn) Comms.userHooks[#Comms.userHooks + 1] = fn end
+
 -- WHAT: Records a confirmed Codex user. WHY: Counted from now until they leave the channel.
 local function AddUser(key, name, version)
 	local had = Comms.users[key]
 	Comms.users[key] = { name = name, version = version }
-	if not had then Changed() end
+	if not had then
+		Changed()
+		-- WHAT: Each hook in pcall. WHY: A bug in one feature mustn't stop the handshake.
+		for _, fn in ipairs(Comms.userHooks) do
+			local ok, err = pcall(fn, key, name)
+			if not ok then Debug("user hook error: " .. tostring(err)) end
+		end
+	end
 end
 
 -- WHAT: Takes a fresh member list (key -> name): greets new members, drops users who left.

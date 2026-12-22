@@ -108,6 +108,17 @@ local tie = G.Keep(better, { g = 70, mw = true, src = "quest", at = 400 })
 check("same grade with Masterwork wins the tie", tie.mw and tie.src == "quest" and tie.best == 400)
 check("same grade without Masterwork doesn't", G.Keep(tie, { g = 70, mw = false, src = "drop", at = 500 }).best == 400)
 
+-- WHAT: The best real (not free-roll) roll is kept apart (issue #12). WHY: Realm records never count free rolls.
+check("a free roll has no real grade", first.real == nil)
+check("a real roll is the real grade", better.real and better.real.g == 70 and better.real.at == 200)
+local hidden = G.Keep(G.Keep(nil, { g = 90, mw = false, src = "free", at = 100 }), { g = 50, mw = false, src = "drop", at = 300 })
+check("a lower real roll under a free roll is still kept as real", hidden.g == 90 and hidden.src == "free"
+	and hidden.real.g == 50 and hidden.real.at == 300)
+local up = G.Keep(hidden, { g = 60, mw = true, src = "craft", at = 400 })
+check("a better real roll replaces the real grade", up.g == 90 and up.real.g == 60 and up.real.mw and up.real.at == 400)
+check("a worse real roll leaves the real grade", G.Keep(up, { g = 55, mw = false, src = "drop", at = 500 }).real.at == 400)
+check("the real grade isn't shared between records", up.real ~= hidden.real and hidden.real.g == 50)
+
 -- WHAT: Set grades: the average of collected pieces' grades, "so far" counts, editions only when finished.
 local function p(id, k, ap) return { id = id, k = k, ap = ap == nil and id or ap } end
 local s = { pieces = { p(1, 2), p(2, 1), p(3, 0), p(4, 2), { id = 5, k = 2 } } } -- piece 5 has no look

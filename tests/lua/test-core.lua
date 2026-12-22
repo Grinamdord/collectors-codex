@@ -119,4 +119,12 @@ printed = {}
 SlashCmdList.COLLECTORSCODEX("card")
 check("/codex card without a name explains", printed[1]:find("usage", 1, true) and toggled == 3)
 
+-- WHAT: "/codex records" prints the records report (#12).
+printed = {}
+SlashCmdList.COLLECTORSCODEX("records")
+check("records without the file explains", printed[1]:find("restart the game fully", 1, true))
+ns.Records = { Report = function() return "you hold 2 of 5 realm records known." end }
+SlashCmdList.COLLECTORSCODEX("Records")
+check("/codex records prints the report", printed[2]:find("you hold 2 of 5", 1, true) and toggled == 3)
+
 print(passes .. " passed, " .. fails .. " failed")

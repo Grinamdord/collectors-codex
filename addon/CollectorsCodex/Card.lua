@@ -15,11 +15,12 @@ ns.Card = Card
 --       titles by lowest score (ascending), and how many best sets the card shows.
 -- WHY:  PRD: "the formula is a tunable table". Every finished set and graded piece counts, and quality counts more.
 --       The thresholds put a collection like the owner's (16 finished sets, 246 graded pieces: 451) on rank 5 of 12,
---       leaving room to grow. Realm records join the score in #12.
+--       leaving room to grow. Each realm record held adds perRecord (owner, 2026-12-22, issue #12).
 Card.TABLE = {
 	perSet = 10,
 	editionBonus = { Bronze = 0, Silver = 5, Gold = 15, Masterwork = 30 },
 	perPiece = 1,
+	perRecord = 20,
 	ranks = {
 		{ 0, "Rummager" }, { 25, "Gatherer" }, { 100, "Hoarder" }, { 250, "Collector" }, { 400, "Curator" },
 		{ 700, "Archivist" }, { 1100, "Connoisseur" }, { 1600, "Antiquarian" }, { 2300, "Master Curator" },
@@ -77,11 +78,12 @@ function Card.Summarize(sets, gradeOf, records)
 	return out
 end
 
--- WHAT: The collection score: points per finished set, each finished set's edition bonus, points per graded piece.
--- WHY:  The owner's formula (2026-12-18); every number comes from Card.TABLE.
+-- WHAT: The collection score: points per finished set, each finished set's edition bonus, points per graded piece,
+--       points per realm record held (`summary.records`, 0 when not given).
+-- WHY:  The owner's formula (2026-12-18, records 2026-12-22); every number comes from Card.TABLE.
 function Card.Score(summary)
 	local T = Card.TABLE
-	local score = summary.finished * T.perSet + summary.pieces * T.perPiece
+	local score = summary.finished * T.perSet + summary.pieces * T.perPiece + (summary.records or 0) * T.perRecord
 	for name, n in pairs(summary.editions) do score = score + n * (T.editionBonus[name] or 0) end
 	return score
 end
@@ -148,12 +150,14 @@ function Card.ChatLine(rank, score, summary, best)
 	return line
 end
 
--- WHAT: Everything the page shows, from the set list (`cat`), a grade function and the saved grades:
---       { summary, score, rank, best }. WHY: One call for the page, kept apart from frames so it can be tested.
-function Card.Model(sets, gradeOf, records)
+-- WHAT: Everything the page shows, from the set list (`cat`), a grade function, the saved grades and the realm records
+--       held (a list, or nil): { summary, score, rank, best, held }.
+-- WHY:  One call for the page, kept apart from frames so it can be tested.
+function Card.Model(sets, gradeOf, records, held)
 	local summary = Card.Summarize(sets, gradeOf, records)
+	summary.records = held and #held or 0
 	local score = Card.Score(summary)
-	return { summary = summary, score = score, rank = Card.Rank(score), best = Card.Best(summary.graded) }
+	return { summary = summary, score = score, rank = Card.Rank(score), best = Card.Best(summary.graded), held = held or {} }
 end
 
 -- WHAT: The header's lines: "Rank 5 · Curator", "451 points · 249 to Archivist" (or "· top rank") and "16 sets
@@ -267,7 +271,8 @@ end
 function Card.Current()
 	local cat, why = ns.Album.Data()
 	if not cat then return nil, why end
-	return Card.Model(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end, ns.Grades.DB().pieces), cat
+	local held = ns.Records and ns.Records.Mine() or nil
+	return Card.Model(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end, ns.Grades.DB().pieces, held), cat
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -355,6 +360,11 @@ local function Build(frame)
 	frame.score:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -6)
 	frame.stats = frame:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	frame.stats:SetPoint("TOPLEFT", frame.score, "BOTTOMLEFT", 0, -4)
+	-- WHAT: The realm records held, right-aligned under the share button. WHY: PRD story 5; the left side is full.
+	frame.records = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	frame.records:SetPoint("TOPRIGHT", -6, -40)
+	frame.records:SetWidth(400)
+	frame.records:SetJustifyH("RIGHT")
 	frame.share = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	frame.share:SetSize(130, 24)
 	frame.share:SetPoint("TOPRIGHT", -6, -6)
@@ -410,7 +420,7 @@ local function Refresh(frame)
 	for _, b in ipairs(frame.best) do b:Hide() end
 	if not m then
 		frame.title:SetText("Collector's Card")
-		frame.score:SetText(""); frame.stats:SetText("")
+		frame.score:SetText(""); frame.stats:SetText(""); frame.records:SetText("")
 		frame.message:SetText(why or "")
 		frame.line = nil
 		frame.share:Disable()
@@ -421,6 +431,7 @@ local function Refresh(frame)
 	frame.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 	frame.score:SetText(h.score)
 	frame.stats:SetText(h.stats)
+	frame.records:SetText(ns.Records and ns.Records.HeldText(m.held) or "")
 	for i, e in ipairs(m.best) do FillBest(frame.best[i], e) end
 	-- WHAT: Say why the area is empty. WHY: A new collector sees how to fill it instead of a blank space.
 	frame.message:SetText(#m.best == 0 and "No finished sets yet. Finish a set in the Album and it shows here." or "")

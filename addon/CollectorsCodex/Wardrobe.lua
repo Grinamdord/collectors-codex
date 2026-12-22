@@ -305,7 +305,8 @@ local function FillDetails(frame, s, mode, why)
 	local h = ns.SetPage.Header(s, ns.Album.GradeOf(s, mode))
 	frame.name:SetText(h.name)
 	if h.finished then frame.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else frame.name:SetTextColor(1, 1, 1) end
-	frame.info:SetText(h.info)
+	-- WHAT: The short record text after the armour and level. WHY: PRD story 29 (#12); the column has no spare line.
+	frame.info:SetText(h.info .. (h.recordShort and ("  |cff80ccff" .. h.recordShort .. "|r") or ""))
 	-- WHAT: The grade line in the edition's colour, gold while unfinished. WHY: Matches the Album and the set page.
 	local ec = ns.Album.EDITION_COLOURS[h.edition] or GOLD
 	frame.grade:SetText(h.grade)

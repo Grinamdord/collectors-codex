@@ -411,6 +411,9 @@ local function TileTooltip(tile)
 		local c = EDITION_COLOURS[t.edition] or GOLD
 		GameTooltip:AddLine(line, c[1], c[2], c[3])
 	end
+	-- WHAT: The set's realm record, light blue. WHY: PRD story 29: what to beat, on the set's card (#12).
+	local rec = ns.Records and ns.Records.Line(s.key)
+	if rec then GameTooltip:AddLine(rec, 0.5, 0.8, 1) end
 	local mode = Album.mode or "looks"
 	for _, p in ipairs(s.pieces) do
 		if p.ap ~= nil then

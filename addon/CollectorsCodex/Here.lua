@@ -209,7 +209,10 @@ end
 -- WHAT: The set's info line: "Mail · level 14 · 3 / 6 owned". WHY: What it is and how far along, before the pieces.
 function Here.InfoText(s)
 	local armor = s.armor and ns.SetCatalogue.ARMOR[s.armor] or "Any armour"
+	local rec = ns.Records and ns.Records.ShortLine(s.key)
+	-- WHAT: The set's realm record holder at the end (#12). WHY: PRD story 34: who to compete with for these sets.
 	return armor .. DOT .. "level " .. ns.Album.SetLevel(s) .. DOT .. s.collected .. " / " .. s.total .. " owned"
+		.. (rec and (DOT .. rec) or "")
 end
 
 -- ---------------------------------------------------------------------------------------------

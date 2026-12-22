@@ -190,4 +190,11 @@ check("set pieces: grade, Masterwork, owned", set.pieces[1].id == 11 and set.pie
 check("a piece without a look isn't sent", set.pieces[3].id == 14)
 check("an empty set answer is refused", C.ParseSet({ "" }) == nil and C.ParseSet(nil) == nil)
 
+-- WHAT: Realm records held add to the score and are kept on the model (#12).
+check("score: each record held adds 20", C.Score({ finished = 0, editions = {}, pieces = 0, records = 3 }) == 60)
+local mr = C.Model(sets, GradeOf(grades), records, { { name = "A" }, { name = "B" } })
+check("model counts records held", mr.summary.records == 2 and mr.score == m.score + 40 and #mr.held == 2)
+check("model without records", C.Model(sets, GradeOf(grades), records).summary.records == 0
+	and #C.Model(sets, GradeOf(grades), records).held == 0)
+
 print(passes .. " passed, " .. fails .. " failed")

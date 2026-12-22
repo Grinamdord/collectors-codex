@@ -160,6 +160,8 @@ function Tracker.ToggleTest()
 	ns.Print("tracker test " .. (Tracker.test and "on: every item obtained prints its source (until /reload)." or "off."))
 end
 
+local RECORD_WAIT = 3 -- WHAT: Seconds after grading before realm records are worked out (#12).
+
 -- WHAT: Grades the waiting pieces that are set pieces and prints a line for each; others are dropped (or, in test
 --       mode, named with their source). Waits while in combat (PLAYER_REGEN_ENABLED calls it again).
 -- WHY:  PRD story 49: no grading or chat in combat. Each piece keeps the time it was obtained, so waiting doesn't
@@ -171,8 +173,10 @@ local function Flush()
 	pending = {}
 	-- WHAT: No set list (no GAH item scan yet): nothing can be a set piece. WHY: The Album says how to make one.
 	if not set then return end
+	local graded = false
 	for _, e in ipairs(list) do
 		if set[e.id] then
+			graded = true
 			local roll, _, old = ns.Grades.Obtain(e.id, e.src, e.at)
 			-- WHAT: A drop's luck, when it came from a rare or boss that lists it (#9). WHY: Other sources get none.
 			local luck = e.src == "drop" and e.luck and ns.Luck and ns.Luck.Record(e.id, set[e.id], e.luck, e.at) or nil
@@ -181,6 +185,15 @@ local function Flush()
 			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. (e.luck and Tracker.MobText(e.luck) or "")
 				.. " (test: not a set piece, not graded)")
 		end
+	end
+	-- WHAT: A real piece may finish or raise a realm record (#12), so records are worked out RECORD_WAIT seconds later.
+	-- WHY:  Records need ATT's fresh collected state, which the tracker doesn't ask for at loot time and ATT may not
+	--       have updated yet. In pcall: a records bug mustn't stop grading.
+	if graded and ns.Records and C_Timer then
+		C_Timer.After(RECORD_WAIT, function()
+			local ok, err = pcall(ns.Records.Update)
+			if not ok then ns.Print("records error: " .. tostring(err)) end
+		end)
 	end
 end
 

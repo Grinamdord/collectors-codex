@@ -220,4 +220,10 @@ ns.Album.Data = function() return nil, "Global Alt Helper has no item data yet."
 pages.here.Refresh(f)
 check("no data: the reason shows", f.levels.text == "Global Alt Helper has no item data yet.")
 
+-- WHAT: The set's record at the end of the info line (#12).
+ns.Records = { ShortLine = function(key) return key == sets[1].key and "record 85 by Ann" or nil end }
+check("info line with the record holder", H.InfoText(sets[1]) == "Mail \194\183 level 15 \194\183 1 / 2 owned \194\183 record 85 by Ann",
+	H.InfoText(sets[1]))
+ns.Records = nil
+
 print(passes .. " passed, " .. fails .. " failed")

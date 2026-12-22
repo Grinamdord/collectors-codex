@@ -207,4 +207,20 @@ check("test mode names a drop's mob and GAH's kills", printed[1] == link(999, "R
 	printed[1])
 T.ToggleTest()
 
+-- WHAT: A graded set piece asks Records to work out realm records a few seconds later (#12); other items don't.
+RunTimers()
+local updates = 0
+ns.Records = { Update = function() updates = updates + 1 end }
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(999, "Rag") .. ".")
+RunTimers()
+check("a non-set item doesn't update records", updates == 0)
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(101, "Boots") .. ".")
+check("records wait for the timer", updates == 0)
+RunTimers()
+check("a graded set piece updates records", updates == 1)
+ns.Records = { Update = function() error("boom") end }
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(101, "Boots") .. ".")
+check("a records error prints a line instead of breaking", pcall(RunTimers) and printed[#printed]:find("records error", 1, true))
+ns.Records = nil
+
 print(passes .. " passed, " .. fails .. " failed")
