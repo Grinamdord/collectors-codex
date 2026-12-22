@@ -1,6 +1,6 @@
 # Issue #11: PRD-001: View another player's card
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 011
