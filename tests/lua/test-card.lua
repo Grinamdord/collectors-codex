@@ -197,4 +197,38 @@ check("model counts records held", mr.summary.records == 2 and mr.score == m.sco
 check("model without records", C.Model(sets, GradeOf(grades), records).summary.records == 0
 	and #C.Model(sets, GradeOf(grades), records).held == 0)
 
+-- WHAT: The streak and today's line (#13), with a stand-in calendar, on a built page whose widgets are fakes that
+--       keep their text and scripts; the lines redraw every TODAY_TICK seconds while the page shows.
+local function Fake()
+	local o = { scripts = {} }
+	return setmetatable(o, { __index = function(_, k)
+		if k == "SetText" then return function(self, t) self.text = t end end
+		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+		return function() return Fake() end
+	end })
+end
+local oldCreate = CreateFrame
+CreateFrame = function() return Fake() end
+local page = Fake()
+registered.Build(page)
+CreateFrame = oldCreate
+local calls = 0
+ns.Calendar = {
+	Today = function() calls = calls + 1; return { day = 9 } end,
+	DB = function() return { count = 4 } end,
+	StreakText = function(st, day) return "Daily streak: " .. st.count .. " days (day " .. day .. ")" end,
+	CardLine = function() return "Today: Duskwood (Commission, not done)" end,
+}
+C.FillToday(page)
+check("card shows the streak", page.streak.text == "Daily streak: 4 days (day 9)", page.streak.text)
+check("card shows today's goals", page.today.text == "Today: Duskwood (Commission, not done)")
+calls = 0
+page.scripts.OnUpdate(page, C.TODAY_TICK - 1)
+check("the lines wait for the tick", calls == 0)
+page.scripts.OnUpdate(page, 1)
+check("the lines redraw on the tick", calls == 1)
+ns.Calendar = nil
+C.FillToday(page)
+check("without Calendar.lua the lines are empty", page.streak.text == "" and page.today.text == "")
+
 print(passes .. " passed, " .. fails .. " failed")

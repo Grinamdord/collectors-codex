@@ -127,4 +127,12 @@ ns.Records = { Report = function() return "you hold 2 of 5 realm records known."
 SlashCmdList.COLLECTORSCODEX("Records")
 check("/codex records prints the report", printed[2]:find("you hold 2 of 5", 1, true) and toggled == 3)
 
+-- WHAT: "/codex today" prints today's Commission, hot zone and streak (#13).
+printed = {}
+SlashCmdList.COLLECTORSCODEX("today")
+check("today without the file explains", printed[1]:find("calendar file didn't load", 1, true))
+ns.Calendar = { Report = function() return "today's Commission: Duskwood (Commission, not done)." end }
+SlashCmdList.COLLECTORSCODEX(" Today ")
+check("/codex today prints the report", printed[2]:find("Duskwood", 1, true) and toggled == 3)
+
 print(passes .. " passed, " .. fails .. " failed")

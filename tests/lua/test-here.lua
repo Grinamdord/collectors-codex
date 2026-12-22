@@ -226,4 +226,24 @@ check("info line with the record holder", H.InfoText(sets[1]) == "Mail \194\183 
 	H.InfoText(sets[1]))
 ns.Records = nil
 
+-- WHAT: The calendar line (#13), with a stand-in calendar: it gets the current zone, fills on refresh (even without
+--       set data), redraws every TODAY_TICK seconds while shown, and is empty without Calendar.lua.
+local asked = {}
+ns.Calendar = {
+	Today = function() return { day = 3 } end, DB = function() return {} end,
+	HereLine = function(_, _, z) asked[#asked + 1] = z; return "You're in the hot zone, 1h left (" .. z .. ")" end,
+}
+zone = "Badlands"
+pages.here.Refresh(f)
+check("here line for the current zone", f.today.text == "You're in the hot zone, 1h left (Badlands)" and asked[1] == "Badlands",
+	f.today.text)
+local before = #asked
+f.scripts.OnUpdate(f, H.TODAY_TICK - 1)
+check("the line waits for the tick", #asked == before)
+f.scripts.OnUpdate(f, 1)
+check("the line redraws on the tick", #asked == before + 1)
+ns.Calendar = nil
+H.FillToday(f)
+check("without Calendar.lua the line is empty", f.today.text == "")
+
 print(passes .. " passed, " .. fails .. " failed")

@@ -298,6 +298,20 @@ local function Build(frame)
 	frame.levels:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -6)
 	frame.counts = frame:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	frame.counts:SetPoint("TOPLEFT", frame.levels, "BOTTOMLEFT", 0, -4)
+	-- WHAT: The hot zone and the Commission, top right (#13). WHY: PRD story 36: the hot zone shown when you're in it.
+	frame.today = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.today:SetPoint("TOPRIGHT", -6, -8)
+	frame.today:SetWidth(460)
+	frame.today:SetJustifyH("RIGHT")
+	-- WHAT: Redraws the calendar line every Here.TODAY_TICK seconds while the page shows.
+	-- WHY:  The time left counts down and the hot zone changes every two hours, even without walking anywhere.
+	local waited = 0
+	frame:SetScript("OnUpdate", function(self, elapsed)
+		waited = waited + (elapsed or 0)
+		if waited < Here.TODAY_TICK then return end
+		waited = 0
+		Here.FillToday(self)
+	end)
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 0, -66)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
@@ -322,11 +336,23 @@ local function TextAt(frame, i, kind)
 	return fs
 end
 
+Here.TODAY_TICK = 30 -- WHAT: Seconds between redraws of the calendar line. WHY: Time left is shown in minutes.
+
+-- WHAT: Fills the calendar line for the zone the player is in, or clears it without Calendar.lua.
+-- WHY:  Its own function so the timer can redraw it without rebuilding the set list.
+function Here.FillToday(frame)
+	local cal = ns.Calendar
+	if not cal then frame.today:SetText(""); return end
+	local zone = CurrentPlace()
+	frame.today:SetText(cal.HereLine(cal.Today(), cal.DB(), zone))
+end
+
 -- WHAT: Fills the page for the current zone. `skipCheck` skips the ATT re-check (used on zone changes).
 -- WHY:  Opening the tab re-checks owned pieces, as the Album does; walking between areas only re-sorts what's known,
 --       so it stays cheap.
 local function Refresh(frame, skipCheck)
 	local zone, sub = CurrentPlace()
+	Here.FillToday(frame)
 	local lo, hi = ns.Zones.Range(zone)
 	local cat, why = ns.Album.Data(skipCheck)
 	for _, b in ipairs(frame.blocks) do b:Hide() end

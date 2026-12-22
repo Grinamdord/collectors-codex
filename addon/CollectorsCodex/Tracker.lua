@@ -181,6 +181,12 @@ local function Flush()
 			-- WHAT: A drop's luck, when it came from a rare or boss that lists it (#9). WHY: Other sources get none.
 			local luck = e.src == "drop" and e.luck and ns.Luck and ns.Luck.Record(e.id, set[e.id], e.luck, e.at) or nil
 			ns.Print(Tracker.ChatLine(e.link, roll, old, luck))
+			-- WHAT: Tells the calendar where the piece was obtained (#13). WHY: A piece in today's Commission zone
+			--       completes it. In pcall: a calendar bug mustn't stop grading.
+			if ns.Calendar then
+				local ok, err = pcall(ns.Calendar.OnPiece, e.zone, e.src)
+				if not ok then ns.Print("calendar error: " .. tostring(err)) end
+			end
 		elseif Tracker.test then
 			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. (e.luck and Tracker.MobText(e.luck) or "")
 				.. " (test: not a set piece, not graded)")
@@ -205,9 +211,13 @@ function Tracker.MobText(src)
 end
 
 -- WHAT: Queues one classified piece and grades it now unless in combat. `luck` = the drop's mob and kills, or nil.
--- WHY:  One path for every source, so combat deferral works the same for all of them.
+--       The zone it was obtained in is kept with it.
+-- WHY:  One path for every source, so combat deferral works the same for all of them. The zone is read now, not at
+--       grading: a piece looted in combat is graded later, maybe after walking on, and must count where it was found
+--       (the Daily Commission, #13).
 local function Queue(id, src, at, link, luck)
-	pending[#pending + 1] = { id = id, src = src, at = at, link = link, luck = luck }
+	local zone = GetRealZoneText and GetRealZoneText() or ""
+	pending[#pending + 1] = { id = id, src = src, at = at, link = link, luck = luck, zone = zone }
 	Flush()
 end
 

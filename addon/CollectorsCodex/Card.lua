@@ -365,6 +365,25 @@ local function Build(frame)
 	frame.records:SetPoint("TOPRIGHT", -6, -40)
 	frame.records:SetWidth(400)
 	frame.records:SetJustifyH("RIGHT")
+	-- WHAT: The daily streak and today's goals under the records line (#13). WHY: PRD stories 7, 44, 45.
+	frame.streak = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.streak:SetPoint("TOPRIGHT", -6, -56)
+	frame.streak:SetWidth(400)
+	frame.streak:SetJustifyH("RIGHT")
+	frame.today = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.today:SetPoint("TOPRIGHT", -6, -72)
+	frame.today:SetWidth(480)
+	frame.today:SetJustifyH("RIGHT")
+	-- WHAT: Redraws the two calendar lines every TODAY_TICK seconds while the page shows.
+	-- WHY:  The hot zone's time left counts down and the hot zone changes every two hours; OnUpdate runs only while
+	--       the page is shown, and only these two lines are redrawn, not the whole card.
+	local waited = 0
+	frame:SetScript("OnUpdate", function(self, elapsed)
+		waited = waited + (elapsed or 0)
+		if waited < Card.TODAY_TICK then return end
+		waited = 0
+		Card.FillToday(self)
+	end)
 	frame.share = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	frame.share:SetSize(130, 24)
 	frame.share:SetPoint("TOPRIGHT", -6, -6)
@@ -412,10 +431,23 @@ local function FillAlts(frame)
 	end
 end
 
+Card.TODAY_TICK = 30 -- WHAT: Seconds between redraws of the calendar lines. WHY: Time left is shown in minutes.
+
+-- WHAT: Fills the streak line and today's line from the calendar, or clears them without Calendar.lua.
+-- WHY:  Shown even before the set list is ready: the streak and today's goals don't need it.
+function Card.FillToday(frame)
+	local cal = ns.Calendar
+	if not cal then frame.streak:SetText(""); frame.today:SetText(""); return end
+	local a, st = cal.Today(), cal.DB()
+	frame.streak:SetText(cal.StreakText(st, a.day))
+	frame.today:SetText(cal.CardLine(a, st))
+end
+
 -- WHAT: Fills the card from the current set list and saved grades. WHY: Called each time the page is shown, so the
 --       card is never stale; Album.Data re-checks owned pieces with ATT, as the Album does.
 local function Refresh(frame)
 	FillAlts(frame)
+	Card.FillToday(frame)
 	local m, why = Card.Current()
 	for _, b in ipairs(frame.best) do b:Hide() end
 	if not m then

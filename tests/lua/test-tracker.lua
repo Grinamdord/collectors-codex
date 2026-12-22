@@ -223,4 +223,27 @@ fire("CHAT_MSG_LOOT", "You receive loot: " .. link(101, "Boots") .. ".")
 check("a records error prints a line instead of breaking", pcall(RunTimers) and printed[#printed]:find("records error", 1, true))
 ns.Records = nil
 
+-- WHAT: The Daily Commission's wiring (#13): a graded set piece tells the calendar the zone it was looted in, even
+--       when grading waits for combat to end somewhere else; other items don't; a calendar error doesn't break grading.
+local told = {}
+ns.Calendar = { OnPiece = function(zone, src) told[#told + 1] = { zone = zone, src = src } end }
+local where = "Duskwood"
+function GetRealZoneText() return where end
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(999, "Rag") .. ".")
+check("a non-set item isn't told to the calendar", #told == 0)
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+check("a graded piece tells the calendar its zone and source", #told == 1 and told[1].zone == "Duskwood" and told[1].src == "craft")
+combat = true
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(102, "Gloves") .. ".")
+where = "Westfall"
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+check("a piece graded after combat counts where it was looted", #told == 2 and told[2].zone == "Duskwood", told[2] and told[2].zone)
+ns.Calendar = { OnPiece = function() error("boom") end }
+printed = {}
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+check("a calendar error prints a line, the piece is still graded", printed[1]:find("Boots", 1, true) ~= nil
+	and printed[2]:find("calendar error", 1, true) ~= nil, printed[2])
+ns.Calendar, GetRealZoneText = nil, nil
+
 print(passes .. " passed, " .. fails .. " failed")
