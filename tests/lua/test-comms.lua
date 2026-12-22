@@ -194,5 +194,61 @@ local saw = false
 for _, s in ipairs(printed) do if s:find("received A:0.1.0 from Bob Builder", 1, true) then saw = true end end
 check("commtest prints received messages", saw)
 
+-- WHAT: Long messages (issue #11): split under 255 bytes each, joined back in any order, handled once.
+C.test = false
+C.SetOn(true)
+local long = C.Pack("C", string.rep("n", 200), "x:y", string.rep("m", 300))
+local parts = C.Split(long, 7)
+local okLen = true
+for _, t in ipairs(parts) do if #t > 255 then okLen = false end end
+check("long text split into parts within 255 bytes", #parts == 3 and okLen and parts[1]:sub(1, 9) == "~:7:1:3:C", #parts)
+check("short text is one unchanged part", #C.Split("H:1", 1) == 1 and C.Split("H:1", 1)[1] == "H:1")
+check("too many parts refused", C.Split(string.rep("a", 255 * 25), 1) == nil)
+local got = {}
+C.Handle("C", function(name, fields, key) got[#got + 1] = { name = name, fields = fields, key = key } end)
+C.OnMessage("CCodex", parts[2], "WHISPER", "Bob Builder")
+C.OnMessage("CCodex", parts[1], "WHISPER", "Bob Builder")
+check("not handled before every part", #got == 0)
+C.OnMessage("CCodex", parts[1], "WHISPER", "Bob Builder")
+C.OnMessage("CCodex", parts[3], "WHISPER", "Bob Builder")
+check("joined out of order and handled once", #got == 1 and got[1].fields[1] == string.rep("n", 200)
+	and got[1].fields[2] == "x:y" and got[1].fields[3] == string.rep("m", 300) and got[1].key == "bob builder")
+C.OnMessage("CCodex", "C:short", "CHANNEL", "Bob Builder")
+check("handlers ignore channel messages", #got == 1)
+C.OnMessage("CCodex", "C:short", "WHISPER", "Bob Builder")
+check("a short message reaches its handler", #got == 2 and got[2].fields[1] == "short")
+-- WHAT: A part from another sender or a stale part doesn't mix in.
+C.OnMessage("CCodex", parts[1], "WHISPER", "Ann Other")
+C.OnMessage("CCodex", parts[2], "WHISPER", "Ann Other")
+C.OnMessage("CCodex", parts[3], "WHISPER", "Bob Builder")
+check("parts are kept per sender", #got == 2)
+local clock = 0
+GetTime = function() return clock end
+C.parts = {}
+C.OnMessage("CCodex", parts[1], "WHISPER", "Ann Other")
+clock = 100
+C.OnMessage("CCodex", parts[2], "WHISPER", "Ann Other")
+C.OnMessage("CCodex", parts[3], "WHISPER", "Ann Other")
+check("a part older than 60 s is dropped", #got == 2)
+GetTime = nil
+
+-- WHAT: Send queues every part of a long message, or none.
+C.Clear(C.queue)
+check("send queues all parts", C.Send("Bob Builder", "C", string.rep("z", 400)) and #C.queue.items == 2
+	and C.queue.items[1].dist == "WHISPER" and C.queue.items[1].target == "Bob Builder")
+for i = 1, 47 do C.Push(C.queue, "x" .. i, "X") end
+check("send refuses when all parts don't fit", C.Send("Bob Builder", "C", string.rep("q", 400)) == false and #C.queue.items == 49)
+C.Clear(C.queue)
+C.SetOn(false)
+check("send refuses when off", C.Send("Bob Builder", "C", "x") == false and #C.queue.items == 0)
+C.SetOn(true)
+
+-- WHAT: UserFor: full name, or a first name only one confirmed user has.
+C.users = { ["bob builder"] = { name = "Bob Builder" }, ["ann other"] = { name = "Ann Other" }, ["ann smith"] = { name = "Ann Smith" } }
+check("user by full name, any case", C.UserFor("BOB BUILDER").name == "Bob Builder")
+check("user by a unique first name", C.UserFor("Bob").name == "Bob Builder")
+check("a shared first name finds nobody", C.UserFor("Ann") == nil)
+check("a stranger finds nobody", C.UserFor("Zed") == nil and C.UserFor(nil) == nil and C.UserFor("Bo") == nil)
+
 print(string.format("%d passed, %d failed", passes, fails))
 if fails > 0 then os.exit(1) end

@@ -101,4 +101,22 @@ check("again turns it off and says so", on == false and printed[2]:find("communi
 SlashCmdList.COLLECTORSCODEX("commtest")
 check("/codex commtest toggles test mode", tests == 1 and toggled == 3)
 
+-- WHAT: "/codex hidecard" switches the hidden card; "/codex card First Last" opens a card by name (issue #11).
+printed = {}
+SlashCmdList.COLLECTORSCODEX("hidecard")
+check("hidecard without the file explains", printed[1] and printed[1]:find("restart the game fully", 1, true))
+local hidden, opened = false, nil
+ns.CardView = { IsHidden = function() return hidden end, SetHidden = function(v) hidden = v end,
+	Open = function(n) opened = n end }
+printed = {}
+SlashCmdList.COLLECTORSCODEX("hidecard")
+check("/codex hidecard hides and says so", hidden == true and printed[1]:find("hidden", 1, true))
+SlashCmdList.COLLECTORSCODEX("HideCard")
+check("again shows it", hidden == false and printed[2]:find("can be viewed", 1, true))
+SlashCmdList.COLLECTORSCODEX("card  Bob Builder ")
+check("/codex card opens the named card, case kept", opened == "Bob Builder", opened)
+printed = {}
+SlashCmdList.COLLECTORSCODEX("card")
+check("/codex card without a name explains", printed[1]:find("usage", 1, true) and toggled == 3)
+
 print(passes .. " passed, " .. fails .. " failed")

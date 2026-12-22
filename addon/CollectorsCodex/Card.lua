@@ -174,6 +174,103 @@ function Card.Header(m)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- Sharing with other players (issue #11; pure)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The version of the card message layout. WHY: A later layout change can be told apart and refused.
+Card.FORMAT = "1"
+
+-- WHAT: When the card last changed: the latest first or best date among the saved grades, or `created` when none.
+-- WHY:  PRD story 11: a viewer sees how current a card is; a new grade is what changes a card.
+function Card.Updated(records, created)
+	local latest
+	for _, r in pairs(records or {}) do
+		for _, t in ipairs({ r.best, r.first }) do
+			if type(t) == "number" and (not latest or t > latest) then latest = t end
+		end
+	end
+	return latest or created
+end
+
+-- WHAT: A card as a flat list of message fields: format, updated, score, rank, title, sets finished, the edition
+--       counts (Masterwork, Gold, Silver, Bronze), pieces graded, alts, how many best sets, then key, name, edition,
+--       grade and Masterwork pieces for each best set.
+-- WHY:  The compact summary PRD-001 shares; set pieces are only sent when a set is opened (Card.SetFields).
+function Card.SummaryFields(m, updated, alts)
+	local e = m.summary.editions
+	local f = { Card.FORMAT, updated or 0, m.score, m.rank.rank, m.rank.title, m.summary.finished,
+		e.Masterwork or 0, e.Gold or 0, e.Silver or 0, e.Bronze or 0, m.summary.pieces, alts or 0, #m.best }
+	for _, b in ipairs(m.best) do
+		f[#f + 1] = b.set.key; f[#f + 1] = b.set.name; f[#f + 1] = b.edition; f[#f + 1] = b.grade; f[#f + 1] = b.mw
+	end
+	return f
+end
+
+-- WHAT: Received text made safe to show: "|" becomes "/" and it's cut at 64 characters.
+-- WHY:  Text from another player goes straight onto the page; a "|" would start a game text code (a colour, an
+--       embedded texture), and a huge name would break the layout.
+local function Shown(text) return Plain(text or ""):sub(1, 64) end
+
+-- WHAT: The card from received fields, or nil when they aren't a card this version reads.
+-- WHY:  Another player's message is checked field by field instead of trusted.
+function Card.ParseSummary(f)
+	if type(f) ~= "table" or f[1] ~= Card.FORMAT then return nil end
+	local n = {}
+	for i = 2, 13 do
+		if i ~= 5 then n[i] = tonumber(f[i]); if not n[i] then return nil end end
+	end
+	local c = { updated = n[2], score = n[3], rank = n[4], title = Shown(f[5]), finished = n[6],
+		editions = { Masterwork = n[7], Gold = n[8], Silver = n[9], Bronze = n[10] }, pieces = n[11], alts = n[12],
+		best = {} }
+	for i = 1, math.min(n[13], Card.TABLE.best) do
+		local j = 13 + (i - 1) * 5
+		local grade, mw = tonumber(f[j + 4]), tonumber(f[j + 5])
+		if not f[j + 1] or not grade then break end
+		c.best[i] = { key = f[j + 1], name = Shown(f[j + 2]), edition = Shown(f[j + 3]), grade = grade, mw = mw or 0 }
+	end
+	return c
+end
+
+-- WHAT: One set's pieces as fields: key, name, then item ID, grade ("" when none), Masterwork ("1" or "") and owned
+--       ("1" or "") per piece with a look. `owned(p)` says whether a piece is collected.
+-- WHY:  The full set details, sent only when a viewer opens the set (issue #11). Item IDs mean the same on every
+--       client, while set keys come from each player's own GAH data.
+function Card.SetFields(s, records, owned)
+	local f = { s.key, s.name }
+	for _, p in ipairs(s.pieces or {}) do
+		if p.ap ~= nil then
+			local r = records and records[p.id]
+			f[#f + 1] = p.id
+			f[#f + 1] = r and r.g or ""
+			f[#f + 1] = (r and r.mw) and "1" or ""
+			f[#f + 1] = owned(p) and "1" or ""
+		end
+	end
+	return f
+end
+
+-- WHAT: A set from received fields: { key, name, pieces = { { id, g (or nil), mw, owned } } }, or nil.
+function Card.ParseSet(f)
+	if type(f) ~= "table" or not f[1] or f[1] == "" then return nil end
+	local out = { key = f[1], name = Shown(f[2]), pieces = {} }
+	for j = 3, #f - 3, 4 do
+		local id = tonumber(f[j])
+		if id then
+			out.pieces[#out.pieces + 1] = { id = id, g = tonumber(f[j + 1]), mw = f[j + 2] == "1", owned = f[j + 3] == "1" }
+		end
+	end
+	return out
+end
+
+-- WHAT: The card model now, with the catalogue, or nil and why there's none.
+-- WHY:  Shared by the Card page and the answer to another player's request, so both show the same card.
+function Card.Current()
+	local cat, why = ns.Album.Data()
+	if not cat then return nil, why end
+	return Card.Model(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end, ns.Grades.DB().pieces), cat
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Frames
 -- ---------------------------------------------------------------------------------------------
 
@@ -309,9 +406,9 @@ end
 --       card is never stale; Album.Data re-checks owned pieces with ATT, as the Album does.
 local function Refresh(frame)
 	FillAlts(frame)
-	local cat, why = ns.Album.Data()
+	local m, why = Card.Current()
 	for _, b in ipairs(frame.best) do b:Hide() end
-	if not cat then
+	if not m then
 		frame.title:SetText("Collector's Card")
 		frame.score:SetText(""); frame.stats:SetText("")
 		frame.message:SetText(why or "")
@@ -319,7 +416,6 @@ local function Refresh(frame)
 		frame.share:Disable()
 		return
 	end
-	local m = Card.Model(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end, ns.Grades.DB().pieces)
 	local h = Card.Header(m)
 	frame.title:SetText(h.title)
 	frame.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])

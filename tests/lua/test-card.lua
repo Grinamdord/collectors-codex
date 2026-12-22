@@ -136,4 +136,58 @@ check("chat line cut at a whole set", ll:sub(-8) == " Gold 80" and ll:find("N1 G
 local piped = C.ChatLine(m.rank, m.score, m.summary, { { set = { name = "A|B" }, edition = "Gold", grade = 80 } })
 check("chat line: '|' in a name becomes '/'", piped:find("A/B Gold 80", 1, true) and not piped:find("|", 1, true))
 
+-- ---------------------------------------------------------------------------------------------
+-- Sharing with other players (issue #11)
+-- ---------------------------------------------------------------------------------------------
+
+check("updated: latest first or best date", C.Updated({ [1] = { first = 10, best = 50 }, [2] = { first = 70, best = 70 },
+	[3] = { first = 5 } }, 1) == 70)
+check("updated: install time when nothing is graded", C.Updated({}, 1234) == 1234 and C.Updated(nil, 9) == 9)
+
+local fields = C.SummaryFields(m, 1700000000, 7)
+local card = C.ParseSummary(fields)
+check("summary round trip: numbers", card and card.updated == 1700000000 and card.score == m.score and card.rank == 3
+	and card.title == "Hoarder" and card.finished == 8 and card.pieces == 5 and card.alts == 7)
+check("summary round trip: editions", card.editions.Masterwork == 1 and card.editions.Gold == 1 and card.editions.Silver == 3
+	and card.editions.Bronze == 2)
+check("summary round trip: best sets in order", #card.best == 6 and card.best[1].name == "Eps" and card.best[1].key == "Eps"
+	and card.best[1].edition == "Masterwork" and card.best[1].grade == 96 and card.best[3].mw == 1)
+-- WHAT: Through the real message format: escaped, packed, then decoded as the receiver does.
+local stubComms = {}
+do
+	local env = setmetatable({}, { __index = _G })
+	local cns = { VERSION = "0.1.0", InitDB = function() return {} end, Print = function() end }
+	CreateFrame = CreateFrame or function() return { RegisterEvent = function() end, SetScript = function() end } end
+	local ok = pcall(function() assert(loadfile(ADDON_DIR .. "Comms.lua"))("CollectorsCodex", cns) end)
+	stubComms = ok and cns.Comms or nil
+end
+if stubComms then
+	m.best[2].set.name = "Odd: 50% | name"
+	local text = stubComms.Pack("C", table.unpack(C.SummaryFields(m, 1, 0)))
+	local kind, f2 = stubComms.Decode(text)
+	local back = C.ParseSummary(f2)
+	check("summary survives the message format; a received '|' shows as '/'", kind == "C" and back.best[2].name == "Odd: 50% / name"
+		and #text < 400, #text)
+	m.best[2].set.name = "Beta"
+end
+local odd = C.ParseSummary({ "1", 1, 1, 1, "|TInterface\\Icon:0|t King", 1, 0, 0, 0, 0, 1, 1, 1,
+	"k", string.rep("x", 100) .. "|r", "Gold", 80, 0 })
+check("received text: no code characters, cut at 64", odd and not odd.title:find("|", 1, true)
+	and #odd.best[1].name == 64 and not odd.best[1].name:find("|", 1, true), odd and odd.title)
+check("a wrong format is refused", C.ParseSummary({ "9", 1, 2 }) == nil and C.ParseSummary(nil) == nil)
+check("missing numbers are refused", C.ParseSummary({ "1", "x", 1, 1, "T", 1, 0, 0, 0, 0, 0, 0, 0 }) == nil)
+local few = C.ParseSummary({ "1", 5, 10, 1, "Rummager", 0, 0, 0, 0, 0, 3, 1, 0 })
+check("a card with no best sets", few and #few.best == 0 and few.pieces == 3 and few.updated == 5)
+
+-- WHAT: Set details: only pieces with a look; grade, Masterwork and owned per piece.
+local s1 = { key = "set:1", name = "Alpha", pieces = { { id = 11, ap = 1 }, { id = 12, ap = 1 }, { id = 13 }, { id = 14, ap = 2 } } }
+local sf = C.SetFields(s1, { [11] = { g = 82, mw = true }, [14] = { g = 40 } }, function(p) return p.id ~= 12 end)
+local set = C.ParseSet(sf)
+check("set round trip", set and set.key == "set:1" and set.name == "Alpha" and #set.pieces == 3)
+check("set pieces: grade, Masterwork, owned", set.pieces[1].id == 11 and set.pieces[1].g == 82 and set.pieces[1].mw
+	and set.pieces[1].owned and set.pieces[2].g == nil and not set.pieces[2].owned and set.pieces[3].g == 40
+	and not set.pieces[3].mw)
+check("a piece without a look isn't sent", set.pieces[3].id == 14)
+check("an empty set answer is refused", C.ParseSet({ "" }) == nil and C.ParseSet(nil) == nil)
+
 print(passes .. " passed, " .. fails .. " failed")

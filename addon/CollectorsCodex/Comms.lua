@@ -35,14 +35,40 @@ local function Unescape(s)
 	return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
 end
 
--- WHAT: One message: a kind letter, then its fields, joined by ":" ("H:0.1.0"). Nil when it would be too long.
--- WHY:  Short and readable in /codex commtest; the kind letter says how to read the fields.
-function Comms.Encode(kind, ...)
+-- WHAT: A message of any length: a kind letter, then its fields, joined by ":" ("H:0.1.0").
+-- WHY:  Short and readable in /codex commtest; the kind letter says how to read the fields. Comms.Send splits what
+--       this gives when it is longer than one message.
+function Comms.Pack(kind, ...)
 	local parts = { Escape(kind) }
-	for i = 1, select("#", ...) do parts[#parts + 1] = Escape(select(i, ...) or "") end
-	local text = table.concat(parts, ":")
+	for i = 1, select("#", ...) do
+		local v = select(i, ...)
+		parts[#parts + 1] = Escape(v == nil and "" or v)
+	end
+	return table.concat(parts, ":")
+end
+
+-- WHAT: Comms.Pack's text when it fits in one message, nil otherwise.
+function Comms.Encode(kind, ...)
+	local text = Comms.Pack(kind, ...)
 	if #text > Comms.MAX_LEN then return nil end
 	return text
+end
+
+-- WHAT: The most parts one long message may have. WHY: Keeps a card (2-3 parts) easy and stops runaway sizes.
+Comms.MAX_PARTS = 20
+
+-- WHAT: A long text cut into parts "~:<seq>:<i>:<n>:<piece>", each within MAX_LEN; a short text stays one part.
+--       Nil when it would need more than MAX_PARTS. WHY: The game sends 255 bytes at most; a card with its best sets
+--       is longer. Pieces are cut from the escaped text, which never holds a raw "|" or newline.
+function Comms.Split(text, seq)
+	if #text <= Comms.MAX_LEN then return { text } end
+	local head = "~:" .. seq .. ":%d:%d:"
+	local size = Comms.MAX_LEN - #string.format(head, 99, 99)
+	local n = math.ceil(#text / size)
+	if n > Comms.MAX_PARTS then return nil end
+	local out = {}
+	for i = 1, n do out[i] = string.format(head, i, n) .. text:sub((i - 1) * size + 1, i * size) end
+	return out
 end
 
 -- WHAT: The kind and the list of fields of a message, or nil for something that isn't text.
@@ -96,6 +122,10 @@ Comms.replied = {}   -- WHAT: Members sent an answer this session. WHY: Two Code
 Comms.channel = nil  -- WHAT: The channel name being joined or joined.
 Comms.joined = false
 Comms.test = false   -- WHAT: /codex commtest: print every message. WHY: The two-player check (until /reload).
+Comms.handlers = {}  -- WHAT: Message kind -> function(senderName, fields, key). WHY: Other files add their messages.
+Comms.parts = {}     -- WHAT: Long messages being put back together: "key:seq" -> { n, got, t, list }.
+local seq = 0        -- WHAT: The number of this client's last long message. WHY: Tells parts of two apart.
+local PART_AGE = 60  -- WHAT: Seconds an unfinished long message is kept. WHY: A lost part mustn't be kept forever.
 
 -- WHAT: The community settings in the saved data. WHY: On by default; the setting lasts across sessions.
 local function Settings()
@@ -184,18 +214,36 @@ function Comms.OnRoster(names)
 	if changed then Changed() end
 end
 
--- WHAT: Handles one received addon message (the CHAT_MSG_ADDON arguments).
--- WHY:  A hello gets one answer; a hello or an answer confirms the sender's Codex.
-function Comms.OnMessage(prefix, text, dist, sender)
-	if Secret(prefix) or Secret(text) or Secret(sender) or Secret(dist) then return end
-	if prefix ~= Comms.PREFIX or not Comms.IsOn() or type(sender) ~= "string" then return end
-	local key = Key(sender)
-	if key == Key(Comms.Self()) then
-		-- WHAT: The game echoes channel messages to their sender. WHY: Shown in test mode, then ignored.
-		Debug("own " .. tostring(dist) .. " message came back: " .. tostring(text))
+-- WHAT: The clock for long-message parts. WHY: GetTime in the game; tests may not have it.
+local function Now() return GetTime and GetTime() or 0 end
+
+-- WHAT: Adds one part of a long message; returns the whole text once every part has come, else nil.
+-- WHY:  Parts arrive in order through one sender's queue, but are kept by number so order doesn't matter.
+local function Join(key, raw)
+	local s, i, n, piece = raw:match("^~:(%d+):(%d+):(%d+):(.*)$")
+	i, n = tonumber(i), tonumber(n)
+	if not s or not i or not n or i < 1 or i > n or n > Comms.MAX_PARTS then return nil end
+	local now = Now()
+	-- WHAT: Drop parts that are too old. WHY: A message that lost a part will never finish.
+	for id, p in pairs(Comms.parts) do if now - p.t > PART_AGE then Comms.parts[id] = nil end end
+	local id = key .. ":" .. s
+	local p = Comms.parts[id]
+	if not p or p.n ~= n then p = { n = n, got = 0, list = {} }; Comms.parts[id] = p end
+	p.t = now
+	if not p.list[i] then p.list[i] = piece; p.got = p.got + 1 end
+	if p.got < n then return nil end
+	Comms.parts[id] = nil
+	return table.concat(p.list)
+end
+
+-- WHAT: Acts on one whole message: the handshake's hello and answer, then any other kind's handler.
+-- WHY:  Handlers only take whispers. A channel message can come from anyone in the channel, Codex or not.
+local function Dispatch(key, sender, text, dist)
+	if text:sub(1, 2) == "~:" then
+		local whole = Join(key, text)
+		if whole then Dispatch(key, sender, whole, dist) end
 		return
 	end
-	Debug("received " .. tostring(text) .. " from " .. sender .. " by " .. tostring(dist))
 	local kind, fields = Comms.Decode(text)
 	if kind == "H" then
 		AddUser(key, sender, fields[1])
@@ -207,7 +255,57 @@ function Comms.OnMessage(prefix, text, dist, sender)
 		end
 	elseif kind == "A" then
 		AddUser(key, sender, fields[1])
+	elseif kind and dist == "WHISPER" and Comms.handlers[kind] then
+		Comms.handlers[kind](sender, fields, key)
 	end
+end
+
+-- WHAT: Registers the function for one message kind. WHY: The card viewer (#11) and later community issues.
+function Comms.Handle(kind, fn) Comms.handlers[kind] = fn end
+
+-- WHAT: Queues one message to a player, split into parts when long; false when it can't be queued.
+-- WHY:  Every community message goes through the one queue, so the rate limit holds for all of them.
+function Comms.Send(target, kind, ...)
+	if not Comms.IsOn() or type(target) ~= "string" then return false end
+	seq = seq % 999 + 1
+	local list = Comms.Split(Comms.Pack(kind, ...), seq)
+	if not list then return false end
+	-- WHAT: Only queue a long message when all its parts fit. WHY: Half a message is worse than none.
+	if #Comms.queue.items + #list > Comms.queue.max then return false end
+	for _, text in ipairs(list) do Comms.Push(Comms.queue, target, text, "WHISPER") end
+	return true
+end
+
+-- WHAT: The confirmed user a name means: the full name, or a first name only one user has. Nil otherwise.
+-- WHY:  A right-click menu may give only the first part of a two-part Forever name.
+function Comms.UserFor(name)
+	if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+	local key = Key(name)
+	if Comms.users[key] then return Comms.users[key] end
+	local found
+	for k, u in pairs(Comms.users) do
+		if k:sub(1, #key + 1) == key .. " " then
+			if found then return nil end
+			found = u
+		end
+	end
+	return found
+end
+
+-- WHAT: Handles one received addon message (the CHAT_MSG_ADDON arguments).
+-- WHY:  A hello gets one answer; a hello or an answer confirms the sender's Codex.
+function Comms.OnMessage(prefix, text, dist, sender)
+	if Secret(prefix) or Secret(text) or Secret(sender) or Secret(dist) then return end
+	if prefix ~= Comms.PREFIX or not Comms.IsOn() or type(sender) ~= "string" then return end
+	local key = Key(sender)
+	if key == Key(Comms.Self()) and dist ~= "WHISPER" then
+		-- WHAT: The game echoes channel messages to their sender. WHY: Shown in test mode, then ignored. A whisper to
+		--       oneself is kept: "/codex card <own name>" then tests the whole ask-and-answer path on one character.
+		Debug("own " .. tostring(dist) .. " message came back: " .. tostring(text))
+		return
+	end
+	Debug("received " .. tostring(text) .. " from " .. sender .. " by " .. tostring(dist))
+	if type(text) == "string" then Dispatch(key, sender, text, tostring(dist)) end
 end
 
 -- WHAT: Sends the next queued message if sending is allowed and the gap has passed.
@@ -331,7 +429,7 @@ function Comms.Stop()
 	if Comms.channel and LeaveChannelByName then LeaveChannelByName(Comms.channel) end
 	Comms.channel, Comms.joined, Comms.members = nil, false, nil
 	Comms.Clear(Comms.queue)
-	Comms.users, Comms.greeted, Comms.replied = {}, {}, {}
+	Comms.users, Comms.greeted, Comms.replied, Comms.parts = {}, {}, {}, {}
 	Changed()
 end
 

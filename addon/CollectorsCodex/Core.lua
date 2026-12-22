@@ -65,7 +65,8 @@ ns.SetSize = SetSize
 -- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button,
 --       "/codex setsize N" sets the minimum named-set size, "/codex testpopup" shows a sample set-progress popup,
 --       "/codex tracktest" makes every item obtained print its source until /reload, "/codex community" turns the
---       community on or off, "/codex commtest" prints every community message until /reload.
+--       community on or off, "/codex commtest" prints every community message until /reload, "/codex hidecard" hides
+--       or shows the card to other players, "/codex card First Last" views another Codex user's card.
 -- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
@@ -90,6 +91,18 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	elseif word == "commtest" then
 		-- WHAT: Session-only community test switch. WHY: The two-player check of issue #10.
 		if ns.Comms then ns.Comms.ToggleTest() else ns.Print("the community file didn't load; restart the game fully.") end
+	elseif word == "hidecard" then
+		-- WHAT: Hides or shows the card to others and says which. WHY: PRD story 52, until a Settings page exists.
+		if not ns.CardView then ns.Print("the card viewer file didn't load; restart the game fully."); return end
+		local hide = not ns.CardView.IsHidden()
+		ns.CardView.SetHidden(hide)
+		ns.Print(hide and "your card is now hidden: other players asking for it are told so, and get nothing else."
+			or "your card can be viewed by other Codex users again.")
+	elseif word == "card" then
+		-- WHAT: Views a player's card by name. WHY: A fallback for menus that don't offer "View card" (issue #11).
+		if not ns.CardView then ns.Print("the card viewer file didn't load; restart the game fully."); return end
+		if rest == "" then ns.Print("usage: /codex card First Last"); return end
+		ns.CardView.Open(rest)
 	elseif word == "testpopup" then
 		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
 		if ns.Toast then ns.Toast.Preview() else ns.Print("the popup file didn't load; restart the game fully.") end
