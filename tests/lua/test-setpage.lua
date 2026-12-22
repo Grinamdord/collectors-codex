@@ -97,6 +97,16 @@ check("a missing piece shows no grade", gr["Archer's Gloves"].grade == nil and g
 check("tooltip line: grade, how obtained, date", P.TooltipLine(gr["Archer's Jerkin"]) == "Collector's Codex: 82 Superb, free roll, 2026-12-08",
 	P.TooltipLine(gr["Archer's Jerkin"]))
 check("no tooltip line without a grade", P.TooltipLine(gr["Archer's Gloves"]) == nil)
+-- WHAT: Luck on owned pieces (#9), from a stand-in Luck: the sentence and short word, and the tooltip line ends with it.
+ns.Luck = { Of = function(id) return id == 1 and { v = "lucky" } or (id == 2 and { v = "unlucky" }) or nil end,
+	Text = function() return "dropped in 3 kills, expected 20: lucky" end, Word = function(l) return l.v end }
+for _, r in ipairs(P.Rows(s, "looks", recs)) do gr[r.name] = r end
+check("an owned piece with luck carries it", gr["Archer's Jerkin"].luck == "dropped in 3 kills, expected 20: lucky"
+	and gr["Archer's Jerkin"].luckWord == "lucky")
+check("a missing piece shows no luck, even with a record", gr["Archer's Gloves"].luck == nil and gr["Archer's Boots"].luck == nil)
+check("tooltip line ends with the luck", P.TooltipLine(gr["Archer's Jerkin"])
+	== "Collector's Codex: 82 Superb, free roll, 2026-12-08 \194\183 dropped in 3 kills, expected 20: lucky")
+ns.Luck = nil
 local hg = P.Header(s, ns.Grades.SetGrade(s, recs, "looks"))
 check("header grade line for a started set", hg.grade == "So far 61 (Fine), 2 of 4 pieces" and hg.edition == nil, hg.grade)
 
@@ -151,6 +161,22 @@ check("page row shows the grade and how obtained", f.rows[1].grade.text == "82 S
 -- WHAT: "2 of 4 pieces" counts owned pieces (two), though only one is graded. WHY: PRD story 27's "n of m pieces".
 check("page header shows the so-far grade", f.grade.text == "So far 82 (Superb), 2 of 4 pieces", f.grade.text)
 check("an ungraded owned piece shows no grade", f.rows[4].grade.text == "" and f.rows[4].name.text == "Archer's Boots")
+-- WHAT: A piece with luck shows its word beside the grade (#9); its tooltip line isn't added twice when the item
+--       tooltip hook (Luck.lua) already adds it.
+ns.Luck = { Of = function(id) return id == 1 and { v = "lucky" } or nil end, Text = function() return "lucky text" end,
+	Word = function(l) return l.v end }
+pages.set.Refresh(f)
+check("luck beside the grade", f.rows[1].grade.text == "82 Superb \194\183 lucky", f.rows[1].grade.text)
+local tipLines = {}
+GameTooltip = { SetOwner = function() end, SetItemByID = function() end, Show = function() end,
+	AddLine = function(_, t) tipLines[#tipLines + 1] = t end }
+f.rows[1].scripts.OnEnter(f.rows[1])
+check("without the tooltip hook the row adds the Codex line", #tipLines == 1 and tipLines[1]:find("lucky text", 1, true) ~= nil)
+ns.Luck.hooked, tipLines = true, {}
+f.rows[1].scripts.OnEnter(f.rows[1])
+check("with the hook the row doesn't add it again", #tipLines == 0)
+GameTooltip, ns.Luck = nil, nil
+pages.set.Refresh(f)
 check("model dressed in the set", #models == 1 and #models[1].tried == 4 and models[1].shown and not f.noModel.shown)
 -- WHAT: The second dressing a moment later (issue #8 moved it into a shared function; this pins its behaviour).
 -- WHY:  Items tried on before the character model has loaded can be lost, so the set is put on again; but only if

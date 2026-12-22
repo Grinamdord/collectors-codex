@@ -148,13 +148,14 @@ local function NewPiece(frame, i)
 	r.icon:SetSize(20, 20)
 	r.icon:SetPoint("LEFT", 2, 0)
 	r.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	r.name:SetPoint("LEFT", 28, 0)
-	r.name:SetPoint("RIGHT", -62, 0)
-	r.name:SetJustifyH("LEFT")
-	r.name:SetWordWrap(false)
 	r.slot = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	r.slot:SetPoint("RIGHT", -2, 0)
+	r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.name:SetPoint("LEFT", 28, 0)
+	-- WHAT: The name ends where the slot text begins. WHY: The slot can carry a luck word (#9), so its width varies.
+	r.name:SetPoint("RIGHT", r.slot, "LEFT", -6, 0)
+	r.name:SetJustifyH("LEFT")
+	r.name:SetWordWrap(false)
 	r:EnableMouse(true)
 	-- WHAT: The game's item tooltip and the Codex grade line, as on the set page.
 	r:SetScript("OnEnter", ns.SetPage.RowTooltip)
@@ -170,7 +171,9 @@ local function FillPiece(r, row)
 	r.icon:SetAlpha(row.owned and 1 or 0.5)
 	r.name:SetText(row.name)
 	if row.owned then r.name:SetTextColor(0.3, 1, 0.3) else r.name:SetTextColor(0.65, 0.65, 0.65) end
-	r.slot:SetText(row.hasLook and row.slot or "no look")
+	-- WHAT: "Hands · lucky" for a piece with luck (#9). WHY: Owner wanted luck on the Wardrobe too; the tooltip has the
+	--       full sentence.
+	r.slot:SetText((row.hasLook and row.slot or "no look") .. (row.luckWord and (" \194\183 " .. row.luckWord) or ""))
 	r:Show()
 end
 

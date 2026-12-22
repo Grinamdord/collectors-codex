@@ -110,14 +110,16 @@ end
 
 -- WHAT: The chat line for one roll: "[Item] 82 Superb (Drop)" for a first copy, "..., up from 40 Sturdy" when it beat
 --       the saved grade, "[Item] rolled 40 Sturdy (Vendor), kept 82 Superb" when it didn't.
--- WHY:  PRD story 21: the grade comes with how the piece was obtained; a worse copy says what was kept.
-function Tracker.ChatLine(link, roll, old)
+-- WHY:  PRD story 21: the grade comes with how the piece was obtained; a worse copy says what was kept. A rare or boss
+--       drop with a luck record (#9) ends with it: "..., dropped in 3 kills, expected 20: lucky".
+function Tracker.ChatLine(link, roll, old, luck)
 	local G = ns.Grades
 	local src = G.SOURCES[roll.src] or roll.src
+	local tail = luck and (", " .. ns.Luck.Text(luck)) or ""
 	if old and not G.Better(roll, old) then
-		return link .. " rolled " .. G.Text(roll) .. " (" .. src .. "), kept " .. G.Text(old)
+		return link .. " rolled " .. G.Text(roll) .. " (" .. src .. "), kept " .. G.Text(old) .. tail
 	end
-	return link .. " " .. G.Text(roll) .. " (" .. src .. ")" .. (old and (", up from " .. G.Text(old)) or "")
+	return link .. " " .. G.Text(roll) .. " (" .. src .. ")" .. (old and (", up from " .. G.Text(old)) or "") .. tail
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -125,22 +127,23 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local marks = { quest = {}, vendor = {} } -- WHAT: Recent quest and vendor signals by item number.
-local pending = {}  -- WHAT: Classified pieces waiting to be graded: { id, src, at, link }.
-local index, indexCat -- WHAT: The set pieces with a look, by item number, and the catalogue it was built from.
+local pending = {}  -- WHAT: Classified pieces waiting to be graded: { id, src, at, link, luck }.
+local index, indexCat -- WHAT: The set pieces with a look (piece records), by item number, and their catalogue.
 
 -- WHAT: True while in combat. WHY: PRD story 49: stay quiet in combat.
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 
--- WHAT: Item numbers of every set piece with a look in the Album's set list, rebuilt when the list changes.
+-- WHAT: Every set piece with a look in the Album's set list, by item number, rebuilt when the list changes.
 -- WHY:  Only pieces the Album counts get grades (as with the free roll). Data(true) reuses the Album's cached list
---       without a fresh ATT check, so this is cheap after the first build.
+--       without a fresh ATT check, so this is cheap after the first build. The piece itself (not just `true`) is kept
+--       because the luck score (#9) needs its source paths.
 local function SetPieces()
 	local cat = ns.Album.Data(true)
 	if not cat then return nil end
 	if cat ~= indexCat then
 		index, indexCat = {}, cat
 		for _, s in ipairs(cat.sets) do
-			for _, p in ipairs(s.pieces) do if p.ap ~= nil then index[p.id] = true end end
+			for _, p in ipairs(s.pieces) do if p.ap ~= nil then index[p.id] = p end end
 		end
 	end
 	return index
@@ -171,17 +174,27 @@ local function Flush()
 	for _, e in ipairs(list) do
 		if set[e.id] then
 			local roll, _, old = ns.Grades.Obtain(e.id, e.src, e.at)
-			ns.Print(Tracker.ChatLine(e.link, roll, old))
+			-- WHAT: A drop's luck, when it came from a rare or boss that lists it (#9). WHY: Other sources get none.
+			local luck = e.src == "drop" and e.luck and ns.Luck and ns.Luck.Record(e.id, set[e.id], e.luck, e.at) or nil
+			ns.Print(Tracker.ChatLine(e.link, roll, old, luck))
 		elseif Tracker.test then
-			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. " (test: not a set piece, not graded)")
+			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. (e.luck and Tracker.MobText(e.luck) or "")
+				.. " (test: not a set piece, not graded)")
 		end
 	end
 end
 
--- WHAT: Queues one classified piece and grades it now unless in combat.
+-- WHAT: " from Hammerspine (NPC 1119, GAH has 7 kills)" for test mode. WHY: Shows in game that a drop's mob and GAH's
+--       kill count are found, with any item, before a rare or boss set piece drops.
+function Tracker.MobText(src)
+	return " from " .. (src.name or "an unnamed mob") .. " (NPC " .. src.npc .. ", GAH has " .. src.kills
+		.. (src.kills == 1 and " kill)" or " kills)")
+end
+
+-- WHAT: Queues one classified piece and grades it now unless in combat. `luck` = the drop's mob and kills, or nil.
 -- WHY:  One path for every source, so combat deferral works the same for all of them.
-local function Queue(id, src, at, link)
-	pending[#pending + 1] = { id = id, src = src, at = at, link = link }
+local function Queue(id, src, at, link, luck)
+	pending[#pending + 1] = { id = id, src = src, at = at, link = link, luck = luck }
 	Flush()
 end
 
@@ -194,7 +207,10 @@ local function OnLootLine(msg)
 	local kind, id, link = Tracker.Parse(msg)
 	if not kind then return end
 	local t, at = GetTime(), time()
-	if kind ~= "item" then Queue(id, Tracker.Classify(kind, id, t, marks), at, link); return end
+	-- WHAT: For a drop, its mob and GAH's kill count right now (#9). WHY: Grading may wait for combat to end, and more
+	--       kills by then would skew the count.
+	local luck = kind == "loot" and ns.Luck and ns.Luck.Capture(id) or nil
+	if kind ~= "item" then Queue(id, Tracker.Classify(kind, id, t, marks), at, link, luck); return end
 	C_Timer.After(PUSH_WAIT, function()
 		local src = Tracker.Classify(kind, id, t, marks)
 		if src then Queue(id, src, at, link)

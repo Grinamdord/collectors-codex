@@ -94,4 +94,14 @@ local noItems, noInfo = B.Items({ characters = {} })
 check("no item scan: nil", noItems == nil and type(noInfo) == "table" and B.ItemsScannedAt({}) == nil)
 check("item scan with no named items: nil", B.Items({ itemDB = { items = { [1] = { q = 1 } } } }) == nil)
 
+-- WHAT: One mob's looted kills and name from GAH's kill counts (issue #9's luck score), read-only.
+local withKills = { kills = { since = 1, npc = { [1119] = { n = "Hammerspine", k = 7, d = { [101] = 1 } }, [5] = { k = "x" } } } }
+local beforeKills = dump(withKills)
+local k, n = B.MobKills(1119, withKills)
+check("mob kills and name", k == 7 and n == "Hammerspine")
+check("a mob GAH hasn't counted: 0 kills, no name", B.MobKills(42, withKills) == 0 and select(2, B.MobKills(42, withKills)) == nil)
+check("a broken count reads as 0", B.MobKills(5, withKills) == 0)
+check("no kill data or no mob: 0", B.MobKills(1119, { characters = {} }) == 0 and B.MobKills(nil, withKills) == 0)
+check("GAH's kill counts unchanged after reading", dump(withKills) == beforeKills)
+
 print(passes .. " passed, " .. fails .. " failed")

@@ -169,4 +169,42 @@ printed = {}
 fire("CHAT_MSG_LOOT", "You create: " .. link(999, "Rag") .. ".")
 check("test mode switches off", not T.test and #printed == 0)
 
+-- WHAT: The luck score's wiring (#9), with a stand-in Luck: the mob and kills are read when the loot line arrives,
+--       the record is made when the piece is graded (with the piece's own record), and its text ends the chat line.
+local captured, recorded = {}, {}
+local mob = { npc = 1119, name = "Hammerspine", kills = 7 }
+ns.Luck = {
+	Capture = function(itemID) captured[#captured + 1] = itemID; return { npc = mob.npc, name = mob.name, kills = mob.kills } end,
+	Record = function(itemID, p, src, at)
+		recorded[#recorded + 1] = { id = itemID, p = p, src = src, at = at }
+		return p.lucky and { n = src.kills, e = 20, v = "lucky" } or nil
+	end,
+	Text = function(r) return "dropped in " .. r.n .. " kills, expected " .. r.e .. ": " .. r.v end,
+}
+cat.sets[1].pieces[2].lucky = true
+printed = {}
+combat = true
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(102, "Gloves") .. ".")
+mob.kills = 9 -- WHAT: More kills before combat ends must not change the count read at the drop.
+check("a drop's mob is read at the loot line, even in combat", #captured == 1 and captured[1] == 102 and #recorded == 0)
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+check("the luck record gets the piece and the kills read at the drop", #recorded == 1 and recorded[1].id == 102
+	and recorded[1].p == cat.sets[1].pieces[2] and recorded[1].src.kills == 7 and recorded[1].at == epoch)
+check("the chat line ends with the luck", printed[1]:find(", dropped in 7 kills, expected 20: lucky$") ~= nil, printed[1])
+printed = {}
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(101, "Boots") .. ".")
+check("a drop that isn't a rare or boss drop: no luck in the line", #recorded == 2 and not printed[1]:find("dropped in", 1, true), printed[1])
+captured, recorded, printed = {}, {}, {}
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+check("other sources aren't asked for luck", #captured == 0 and #recorded == 0 and #printed == 1)
+check("chat line with luck on a kept roll", T.ChatLine("[B]", { g = 40, src = "drop" }, { g = 82 }, { n = 3, e = 20, v = "lucky" })
+	== "[B] rolled 40 Sturdy (Drop), kept 82 Superb, dropped in 3 kills, expected 20: lucky")
+T.ToggleTest()
+printed = {}
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(999, "Rag") .. ".")
+check("test mode names a drop's mob and GAH's kills", printed[1] == link(999, "Rag") .. ": Drop from Hammerspine (NPC 1119, GAH has 9 kills) (test: not a set piece, not graded)",
+	printed[1])
+T.ToggleTest()
+
 print(passes .. " passed, " .. fails .. " failed")

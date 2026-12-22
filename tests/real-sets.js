@@ -116,6 +116,38 @@ for (const mode of ['looks', 'items']) {
 	check('here: Scholomance lists its own sets, with no level list', Number(scholoNamed) > 0 && scholoLevel === '0'
 		&& Number(scholoMissing) >= 0, `${scholoNamed} ${scholoLevel}`);
 }
+// WHAT: The luck score's reach (issue #9) on the real data: how many set pieces ATT lists under a named rare or boss,
+//       and the biggest loot list (the most expected kills). Prints the counts.
+// WHY:  Shows the path rules find real rares and bosses in GAH's saved ATT paths, and that the expected numbers look sane.
+{
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const fwd = p => p.replace(/\\/g, '/');
+	const script = `
+		dofile("${fwd(savedFile)}")
+		-- WHAT: Do-nothing frames. WHY: Luck.lua makes its loot-window frame when it loads.
+		CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
+		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 4 } } end }
+		for _, f in ipairs({ "SetCatalogue.lua", "Luck.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
+		local items = GlobalAltHelper.itemDB.items
+		local sizes = ns.Luck.ListSizes(items)
+		local cat = ns.SetCatalogue.Build(items, { mode = "looks", minPieces = 4 })
+		local pieces, biggest = 0, 0
+		for _, s in ipairs(cat.sets) do
+			for _, p in ipairs(s.pieces) do
+				local it, mob = items[p.id], false
+				for _, line in ipairs(it and it.from or {}) do
+					if ns.Luck.MobOf(line) then mob = true; biggest = math.max(biggest, ns.Luck.Expected(line, sizes)) end
+				end
+				if mob then pieces = pieces + 1 end
+			end
+		end
+		return pieces .. "," .. biggest`;
+	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	const [pieces, biggest] = lua.lua_tojsstring(L, -1).split(',').map(Number);
+	console.log(`luck: ${pieces} set pieces from a named rare or boss; biggest loot list ${biggest} items`);
+	check('luck: some set pieces come from a named rare or boss', pieces > 0, pieces);
+}
 // WHAT: The free roll on the real sets (issue #4): every collected set piece with a look gets exactly one grade, and
 //       nothing else does. Prints how many were graded and the finished sets' editions.
 // WHY:  PRD-001 testing decisions: "an optional pass on the owner's real saved data checks ... that every collected set

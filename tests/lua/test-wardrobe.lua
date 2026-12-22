@@ -109,6 +109,15 @@ check("first set chosen and marked", f.set.name == "Archer's" and f.rows[1].chos
 check("details: name, count, pieces", f.name.text == "Archer's" and f.count.text == "2 / 4 pieces"
 	and f.pieceSummary.text == "2 owned, 2 missing" and f.pieces[1].name.text == "Archer's Jerkin")
 check("owned and missing pieces marked", f.pieces[1].data.owned and not f.pieces[2].data.owned and f.pieces[2].slot.text == "Hands")
+-- WHAT: A piece with luck (#9) shows its short word after the slot (stand-in Luck).
+ns.Luck = { Of = function(id) return id == 1 and { v = "as expected" } or nil end, Text = function() return "t" end,
+	Word = function(l) return l.v end }
+pages.wardrobe.Refresh(f)
+check("luck word after the slot", f.pieces[1].slot.text == "Chest \194\183 as expected" and f.pieces[2].slot.text == "Hands",
+	f.pieces[1].slot.text)
+ns.Luck = nil
+models[1].tried = {}
+pages.wardrobe.Refresh(f)
 check("model dressed in the chosen set", #models == 1 and #models[1].tried == 4 and models[1].shown and f.open.shown)
 
 -- WHAT: Clicking a row chooses that set and redresses the model, without leaving the page; a zoom set with the wheel

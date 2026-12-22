@@ -125,3 +125,15 @@ function Bridge.Items(data)
 	}
 	return items, info
 end
+
+-- WHAT: GAH's count of looted kills of one mob and the mob's name: kills (0 when GAH has no record), name or nil.
+-- WHY:  The luck score (#9) compares the kills a drop took with the expected number. GAH counts a kill per looted
+--       corpse (its Kills.lua, saved as kills.npc[npcID] = { n = name, k = kills, ... }) on every character of the
+--       account. Plain values only, as everywhere in this file. `data` is for tests; in game it is GAH's saved table.
+function Bridge.MobKills(npcID, data)
+	data = data or GahData()
+	local kills = data and type(data.kills) == "table" and type(data.kills.npc) == "table" and data.kills.npc or nil
+	local e = kills and npcID and kills[npcID]
+	if type(e) ~= "table" then return 0, nil end
+	return type(e.k) == "number" and e.k or 0, Str(e.n)
+end

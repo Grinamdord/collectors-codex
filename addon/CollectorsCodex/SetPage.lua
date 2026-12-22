@@ -44,6 +44,10 @@ function SetPage.Rows(s, mode, records)
 			obtained = r and (ns.Grades.SOURCES[r.src] or r.src) or nil,
 			at = r and r.best or nil,
 		}
+		-- WHAT: The luck of an owned piece dropped by a rare or boss (#9): the sentence and its short word.
+		-- WHY:  Shown beside the grade and in the tooltip; other pieces have no luck record, so these stay nil.
+		local l = owned and ns.Luck and ns.Luck.Of(p.id) or nil
+		if l then rows[i].luck, rows[i].luckWord = ns.Luck.Text(l), ns.Luck.Word(l) end
 	end
 	return rows
 end
@@ -207,9 +211,11 @@ end
 -- WHAT: The Codex line added under a piece's item tooltip: "Collector's Codex: 82 Superb, free roll, 2026-12-15",
 --       or nil when the piece has no grade.
 -- WHY:  The tooltip is where players look at an item; it carries the grade, band and how it was obtained (issue #4).
+--       A piece with luck (#9) adds it: "... 2026-12-15 · dropped in 3 kills, expected 20: lucky".
 function SetPage.TooltipLine(row)
 	if not row.grade then return nil end
 	return "Collector's Codex: " .. row.grade .. ", " .. row.obtained:lower() .. (row.at and (", " .. date("%Y-%m-%d", row.at)) or "")
+		.. (row.luck and (" \194\183 " .. row.luck) or "")
 end
 
 -- WHAT: The game's item tooltip for a piece row, plus the Codex grade line. WHY: Shows the real item, as in bags.
@@ -218,7 +224,8 @@ function SetPage.RowTooltip(row)
 	if not row.itemID or not GameTooltip then return end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	if GameTooltip.SetItemByID then GameTooltip:SetItemByID(row.itemID) else GameTooltip:SetHyperlink("item:" .. row.itemID) end
-	local line = row.data and SetPage.TooltipLine(row.data)
+	-- WHAT: Only without the item-tooltip hook (Luck.lua). WHY: With it, every item tooltip already gets this line.
+	local line = row.data and not (ns.Luck and ns.Luck.hooked) and SetPage.TooltipLine(row.data)
 	if line then GameTooltip:AddLine(line, 1, 0.82, 0) end
 	GameTooltip:Show()
 end
@@ -265,7 +272,8 @@ local function FillRow(r, row)
 	r.slot:SetText(row.hasLook and row.slot or (row.slot .. ", no appearance"))
 	-- WHAT: "Free roll · World Drop > Cloth" for a graded piece. WHY: How it was obtained, then where it comes from.
 	r.source:SetText(row.obtained and (row.obtained .. " \194\183 " .. row.source) or row.source)
-	r.grade:SetText(row.grade or "")
+	-- WHAT: "82 Superb · lucky" for a piece with luck (#9). WHY: The owner wanted luck beside the piece's grade.
+	r.grade:SetText((row.grade or "") .. (row.grade and row.luckWord and (" \194\183 " .. row.luckWord) or ""))
 	r:Show()
 end
 

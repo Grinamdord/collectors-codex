@@ -20,7 +20,7 @@ const LUA_TESTS = {
 	'test-album.lua': 'Album.lua', 'test-attbridge.lua': 'AttBridge.lua', 'test-zones.lua': 'Zones.lua',
 	'test-toast.lua': 'Toast.lua', 'test-setpage.lua': 'SetPage.lua', 'test-grades.lua': 'Grades.lua',
 	'test-tracker.lua': 'Tracker.lua', 'test-card.lua': 'Card.lua', 'test-here.lua': 'Here.lua',
-	'test-wardrobe.lua': 'Wardrobe.lua',
+	'test-wardrobe.lua': 'Wardrobe.lua', 'test-luck.lua': 'Luck.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
@@ -87,7 +87,7 @@ if (process.argv.includes('--real')) {
 		run('real sets', args);
 		// WHAT: Prints the real pass's summary lines. WHY: The set count, free roll and card numbers are what the owner
 		//       compares with the game; the rest of the output stays in the failure report.
-		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|here:/.test(l)).join('\n'));
+		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|here:|luck:/.test(l)).join('\n'));
 	}
 }
 
