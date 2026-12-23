@@ -68,7 +68,8 @@ ns.SetSize = SetSize
 --       community on or off, "/codex commtest" prints every community message until /reload, "/codex hidecard" hides
 --       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
---       the daily streak.
+--       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
+--       down.
 -- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
@@ -111,6 +112,13 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	elseif word == "today" then
 		-- WHAT: Today's Commission, hot zone and streak. WHY: Checks issue #13's picks from chat.
 		if ns.Calendar then ns.Print(ns.Calendar.Report()) else ns.Print("the calendar file didn't load; restart the game fully.") end
+	elseif word == "post" or word == "unpost" then
+		-- WHAT: Posts or takes down a hunt notice and says how it went. WHY: The noticeboard from chat (issue #14).
+		if not ns.Community then ns.Print("the community page file didn't load; restart the game fully."); return end
+		local zone = (GetRealZoneText and GetRealZoneText()) or ""
+		local _, line
+		if word == "post" then _, line = ns.Community.Post(rest, zone) else _, line = ns.Community.Unpost() end
+		ns.Print(line)
 	elseif word == "testpopup" then
 		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
 		if ns.Toast then ns.Toast.Preview() else ns.Print("the popup file didn't load; restart the game fully.") end

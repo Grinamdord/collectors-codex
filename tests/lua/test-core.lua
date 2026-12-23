@@ -135,4 +135,19 @@ ns.Calendar = { Report = function() return "today's Commission: Duskwood (Commis
 SlashCmdList.COLLECTORSCODEX(" Today ")
 check("/codex today prints the report", printed[2]:find("Duskwood", 1, true) and toggled == 3)
 
+-- WHAT: "/codex post <text>" and "/codex unpost" (#14): the current zone goes with the notice; the result is printed.
+printed = {}
+SlashCmdList.COLLECTORSCODEX("post farming Hogger")
+check("post without the file explains", printed[1]:find("community page file didn't load", 1, true))
+local posted
+GetRealZoneText = function() return "Westfall" end
+ns.Community = { Post = function(text, zone) posted = { text, zone }; return true, "notice posted" end,
+	Unpost = function() return false, "you have no notice up." end }
+SlashCmdList.COLLECTORSCODEX("Post farming Hogger for gloves")
+check("/codex post passes the text and zone", posted and posted[1] == "farming Hogger for gloves" and posted[2] == "Westfall"
+	and printed[2]:find("notice posted", 1, true) and toggled == 3)
+SlashCmdList.COLLECTORSCODEX("unpost")
+check("/codex unpost prints the result", printed[3]:find("you have no notice up.", 1, true))
+GetRealZoneText = nil
+
 print(passes .. " passed, " .. fails .. " failed")

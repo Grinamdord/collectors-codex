@@ -186,6 +186,20 @@ R.OnSyncRequest("Cat Newcomer", {}, "cat newcomer")
 check("answered again after a minute", #C.queue.items == n)
 C.Clear(C.queue)
 
+-- WHAT: Sync hooks (#14): told of each answered request, not of a refused repeat; a failing hook prints a line.
+local hooked = {}
+R.OnSync(function(sender) hooked[#hooked + 1] = sender end)
+R.OnSync(function() error("boom") end)
+clock = 200
+printed = {}
+R.OnSyncRequest("Dee Fourth", {}, "dee fourth")
+check("sync hook told of the asker", #hooked == 1 and hooked[1] == "Dee Fourth")
+check("a failing sync hook prints a line", printed[#printed] and printed[#printed]:find("sync hook error", 1, true))
+R.OnSyncRequest("Dee Fourth", {}, "dee fourth")
+check("a refused repeat doesn't call the hooks", #hooked == 1)
+R.syncHooks = {}
+C.Clear(C.queue)
+
 -- WHAT: Newly confirmed users: the first two are asked, through Comms' handshake hook.
 C.users = {}
 C.OnMessage("CCodex", "A:0.1.0", "WHISPER", "Ann Other")

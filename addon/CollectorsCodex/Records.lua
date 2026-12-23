@@ -240,6 +240,12 @@ end
 
 local lastSync = {} -- WHAT: Asker key -> when last answered. WHY: A repeated request isn't answered again for a while.
 
+Records.syncHooks = {} -- WHAT: Functions also told of each sync request answered. WHY: The noticeboard (#14).
+
+-- WHAT: Registers a function(sender) called after a sync request is answered.
+-- WHY:  A newcomer's one sync request also brings the notices still up, without a second request kind (owner, #14).
+function Records.OnSync(fn) Records.syncHooks[#Records.syncHooks + 1] = fn end
+
 -- WHAT: Answers a sync request ("W") with the realm records this client knows, newest first, up to MAX_SEND.
 -- WHY:  PRD story 42: a newcomer gets the realm's records straight away, not only the answerer's own.
 function Records.OnSyncRequest(sender, _, key)
@@ -251,6 +257,11 @@ function Records.OnSyncRequest(sender, _, key)
 	table.sort(list, function(a, b) return (a.at or 0) > (b.at or 0) end)
 	for i = Records.MAX_SEND + 1, #list do list[i] = nil end
 	SendTo(sender, list)
+	-- WHAT: Each hook in pcall. WHY: A noticeboard bug mustn't stop the records answer, which is already queued.
+	for _, fn in ipairs(Records.syncHooks) do
+		local ok, err = pcall(fn, sender)
+		if not ok then ns.Print("sync hook error: " .. tostring(err)) end
+	end
 end
 
 local asked = {} -- WHAT: Users asked for a sync this session.

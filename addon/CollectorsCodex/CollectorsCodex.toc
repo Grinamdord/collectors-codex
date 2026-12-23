@@ -28,7 +28,9 @@
 #       community transport (Comms.lua: channel, whisper queue; it only calls the window at run time), the card
 #       viewer (CardView.lua: registers its messages with Comms, so after it; uses the Card's encoding), realm records
 #       (Records.lua: also registers with Comms; the pages ask it for record lines only when drawn), the daily calendar
-#       (Calendar.lua: Commission, hot zone, streak; the pages and the tracker ask it only at run time) and the minimap
+#       (Calendar.lua: Commission, hot zone, streak; the pages and the tracker ask it only at run time), the
+#       Community tab (Community.lua: the hunt noticeboard; registers with Comms and Records, so after both, and is the
+#       last tab) and the minimap
 #       button (built at login, so its position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
@@ -52,4 +54,5 @@ Comms.lua
 CardView.lua
 Records.lua
 Calendar.lua
+Community.lua
 Minimap.lua
