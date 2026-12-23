@@ -1,6 +1,6 @@
 # Issue #15: PRD-001: Hall of Fame and monthly seasons
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 015
