@@ -221,6 +221,12 @@ function Records.Update()
 		for _, u in pairs(ns.Comms.users) do SendTo(u.name, changed) end
 	end
 	if #changed > 0 then Redraw() end
+	-- WHAT: Tells the season of the records won (#15), in pcall. WHY: A record taken this month earns season points;
+	--       a season bug mustn't stop the records.
+	if #changed > 0 and ns.Season then
+		local ok, err = pcall(ns.Season.OnRecordsWon, changed)
+		if not ok then ns.Print("season error: " .. tostring(err)) end
+	end
 	return changed
 end
 

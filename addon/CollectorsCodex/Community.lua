@@ -272,18 +272,21 @@ local function PostFromPage(frame)
 	if ok then frame.box:SetText(""); frame.box:ClearFocus() end
 end
 
--- WHAT: Builds the page's widgets once: title, count line, zone line, text box, Post and Remove, result line, rows.
-local function Build(frame)
-	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+-- WHAT: Builds the noticeboard view's widgets once, on its own frame `v`: title, count line, zone line, text box,
+--       Post and Remove, result line, rows. They are kept on the page frame too (`frame.count`, ...).
+-- WHY:  The board is one of the tab's views (#15); keeping the fields on the page frame leaves Fill and its tests as
+--       they were.
+local function BuildBoard(frame, v)
+	frame.title = v:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	frame.title:SetPoint("TOPLEFT", 4, -4)
 	frame.title:SetText("Hunt noticeboard")
 	frame.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-	frame.count = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.count = v:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	frame.count:SetPoint("TOPLEFT", 6, -30)
-	frame.zone = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.zone = v:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	frame.zone:SetPoint("TOPLEFT", 6, -54)
 	-- WHAT: The notice text box: Enter posts, Escape leaves it. WHY: A chat-like way to post without the slash command.
-	local box = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+	local box = CreateFrame("EditBox", nil, v, "InputBoxTemplate")
 	box:SetSize(520, 22)
 	box:SetPoint("TOPLEFT", 12, -72)
 	box:SetAutoFocus(false)
@@ -291,12 +294,12 @@ local function Build(frame)
 	box:SetScript("OnEnterPressed", function() PostFromPage(frame) end)
 	box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	frame.box = box
-	frame.post = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.post = CreateFrame("Button", nil, v, "UIPanelButtonTemplate")
 	frame.post:SetSize(90, 22)
 	frame.post:SetPoint("TOPLEFT", 544, -72)
 	frame.post:SetText("Post")
 	frame.post:SetScript("OnClick", function() PostFromPage(frame) end)
-	frame.remove = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.remove = CreateFrame("Button", nil, v, "UIPanelButtonTemplate")
 	frame.remove:SetSize(130, 22)
 	frame.remove:SetPoint("TOPLEFT", 640, -72)
 	frame.remove:SetText("Remove mine")
@@ -304,29 +307,85 @@ local function Build(frame)
 		local _, msg = Community.Unpost()
 		frame.result:SetText(msg)
 	end)
-	frame.result = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.result = v:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	frame.result:SetPoint("TOPLEFT", 6, -102)
 	frame.result:SetWidth(780)
 	frame.result:SetJustifyH("LEFT")
 	frame.rows = {}
 	for i = 1, Community.ROWS do
-		local head = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		local head = v:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		head:SetPoint("TOPLEFT", 8, -LIST_TOP - (i - 1) * ROW_H)
 		head:SetWidth(780)
 		head:SetJustifyH("LEFT")
-		local sub = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		local sub = v:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 		sub:SetPoint("TOPLEFT", 20, -LIST_TOP - (i - 1) * ROW_H - 16)
 		frame.rows[i] = { head = head, sub = sub }
 	end
-	frame.more = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	frame.more = v:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	frame.more:SetPoint("TOPLEFT", 8, -LIST_TOP - Community.ROWS * ROW_H)
-	-- WHAT: Redraws every TICK seconds while the page shows. WHY: Ages count up and expired notices drop off.
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Views: the tab shows one at a time (Noticeboard, then any added by later files)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The tab's views in button order: { id, title, Build(frame, v), Fill(frame) }. The noticeboard comes first.
+-- WHY:  PRD-001's Community page holds the noticeboard and the Hall of Fame (#15); Season.lua adds its views here
+--       instead of new tabs (owner, 2026-12-23).
+Community.views = {}
+local pageFrame -- WHAT: The tab's frame once built. WHY: A view added after the window is built gets built at once.
+
+-- WHAT: Makes one view's frame (hidden), its widgets and its button, top right, in button order.
+local function MakeView(frame, view, i)
+	view.frame = CreateFrame("Frame", nil, frame)
+	view.frame:SetAllPoints()
+	view.frame:Hide()
+	view.Build(frame, view.frame)
+	view.button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	view.button:SetSize(110, 22)
+	view.button:SetPoint("TOPRIGHT", -6 - (3 - i) * 114, -2)
+	view.button:SetText(view.title)
+	view.button:SetScript("OnClick", function() Community.ShowView(frame, view.id) end)
+end
+
+-- WHAT: Adds a view to the tab. WHY: Season.lua (#15) adds the Season and Hall of Fame views without editing this file.
+function Community.AddView(id, title, build, fill)
+	local view = { id = id, title = title, Build = build, Fill = fill }
+	Community.views[#Community.views + 1] = view
+	if pageFrame then MakeView(pageFrame, view, #Community.views) end
+end
+
+-- WHAT: Shows one view, hides the others, greys out its button and fills it.
+-- WHY:  Like the window's tabs: the open view's button is disabled to show which one is open.
+function Community.ShowView(frame, id)
+	frame.view = id
+	for _, v in ipairs(Community.views) do
+		local isIt = v.id == id
+		v.frame:SetShown(isIt)
+		v.button:SetEnabled(not isIt)
+	end
+	Community.Refresh(frame)
+end
+
+-- WHAT: Fills whichever view is open. WHY: The window's page refresh and the 30 s timer both call it.
+function Community.Refresh(frame)
+	for _, v in ipairs(Community.views) do
+		if v.id == (frame.view or "board") then v.Fill(frame); return end
+	end
+end
+
+-- WHAT: Builds the tab once: every view registered so far (the noticeboard open), and the redraw timer.
+local function Build(frame)
+	pageFrame = frame
+	for i, view in ipairs(Community.views) do MakeView(frame, view, i) end
+	Community.ShowView(frame, "board")
+	-- WHAT: Redraws the open view every TICK seconds while the tab shows. WHY: Ages count up and expired notices drop off.
 	local waited = 0
 	frame:SetScript("OnUpdate", function(self, elapsed)
 		waited = waited + (elapsed or 0)
 		if waited < TICK then return end
 		waited = 0
-		Community.Fill(self)
+		Community.Refresh(self)
 	end)
 end
 
@@ -353,4 +412,5 @@ function Community.Fill(frame)
 	frame.more:SetText(more > 0 and ("and " .. more .. " more") or "")
 end
 
-ns.RegisterPage({ id = "community", title = "Community", Build = Build, Refresh = Community.Fill })
+Community.AddView("board", "Noticeboard", BuildBoard, Community.Fill)
+ns.RegisterPage({ id = "community", title = "Community", Build = Build, Refresh = Community.Refresh })

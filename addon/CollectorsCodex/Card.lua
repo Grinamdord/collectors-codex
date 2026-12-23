@@ -439,7 +439,9 @@ function Card.FillToday(frame)
 	local cal = ns.Calendar
 	if not cal then frame.streak:SetText(""); frame.today:SetText(""); return end
 	local a, st = cal.Today(), cal.DB()
-	frame.streak:SetText(cal.StreakText(st, a.day))
+	-- WHAT: The season standing after the streak (#15). WHY: PRD story 6; the streak line has room for it.
+	local season = ns.Season and ns.Season.CardLine()
+	frame.streak:SetText(cal.StreakText(st, a.day) .. (season and (DOT .. season) or ""))
 	frame.today:SetText(cal.CardLine(a, st))
 end
 

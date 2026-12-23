@@ -186,7 +186,7 @@ The first version includes all of it. The plan is to start big and cut back late
 | ✅ | 012 | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) | Realm records and sync | [#5](https://github.com/Grinamdord/collectors-codex/issues/5), [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
 | ✅ | 013 | [#13](https://github.com/Grinamdord/collectors-codex/issues/13) | Daily Commission, hot zone and streak | [#6](https://github.com/Grinamdord/collectors-codex/issues/6), [#7](https://github.com/Grinamdord/collectors-codex/issues/7) |
 | ✅ | 014 | [#14](https://github.com/Grinamdord/collectors-codex/issues/14) | Hunt noticeboard | [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
-| ⬜ | 015 | [#15](https://github.com/Grinamdord/collectors-codex/issues/15) | Hall of Fame and monthly seasons | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) |
+| ✅ | 015 | [#15](https://github.com/Grinamdord/collectors-codex/issues/15) | Hall of Fame and monthly seasons | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) |
 | ⬜ | 016 | [#16](https://github.com/Grinamdord/collectors-codex/issues/16) | Review the 3-piece sets | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ✅ | 017 | [#17](https://github.com/Grinamdord/collectors-codex/issues/17) | Addon icon (the Collector's Card) | — |
 | ✅ | 018 | [#18](https://github.com/Grinamdord/collectors-codex/issues/18) | Minimap button | — |

@@ -30,7 +30,8 @@
 #       (Records.lua: also registers with Comms; the pages ask it for record lines only when drawn), the daily calendar
 #       (Calendar.lua: Commission, hot zone, streak; the pages and the tracker ask it only at run time), the
 #       Community tab (Community.lua: the hunt noticeboard; registers with Comms and Records, so after both, and is the
-#       last tab) and the minimap
+#       last tab), seasons and the Hall of Fame (Season.lua: adds its views to the Community tab and registers
+#       with Comms and Records, so after all three) and the minimap
 #       button (built at login, so its position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
@@ -55,4 +56,5 @@ CardView.lua
 Records.lua
 Calendar.lua
 Community.lua
+Season.lua
 Minimap.lua

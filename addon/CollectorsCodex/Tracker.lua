@@ -187,6 +187,12 @@ local function Flush()
 				local ok, err = pcall(ns.Calendar.OnPiece, e.zone, e.src)
 				if not ok then ns.Print("calendar error: " .. tostring(err)) end
 			end
+			-- WHAT: Tells the season of the real roll (#15). WHY: Each real piece earns season points, a Masterwork is
+			--       a Hall of Fame find. In pcall: a season bug mustn't stop grading.
+			if ns.Season then
+				local ok, err = pcall(ns.Season.OnRoll, roll, e.id, e.link)
+				if not ok then ns.Print("season error: " .. tostring(err)) end
+			end
 		elseif Tracker.test then
 			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. (e.luck and Tracker.MobText(e.luck) or "")
 				.. " (test: not a set piece, not graded)")

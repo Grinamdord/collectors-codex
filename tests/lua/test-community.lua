@@ -15,6 +15,7 @@ local function Fake()
 		if k == "GetText" then return function(self) return self.text or "" end end
 		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
 		if k == "SetEnabled" then return function(self, on) self.enabled = on end end
+		if k == "SetShown" then return function(self, on) self.shown = on end end
 		return function() return Fake() end
 	end })
 end
@@ -225,5 +226,18 @@ frame.scripts.OnUpdate(frame, 29)
 check("the page waits for the tick", rawget(frame.count, "text") == nil)
 frame.scripts.OnUpdate(frame, 1)
 check("the page redraws on the tick", rawget(frame.count, "text") ~= nil)
+
+-- WHAT: Views (#15): the tab opens on the noticeboard; a view added after the tab is built gets built and switched to.
+check("one view, the noticeboard, open", #K.views == 1 and frame.view == "board" and K.views[1].button.enabled == false)
+local built, filled = 0, 0
+K.AddView("extra", "Extra", function(_, v) built = built + 1; v.mark = true end, function() filled = filled + 1 end)
+check("a late view is built at once", #K.views == 2 and built == 1 and K.views[2].frame.mark == true)
+K.views[2].button.scripts.OnClick()
+check("its button shows it and fills it", frame.view == "extra" and filled == 1 and K.views[2].frame.shown == true
+	and K.views[1].frame.shown == false and K.views[2].button.enabled == false and K.views[1].button.enabled == true)
+frame.scripts.OnUpdate(frame, 30)
+check("the timer fills the open view", filled == 2)
+K.ShowView(frame, "board")
+check("back to the noticeboard", frame.view == "board" and K.views[1].frame.shown == true)
 
 print(passes .. " passed, " .. fails .. " failed")

@@ -246,4 +246,20 @@ check("a calendar error prints a line, the piece is still graded", printed[1]:fi
 	and printed[2]:find("calendar error", 1, true) ~= nil, printed[2])
 ns.Calendar, GetRealZoneText = nil, nil
 
+-- WHAT: The season's wiring (#15): a graded set piece's roll, item and link go to the season; an error doesn't break
+--       grading.
+local rolls = {}
+ns.Season = { OnRoll = function(roll, id, l) rolls[#rolls + 1] = { roll = roll, id = id, link = l } end }
+fire("CHAT_MSG_LOOT", "You receive loot: " .. link(999, "Rag") .. ".")
+check("a non-set item isn't told to the season", #rolls == 0)
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+check("a graded piece tells the season its roll, item and link", #rolls == 1 and rolls[1].id == 101
+	and rolls[1].link == link(101, "Boots") and type(rolls[1].roll.g) == "number" and rolls[1].roll.src == "craft")
+ns.Season = { OnRoll = function() error("boom") end }
+printed = {}
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+check("a season error prints a line, the piece is still graded", printed[1]:find("Boots", 1, true) ~= nil
+	and printed[2]:find("season error", 1, true) ~= nil, printed[2])
+ns.Season = nil
+
 print(passes .. " passed, " .. fails .. " failed")

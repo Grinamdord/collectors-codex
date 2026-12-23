@@ -221,6 +221,12 @@ ns.Calendar = {
 }
 C.FillToday(page)
 check("card shows the streak", page.streak.text == "Daily streak: 4 days (day 9)", page.streak.text)
+ns.Season = { CardLine = function() return "Season: 3rd of 7, 142 points" end }
+C.FillToday(page)
+check("card shows the season after the streak (#15)", page.streak.text == "Daily streak: 4 days (day 9) \194\183 Season: 3rd of 7, 142 points",
+	page.streak.text)
+ns.Season = nil
+C.FillToday(page)
 check("card shows today's goals", page.today.text == "Today: Duskwood (Commission, not done)")
 calls = 0
 page.scripts.OnUpdate(page, C.TODAY_TICK - 1)

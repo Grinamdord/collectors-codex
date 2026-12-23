@@ -164,6 +164,9 @@ check("it never runs again", G.FreeRoll(cat) == nil and d.pieces[12] == nil)
 
 -- WHAT: Obtaining copies (issue #5). A first copy saves its roll; every later copy keeps the better of the two, the first
 --       date stays, and the best date moves only when the new roll wins. WHY: PRD story 15.
+-- WHAT: A fixed account ID for this part. WHY: Rolls hash the account; a random one sometimes rolls a first copy no later
+--       copy can beat, and the check below needs both a better and a worse copy.
+d.account = "0123456789ab"
 local roll1, rec1, old1 = G.Obtain(500, "drop", 1800000000)
 local want = G.Roll(d.account, 500, "drop", 1800000000)
 check("a first copy saves its roll", old1 == nil and rec1.g == want.g and rec1.src == "drop" and rec1.first == 1800000000

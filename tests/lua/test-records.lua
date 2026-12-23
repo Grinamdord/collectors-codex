@@ -134,7 +134,12 @@ cat.sets = {
 	{ key = "set:2", name = "Beta", pieces = { P(1), P(3) } },
 }
 C.users = { ["bob builder"] = { name = "Bob Builder" } }
+-- WHAT: Records won are passed to the season (#15). WHY: A record taken this month earns season points.
+local seasonGot
+ns.Season = { OnRecordsWon = function(list) seasonGot = list end }
 local changed = R.Update()
+check("update: records won passed to the season", seasonGot == changed and #seasonGot == 1)
+ns.Season = nil
 check("update: own record from real grades only", #changed == 1 and R.For("set:1").g == 85 and R.For("set:1").acct == "mine"
 	and R.For("set:1").holder == "Me Myself" and R.For("set:2") == nil)
 check("update: a first record is quiet", #printed == 0)
@@ -143,6 +148,16 @@ check("update: sent to confirmed users", #C.queue.items == 1 and C.queue.items[1
 check("update: page redrawn", redraws == 1)
 C.Clear(C.queue)
 check("update again: nothing new, nothing sent", #R.Update() == 0 and #C.queue.items == 0)
+-- WHAT: A season error prints a line instead of breaking the records (#15).
+ns.Season = { OnRecordsWon = function() error("boom") end }
+pieces[3] = { g = 70, src = "drop", best = 400 }
+printed = {}
+check("update: a season error doesn't stop records", pcall(R.Update) and printed[#printed]:find("season error", 1, true) ~= nil)
+ns.Season = nil
+pieces[3] = { g = 40, src = "free" }
+R.DB().sets["set:2"] = nil
+C.Clear(C.queue)
+printed = {}
 check("lines for pages", R.Line("set:1"):find("You hold", 1, true) and R.ShortLine("set:1") == "your record 85"
 	and R.Line("set:9") == nil)
 check("mine", #R.Mine() == 1 and R.Mine()[1].name == "Alpha")
