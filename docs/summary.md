@@ -53,10 +53,11 @@ For how it's built, see [architecture.md](architecture.md).
 ## What's in Progress
 
 <!-- SUMMARY:in-progress:START -->
-### PRD-001: Collector's Codex
+Nothing currently in progress. PRD-001 (Collector's Codex) was completed on 2026-12-24; what it built is described
+above. Two in-game checks are still open:
 
-All 20 issues are closed; the PRD is waiting for closeout. The two-player checks (a second Codex user receiving
-cards, records, notices, standings and finds) haven't been done in game yet.
+- The two-player paths: a second Codex user receiving cards, records, notices, standings and finds.
+- A `/reload` look over every page after the shared-helper refactor.
 <!-- SUMMARY:in-progress:END -->
 
 ---

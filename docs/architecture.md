@@ -37,12 +37,22 @@ flowchart LR
   Minimap --> Comms
 ```
 
-Every page also uses Window.lua's page registry and Core.lua's saved data and printing; Core's `/codex` command
-calls into most modules. Calendar.lua, SetCatalogue.lua and Zones.lua use no other module.
+Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua and Zones.lua
+uses Core.lua's saved data, printing and shared helpers (ADR-019); Core's `/codex` command calls into most modules.
+Besides Core, Calendar.lua, SetCatalogue.lua and Zones.lua use no other module. SetCatalogue.lua stays free of Core so
+the real-data pass can load it alone, beside GAH's `web/sets.js`.
+
+Shared helpers, and where they live:
+
+- **Core.lua:** `ns.C` (the dot, dash and gold colour), `Trim`, `PathParts` (" > " source paths), `SafeText` (text
+  from other players), `Safe` (pcall that prints "<label> error"), `InCombat`, `ServerNow`, `Count`, `ClassName`,
+  `Every` (a timer that runs while a frame shows) and `UI.Border`/`UI.Paint`.
+- **Comms.lua:** `SendAll`, one message to every other Codex user.
+- **SetPage.lua:** `FillHeader` and `FillPieceIcon`, shared with the Wardrobe.
 
 | File | Role |
 |---|---|
-| Core.lua | Saved-data setup (`InitDB`), printing, the `/codex` command, AddOns-menu hooks. |
+| Core.lua | Saved-data setup (`InitDB`), printing, the shared helpers, the `/codex` command, AddOns-menu hooks. |
 | GahBridge.lua | The only reader of Global Alt Helper's saved data (alts, item scan, kills). |
 | AttBridge.lua | The only caller of AllTheThings: counting mode and "is this look collected?". |
 | SetCatalogue.lua | Builds the set list from GAH's items; a Lua copy of GAH's `web/sets.js` grouping. |
@@ -213,10 +223,15 @@ AddOns menu entry.
 - `node tests/run-all.js` runs every `tests/lua/test-*.lua` under fengari, each against its own addon file with
   fake game functions. Fengari is Lua 5.3 with 32-bit integers, so hash arithmetic that can pass 2^31 starts from a
   float to match the game's Lua 5.1 doubles.
+- Every test starts from `tests/lua/harness.lua` (`dofile(TEST_DIR .. "harness.lua")`; `run.js` sets `TEST_DIR`). It
+  holds `check` and the summary line, `Namespace`, stand-in frames (`Frame`, `Fake`), the chat and timer stubs Comms
+  needs, and two sample item sets.
+  - **A test's namespace must come from `Test.Namespace { ... }`**, which loads Core.lua and then copies the test's
+    stand-ins over it. Pages read Core's helpers when they load, so a namespace built by hand fails.
 - The same run loads every file the `.toc` lists and fails on any accidental global.
 - `--real` adds `tests/real-sets.js`: SetCatalogue.lua on this computer's saved Global Alt Helper data, compared set
   by set with GAH's own `web/sets.js` at sizes 3 and 4 in both counting modes, plus the Album level groups, Here
-  lookups and card numbers.
+  lookups and card numbers. One `runLua` runner loads the saved file and a namespace with Core.lua for each part.
 - Pages, the piece tracker and two-player messaging are checked in game (HITL).
 <!-- ARCH:testing:END -->
 
@@ -236,6 +251,8 @@ AddOns menu entry.
 - **Luck's expected number** is one item from the mob's loot list per kill (ADR-011), an estimate.
 - **Season points count going forward:** loot from before an update isn't scored; a record's month is read from the
   computer's own clock.
+- **The shared-helper refactor (#21–#34) is checked only by tests:** the tests and the real-data pass pass, but it
+  hasn't been loaded in game with `/reload` and looked over page by page.
 - **New files need a full client restart;** changes to existing files load on `/reload`.
 <!-- ARCH:limitations:END -->
 
@@ -293,4 +310,5 @@ AddOns menu entry.
 | [ADR-016](adr/ADR-016-hunt-notices-one-per-poster-whispered-to-users-and-synced.md) | Hunt notices are one per poster, whispered to every user, and brought to newcomers with the sync. |
 | [ADR-017](adr/ADR-017-monthly-seasons-from-grade-points-counted-going-forward.md) | Monthly seasons score grade points counted going forward; each client keeps its own Hall of Fame. |
 | [ADR-018](adr/ADR-018-named-3-piece-sets-included-default-minimum-3.md) | Named 3-piece sets are included: the default minimum is 3, and saved data is moved once. |
+| [ADR-019](adr/ADR-019-shared-helpers-in-core-and-tests-load-core.md) | Shared helpers live in Core.lua, and every test namespace loads Core. |
 <!-- ARCH:adr-index:END -->
