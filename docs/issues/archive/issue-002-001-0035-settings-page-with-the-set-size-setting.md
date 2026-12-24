@@ -1,6 +1,6 @@
 # Issue #35: PRD-002: Settings page with the set-size setting
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-002](docs/prd/PRD-002-settings-page.md)
 **PRD Issue #:** 001
