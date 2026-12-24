@@ -1,6 +1,7 @@
 # PRD-001: Collector's Codex
 
-**Status:** In Progress
+**Status:** Complete
+**Completed:** 2026-12-24
 **Docs Updated:** 2026-12-24
 **Date:** 2026-12-06
 **Author:** Synthesized from design session with the project owner
@@ -284,3 +285,25 @@ old `UnitPopup` dropdowns (they taint).
 - **3-piece sets:** decided in #16 (2026-12-23): all of them are included; the default minimum is 3.
 - **Numbers to tune:** grade bands, Masterwork chance, vendor cap, edition thresholds, card score and titles.
 - **Name:** pick the public channel's name and the addon message prefix.
+
+## ADR References
+
+* [ADR-001: The set list is a Lua copy of GAH's Sets page grouping](../../adr/ADR-001-set-list-copies-gah-sets-grouping.md)
+* [ADR-002: Owned pieces are checked live in ATT, and counting follows ATT's mode](../../adr/ADR-002-owned-pieces-checked-live-in-att.md)
+* [ADR-003: The Album groups sets by level, one group per set](../../adr/ADR-003-album-groups-sets-by-level.md)
+* [ADR-004: Set progress is found by comparing count snapshots](../../adr/ADR-004-set-progress-from-count-snapshots.md)
+* [ADR-005: The set page is a page without a tab, reached by clicking a set](../../adr/ADR-005-set-page-is-a-tabless-page.md)
+* [ADR-006: Grades are a fixed hash of four inputs](../../adr/ADR-006-grades-are-a-fixed-hash-of-four-inputs.md)
+* [ADR-007: A piece's source comes from loot lines and paired signals](../../adr/ADR-007-piece-source-from-loot-lines-and-paired-signals.md)
+* [ADR-008: Collection score from finished sets, editions and pieces, on a 12-title ladder](../../adr/ADR-008-collection-score-and-rank-ladder.md)
+* [ADR-009: The Here page matches a zone by source-path names, then by world-drop level](../../adr/ADR-009-here-page-matches-source-paths-and-world-drop-levels.md)
+* [ADR-010: The Wardrobe shares the Album's saved filters and the set page's model](../../adr/ADR-010-wardrobe-shares-album-filters-and-set-page-model.md)
+* [ADR-011: Luck expects one item from the mob's loot list per kill](../../adr/ADR-011-luck-expects-one-loot-list-item-per-kill.md)
+* [ADR-012: The community finds users through a channel roster and a whisper handshake, sending through one queue](../../adr/ADR-012-community-channel-roster-whisper-handshake-one-queue.md)
+* [ADR-013: Cards are asked for by whisper, set pieces only on click, and viewed cards are saved](../../adr/ADR-013-cards-are-asked-for-by-whisper-sets-on-click-saved-copies.md)
+* [ADR-014: Realm records come from real grades on finished sets, and every client merges them by grade, then date](../../adr/ADR-014-realm-records-from-real-grades-merged-by-grade-then-date.md)
+* [ADR-015: The Daily Commission and hot zone are hashed from the realm date over a frozen zone list](../../adr/ADR-015-daily-picks-hashed-from-realm-date-over-a-frozen-zone-list.md)
+* [ADR-016: Hunt notices are one per poster, whispered to every user, and brought to newcomers with the records sync](../../adr/ADR-016-hunt-notices-one-per-poster-whispered-to-users-and-synced.md)
+* [ADR-017: Monthly seasons score grade points counted going forward, and each client keeps its own Hall of Fame](../../adr/ADR-017-monthly-seasons-from-grade-points-counted-going-forward.md)
+* [ADR-018: Named 3-piece sets are included: the default minimum set size is 3, and saved data is moved once](../../adr/ADR-018-named-3-piece-sets-included-default-minimum-3.md)
+* [ADR-019: Shared helpers live in Core.lua, and every test namespace loads Core](../../adr/ADR-019-shared-helpers-in-core-and-tests-load-core.md)

@@ -1,7 +1,7 @@
 # Collector's Codex
 
 A World of Warcraft addon for **WoW: Forever** (12.x engine), a companion to **AllTheThings (ATT)** and **Global Alt
-Helper (GAH)**. Design: [docs/prd/PRD-001-collectors-codex.md](docs/prd/PRD-001-collectors-codex.md). Tasks:
+Helper (GAH)**. Design: [docs/prd/archive/PRD-001-collectors-codex.md](docs/prd/archive/PRD-001-collectors-codex.md) (complete). Tasks:
 GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
 
 ## Rules
