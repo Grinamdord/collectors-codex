@@ -1,6 +1,6 @@
 # Issue #16: PRD-001: Review the 3-piece sets
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 016
