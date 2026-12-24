@@ -296,12 +296,13 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		-- WHAT: Session-only community test switch. WHY: The two-player check of issue #10.
 		if Need(ns.Comms, "community") then ns.Comms.ToggleTest() end
 	elseif word == "hidecard" then
-		-- WHAT: Hides or shows the card to others and says which. WHY: PRD story 52, until a Settings page exists.
+		-- WHAT: Hides or shows the card to others, says which, then changes it through the registered setting.
+		-- WHY:  PRD story 52; the chat shortcut for the Settings page's switch, ending in the same setter (ADR-020).
 		if not Need(ns.CardView, "card viewer") then return end
 		local hide = not ns.CardView.IsHidden()
-		ns.CardView.SetHidden(hide)
 		ns.Print(hide and "your card is now hidden: other players asking for it are told so, and get nothing else."
 			or "your card can be viewed by other Codex users again.")
+		ns.ChangeSetting("card.hidden", hide)
 	elseif word == "card" then
 		-- WHAT: Views a player's card by name. WHY: A fallback for menus that don't offer "View card" (issue #11).
 		if not Need(ns.CardView, "card viewer") then return end

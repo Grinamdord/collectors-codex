@@ -175,6 +175,21 @@ RunTimers()
 check("the timeout doesn't replace 'hidden'", V.state.status == "hidden")
 V.SetHidden(false)
 
+-- WHAT: The Settings page's switch (PRD-002 #37): registered by CardView under Community, using the same functions.
+local hideSetting = ns.Setting("card.hidden")
+check("hide card is a registered setting", hideSetting and hideSetting.group == "Community" and hideSetting.kind == "toggle"
+	and hideSetting.label == "Hide my card from other players" and hideSetting.get == V.IsHidden
+	and hideSetting.set == V.SetHidden)
+-- WHAT: Ticking the box makes a request answer "hidden", as /codex hidecard does. WHY: Both end in V.SetHidden.
+clock = 250
+ns.ChangeSetting("card.hidden", true)
+V.Answer("Me Myself", { "card" }, "me myself")
+local sq = Queued()
+check("hidden through the setting answers 'hidden'", db.card.hidden == true and hideSetting.get() == true
+	and #sq == 1 and sq[1].text == "X:hidden")
+ns.ChangeSetting("card.hidden", false)
+check("unticking shows the card again", db.card.hidden == false and not V.IsHidden())
+
 -- WHAT: No set data on the other side: "X:none".
 clock = 300
 hasData = false

@@ -43,8 +43,23 @@ end
 -- WHAT: Whether the player's card is hidden from others.
 function View.IsHidden() return CardSettings().hidden == true end
 
--- WHAT: Hides or shows the player's card to others. WHY: /codex hidecard, and a Settings page later.
+-- WHAT: Hides or shows the player's card to others; prints nothing.
+-- WHY:  The one setter the Settings page and "/codex hidecard" share (PRD-002, ADR-020). Answer() reads the saved
+--       value on every request, so the change applies to the next one without anything else to redraw.
 function View.SetHidden(on) CardSettings().hidden = on and true or false end
+
+-- WHAT: The hidden card as a Community switch on the Settings page (PRD-002 #37).
+-- WHY:  CardView owns the value, so it registers its own row (ADR-020). Guarded: a namespace without Core's
+--       settings list (an older test stand-in) still loads this file.
+if ns.RegisterSetting then
+	ns.RegisterSetting({
+		key = "card.hidden", group = "Community", order = 2, kind = "toggle",
+		label = "Hide my card from other players",
+		help = "Codex users asking for your card are told it's hidden, and get nothing else.",
+		get = View.IsHidden,
+		set = View.SetHidden,
+	})
+end
 
 -- WHAT: Keeps at most MAX_SAVED saved cards, dropping the oldest received.
 function View.Prune(saved, max)
