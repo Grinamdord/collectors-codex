@@ -1,7 +1,7 @@
 # PRD-001: Collector's Codex
 
 **Status:** In Progress
-**Docs Updated:** false
+**Docs Updated:** 2026-12-24
 **Date:** 2026-12-06
 **Author:** Synthesized from design session with the project owner
 
