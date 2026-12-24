@@ -1,16 +1,15 @@
 -- Tests for Calendar.lua: the day count, the picks for fixed dates (the same on every client), the hot zone windows
 -- and time left, the streak rules, the page and report texts, and completing the Commission.
 -- Usage: node tests/lua/run.js test-calendar.lua addon/CollectorsCodex/Calendar.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game: a fixed realm clock, the saved data, chat and the page redraw.
 local now = { year = 2026, month = 12, monthDay = 22, hour = 13, minute = 5 }
 C_DateAndTime = { GetCurrentCalendarTime = function() return now end }
 local db, printed, redraws = {}, {}, 0
-local ns = {
+local ns = Test.Namespace {
 	InitDB = function() return db end,
 	Print = function(s) printed[#printed + 1] = s end,
 	RefreshOpenPage = function() redraws = redraws + 1 end,
@@ -149,4 +148,4 @@ check("the streak shows none after a missed day", K.Current(K.DB(), K.Today().da
 check("then starts again at 1", K.OnPiece(K.Today().commission, "craft") and db.streak.count == 1 and db.streak.best == 2)
 check("report reads the saved streak", K.Report():find("daily streak: 1 day (best 2).", 1, true) ~= nil, K.Report())
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

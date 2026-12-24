@@ -1,11 +1,10 @@
 -- Tests for Zones.lua: the level ranges and the zones suggested for each.
 -- Usage: node tests/lua/run.js test-zones.lua addon/CollectorsCodex/Zones.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
-local ns = {}
+local ns = Test.Namespace {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local Z = ns.Zones
 local function has(list, name) for _, n in ipairs(list) do if n == name then return true end end return false end
@@ -29,4 +28,4 @@ check("range ignores capitals", lo == 53 and hi == 60)
 check("a city, dungeon or unknown zone has no range", Z.Range("Stormwind City") == nil and Z.Range("Scholomance") == nil
 	and Z.Range("") == nil and Z.Range(nil) == nil)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

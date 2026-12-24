@@ -2,27 +2,22 @@
 -- updates sent to users, received records and the beaten line, and the sync request and answer.
 -- Usage: node tests/lua/run.js test-records.lua addon/CollectorsCodex/Records.lua
 -- WHAT: Loads the real Comms.lua too. WHY: Records go through the real message format and queue.
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game.
 function CreateFrame() return setmetatable({}, { __index = function() return function() end end }) end
 C_Timer = { After = function() end, NewTicker = function() end }
 local clock = 0
 function GetTime() return clock end
-C_ChatInfo = { SendAddonMessage = function() return 0 end }
-function GetUnitName() return "Me Myself" end
-function JoinTemporaryChannel() end
-function GetChannelName() return 0 end
-function LeaveChannelByName() end
+Test.StubChat("Me Myself")
 
 local db = {}
 local printed, redraws = {}, 0
 local pieces = {}
 local cat = { mode = "looks", sets = {} }
-local ns = {
+local ns = Test.Namespace {
 	VERSION = "0.1.0",
 	InitDB = function() return db end,
 	Print = function(s) printed[#printed + 1] = s end,
@@ -236,4 +231,4 @@ check("a failing hook doesn't stop the handshake", pcall(C.OnMessage, "CCodex", 
 local report = R.Report()
 check("report counts held and known records", report:find("^you hold 1 of 3 realm records known: Alpha%.$"), report)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

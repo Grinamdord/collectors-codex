@@ -19,7 +19,7 @@ Records.MAX_SEND = 150  -- WHAT: The most records sent in one sync answer. WHY: 
 Records.FIELDS = 6      -- WHAT: Fields per record in a message: key, set name, grade, holder, account, date.
                         -- WHY:  Pack and Unpack must agree on it; a change needs every client updated.
 local LOGIN_WAIT = 15   -- WHAT: Seconds after login before own records are worked out. WHY: ATT and GAH load first.
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as other pages.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as other pages.
 
 -- ---------------------------------------------------------------------------------------------
 -- Pure parts (tested without the game)
@@ -132,9 +132,9 @@ function Records.Pack(list)
 	return out
 end
 
--- WHAT: Received text made safe to show: "|" becomes "/", cut at 64 characters. WHY: A "|" would start a game text
---       code on the page, and set names and holders come from other players.
-local function Shown(text) return (tostring(text or ""):gsub("|", "/")):sub(1, 64) end
+-- WHAT: Received text made safe to show (ns.SafeText): no "|", one line, cut at 64 characters. WHY: A "|" would start
+--       a game text code on the page, and set names and holders come from other players (#22).
+local function Shown(text) return ns.SafeText(text, 64) end
 
 -- WHAT: The records in a received "R" message, each checked; bad ones are skipped.
 -- WHY:  The fields come from another player's client and may be old, broken or forged.
@@ -221,12 +221,9 @@ function Records.Update()
 		for _, u in pairs(ns.Comms.users) do SendTo(u.name, changed) end
 	end
 	if #changed > 0 then Redraw() end
-	-- WHAT: Tells the season of the records won (#15), in pcall. WHY: A record taken this month earns season points;
+	-- WHAT: Tells the season of the records won (#15), in ns.Safe. WHY: A record taken this month earns season points;
 	--       a season bug mustn't stop the records.
-	if #changed > 0 and ns.Season then
-		local ok, err = pcall(ns.Season.OnRecordsWon, changed)
-		if not ok then ns.Print("season error: " .. tostring(err)) end
-	end
+	if #changed > 0 and ns.Season then ns.Safe("season", ns.Season.OnRecordsWon, changed) end
 	return changed
 end
 
@@ -263,11 +260,8 @@ function Records.OnSyncRequest(sender, _, key)
 	table.sort(list, function(a, b) return (a.at or 0) > (b.at or 0) end)
 	for i = Records.MAX_SEND + 1, #list do list[i] = nil end
 	SendTo(sender, list)
-	-- WHAT: Each hook in pcall. WHY: A noticeboard bug mustn't stop the records answer, which is already queued.
-	for _, fn in ipairs(Records.syncHooks) do
-		local ok, err = pcall(fn, sender)
-		if not ok then ns.Print("sync hook error: " .. tostring(err)) end
-	end
+	-- WHAT: Each hook in ns.Safe. WHY: A noticeboard bug mustn't stop the records answer, which is already queued.
+	for _, fn in ipairs(Records.syncHooks) do ns.Safe("sync hook", fn, sender) end
 end
 
 local asked = {} -- WHAT: Users asked for a sync this session.
@@ -286,8 +280,7 @@ end
 --       Beta, Gamma". WHY: Lets the player check records without waiting for a drop or opening each set.
 function Records.Report()
 	Records.Update()
-	local known = 0
-	for _ in pairs(Records.DB().sets) do known = known + 1 end
+	local known = ns.Count(Records.DB().sets)
 	local mine = Records.Mine()
 	local names = {}
 	for i = 1, math.min(5, #mine) do names[i] = mine[i].name end
@@ -305,12 +298,9 @@ if ns.Comms then
 	ns.Comms.OnUser(Records.OnNewUser)
 end
 
--- WHAT: Works out own records once after login, in pcall. WHY: Records earned before this version need no new drop.
+-- WHAT: Works out own records once after login, in ns.Safe. WHY: Records earned before this version need no new drop.
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
-	C_Timer.After(LOGIN_WAIT, function()
-		local ok, err = pcall(Records.Update)
-		if not ok then ns.Print("records error: " .. tostring(err)) end
-	end)
+	C_Timer.After(LOGIN_WAIT, function() ns.Safe("records", Records.Update) end)
 end)

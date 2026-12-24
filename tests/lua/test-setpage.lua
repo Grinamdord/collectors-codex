@@ -1,34 +1,13 @@
 -- Tests for SetPage.lua: piece rows (slot, owned, source), header text, finding a set, opening it, and the page
 -- building and filling against stand-in frames (with and without a model).
 -- Usage: node tests/lua/run.js test-setpage.lua addon/CollectorsCodex/SetPage.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in frames that keep texts, shown state and scripts; a model records what it was dressed in.
 local modelOK = true
-local function Frame(kind)
-	local f = { shown = true, scripts = {}, tried = {} }
-	return setmetatable(f, { __index = function(_, k)
-		if k == "SetText" then return function(self, s) self.text = s end end
-		if k == "Show" then return function(self) self.shown = true end end
-		if k == "Hide" then return function(self) self.shown = false end end
-		if k == "SetShown" then return function(self, v) self.shown = v and true or false end end
-		if k == "IsShown" then return function(self) return self.shown end end
-		if k == "SetChecked" then return function(self, v) self.checked = v and true or false end end
-		if k == "GetChecked" then return function(self) return self.checked end end
-		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-		if k == "GetVerticalScroll" then return function() return 0 end end
-		if k == "TryOn" then return function(self, link) self.tried[#self.tried + 1] = link end end
-		if k == "Undress" then return function(self) self.tried = {} end end
-		if k == "SetPortraitZoom" then return function(self, z) self.portraitZoom = z end end
-		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
-		-- WHAT: Methods (Capitalised) do nothing; other missing fields are nil, as on real frames.
-		if type(k) == "string" and k:match("^%u") then return function() end end
-		return nil
-	end })
-end
+local Frame = Test.Frame
 local models = {}
 function CreateFrame(kind)
 	if kind == "DressUpModel" then
@@ -44,19 +23,14 @@ C_Timer = { After = function(_, fn) timerFn = fn end }
 local db = { sets = { minPieces = 4 }, created = 1796608304 }
 function date(fmt, t) return t == 1796608304 and "2026-12-08" or "?" end
 local pages, opened = {}, nil
-local ns = {
+local ns = Test.Namespace {
 	InitDB = function() return db end,
 	RegisterPage = function(p) pages[p.id] = p end,
 	ShowPage = function() end,
 	OpenPage = function(id) opened = id end,
 }
 -- WHAT: The real catalogue, zones and Album, over stand-in GAH and ATT readers.
-local items = {
-	[1] = { n = "Archer's Jerkin", e = "CHEST", c = 4, sc = 2, il = 38, rl = 33, ap = 11, k = 2, from = { "World Drop > Leather" } },
-	[2] = { n = "Archer's Gloves", e = "HAND", c = 4, sc = 2, il = 35, rl = 30, ap = 12, k = 0 },
-	[3] = { n = "Archer's Belt", e = "WAIST", c = 4, sc = 2, il = 35, rl = 30, ap = 13, k = 0 },
-	[4] = { n = "Archer's Boots", e = "FEET", c = 4, sc = 2, il = 36, rl = 31, ap = 14, k = 2 },
-}
+local items = Test.Archer(nil, 1, 11)
 ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return items, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
 for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
@@ -245,4 +219,4 @@ ns.Records = nil
 check("header without Records.lua", P.Header({ key = "rec", name = "X", total = 2, collected = 1, minLevel = 5, maxLevel = 5,
 	pieces = {} }).record == "")
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

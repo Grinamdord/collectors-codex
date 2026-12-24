@@ -1,9 +1,8 @@
 -- Tests for Toast.lua: which sets moved, the panel's contents, batching, combat waiting, chat lines and the click.
 -- Usage: node tests/lua/run.js test-toast.lua addon/CollectorsCodex/Toast.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in frames that keep their scripts, shown state, height and texts; other methods do nothing.
 local frames = {}
@@ -35,7 +34,7 @@ function InCombatLockdown() return combat end
 local function set(key, name, total, collected) return { key = key, name = name, total = total, collected = collected, pieces = {} } end
 local cat = { mode = "looks", minPieces = 4, sets = { set("a", "Archer's", 10, 4), set("b", "Brigand's", 4, 3), set("c", "Cutthroat's", 8, 0) } }
 local printed, opened = {}, nil
-local ns = {
+local ns = Test.Namespace {
 	Album = { Data = function() return cat end, MainPiece = function() return nil end, ItemIcon = function() return 1 end },
 	Print = function(s) printed[#printed + 1] = s end,
 	OpenPage = function(id) opened = id end,
@@ -139,4 +138,4 @@ check("preview shows a panel and prints nothing", ok and panel.shown and #printe
 check("preview leaves the counts alone", cat.sets[1].collected == 7 and cat.sets[2].collected == 1)
 check("preview: two unfinished sets fit without a more line", panel.height == 30 + 2 * 24 + 4, panel.height)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

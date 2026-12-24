@@ -9,7 +9,7 @@ local _, ns = ...
 local Calendar = {}
 ns.Calendar = Calendar
 
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as other pages.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as other pages.
 local BRIGHT = "|cffffd100" -- WHAT: Gold text. WHY: "You're in the hot zone" must stand out on the Here page.
 
 -- WHAT: The zones the picks come from, in a fixed order: the classic levelling zones without the six race starting
@@ -95,8 +95,8 @@ end
 -- WHY:  The game's zone text and the list are compared; a stray space or capital mustn't miss a Commission.
 function Calendar.SameZone(a, b)
 	if type(a) ~= "string" or type(b) ~= "string" then return false end
-	local function norm(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")):lower() end
-	return norm(a) == norm(b)
+	-- WHAT: Trimmed (ns.Trim) and lower-cased. WHY: The same trim the Here page uses on zone names (#31).
+	return ns.Trim(a):lower() == ns.Trim(b):lower()
 end
 
 -- ---------------------------------------------------------------------------------------------

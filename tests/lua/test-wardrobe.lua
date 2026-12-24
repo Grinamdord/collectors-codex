@@ -1,35 +1,12 @@
 -- Tests for Wardrobe.lua: the set list (the Album's filters, shared), keeping the chosen set, row looks, the piece
 -- summary, and the page against stand-in frames: choosing a set redresses the model, filters shared with the Album.
 -- Usage: node tests/lua/run.js test-wardrobe.lua addon/CollectorsCodex/Wardrobe.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in frames that keep texts, shown state, scripts and scroll; a model records what it was dressed in.
-local function Frame()
-	local f = { shown = true, scripts = {}, tried = {}, scroll = 0 }
-	return setmetatable(f, { __index = function(_, k)
-		if k == "SetText" then return function(self, s) self.text = s end end
-		if k == "GetText" then return function(self) return self.text end end
-		if k == "Show" then return function(self) self.shown = true end end
-		if k == "Hide" then return function(self) self.shown = false end end
-		if k == "SetShown" then return function(self, v) self.shown = v and true or false end end
-		if k == "IsShown" then return function(self) return self.shown end end
-		if k == "SetChecked" then return function(self, v) self.checked = v and true or false end end
-		if k == "GetChecked" then return function(self) return self.checked end end
-		if k == "SetScript" or k == "HookScript" then return function(self, n, fn) self.scripts[n] = fn end end
-		if k == "GetVerticalScroll" then return function(self) return self.scroll end end
-		if k == "SetVerticalScroll" then return function(self, v) self.scroll = v end end
-		if k == "TryOn" then return function(self, link) self.tried[#self.tried + 1] = link end end
-		if k == "Undress" then return function(self) self.tried = {} end end
-		if k == "SetPortraitZoom" then return function(self, z) self.portraitZoom = z end end
-		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
-		-- WHAT: Methods (Capitalised) do nothing; other missing fields are nil, as on real frames.
-		if type(k) == "string" and k:match("^%u") then return function() end end
-		return nil
-	end })
-end
+local Frame = Test.Frame
 local models = {}
 function CreateFrame(kind)
 	if kind == "DressUpModel" then local m = Frame(); models[#models + 1] = m; return m end
@@ -41,23 +18,14 @@ function time() return 1800000000 end
 
 local db = { sets = { minPieces = 4 }, created = 1796608304 }
 local pages, opened = {}, nil
-local ns = {
+local ns = Test.Namespace {
 	InitDB = function() return db end,
 	RegisterPage = function(p) pages[p.id] = p end,
 	OpenPage = function(id) opened = id end,
 	Print = function() end,
 }
 -- WHAT: Two sets: Archer's (leather, levels 30-33, 2 of 4 owned) and Disciple's (cloth, level 10, 1 of 4 owned).
-local items = {
-	[1] = { n = "Archer's Jerkin", e = "CHEST", c = 4, sc = 2, il = 38, rl = 33, ap = 11, k = 2, from = { "World Drop > Leather" } },
-	[2] = { n = "Archer's Gloves", e = "HAND", c = 4, sc = 2, il = 35, rl = 30, ap = 12, k = 0 },
-	[3] = { n = "Archer's Belt", e = "WAIST", c = 4, sc = 2, il = 35, rl = 30, ap = 13, k = 0 },
-	[4] = { n = "Archer's Boots", e = "FEET", c = 4, sc = 2, il = 36, rl = 31, ap = 14, k = 2 },
-	[5] = { n = "Disciple's Gloves", e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 21, k = 2 },
-	[6] = { n = "Disciple's Boots", e = "FEET", c = 4, sc = 1, il = 10, rl = 10, ap = 22, k = 0 },
-	[7] = { n = "Disciple's Robe", e = "ROBE", c = 4, sc = 1, il = 10, rl = 10, ap = 23, k = 0 },
-	[8] = { n = "Disciple's Belt", e = "WAIST", c = 4, sc = 1, il = 10, rl = 10, ap = 24, k = 0 },
-}
+local items = Test.Disciple(Test.Archer(nil, 1, 11), 5, 21)
 local gahItems = items
 ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return gahItems, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
@@ -184,4 +152,4 @@ ok, err = pcall(pages.wardrobe.Refresh, f)
 check("no item data: explains, nothing chosen", ok and f.summary.text:find("/gah scanitems", 1, true) and f.set == nil
 	and not f.rows[1].shown and not models[1].shown, err)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

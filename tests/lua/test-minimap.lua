@@ -1,9 +1,8 @@
 -- Tests for Minimap.lua: placement on the ring, dragging, hide/show kept, click and tooltip.
 -- Usage: node tests/lua/run.js test-minimap.lua addon/CollectorsCodex/Minimap.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 local function near(a, b) return math.abs(a - b) < 0.001 end
 
 -- WHAT: Stand-in frames that keep their scripts, points and shown state; other methods do nothing.
@@ -30,7 +29,7 @@ GameTooltip = { SetOwner = function() end, SetText = function(_, s) tip[#tip + 1
 local db = {}
 local printed = {}
 local toggled = 0
-local ns = { InitDB = function() return db end, Print = function(s) printed[#printed + 1] = s end,
+local ns = Test.Namespace { InitDB = function() return db end, Print = function(s) printed[#printed + 1] = s end,
 	Toggle = function() toggled = toggled + 1 end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local M = ns.Minimap
@@ -90,4 +89,4 @@ local b2 = frames[2]
 check("hidden choice kept after reload", b2.shown == false)
 check("saved angle kept after reload", near(b2.point[4], math.cos(math.rad(45)) * 80))
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

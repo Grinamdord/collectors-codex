@@ -1,10 +1,9 @@
 -- Tests for Comms.lua: message encoding, the send queue's rate, when sending is blocked, the whisper handshake, the
 -- channel join with fallbacks, and turning community off.
 -- Usage: node tests/lua/run.js test-comms.lua addon/CollectorsCodex/Comms.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game. Timers wait in a list until the test runs them; sends are recorded.
 local handler
@@ -50,7 +49,7 @@ function issecretvalue(v) return secret[v] == true end
 local printed = {}
 local db = {}
 local updates = 0
-local ns = { VERSION = "0.1.0", InitDB = function() return db end, Print = function(s) printed[#printed + 1] = s end,
+local ns = Test.Namespace { VERSION = "0.1.0", InitDB = function() return db end, Print = function(s) printed[#printed + 1] = s end,
 	UpdateOnline = function() updates = updates + 1 end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local C = ns.Comms
@@ -250,5 +249,17 @@ check("user by a unique first name", C.UserFor("Bob").name == "Bob Builder")
 check("a shared first name finds nobody", C.UserFor("Ann") == nil)
 check("a stranger finds nobody", C.UserFor("Zed") == nil and C.UserFor(nil) == nil and C.UserFor("Bo") == nil)
 
-print(string.format("%d passed, %d failed", passes, fails))
-if fails > 0 then os.exit(1) end
+-- WHAT: SendAll (#23): one message to every confirmed user but this player; counts how many it reached.
+C.Clear(C.queue)
+C.users = { ["bob builder"] = { name = "Bob Builder" }, ["ann other"] = { name = "Ann Other" }, ["me myself"] = { name = "Me Myself" } }
+local reached, total = C.SendAll("X", { "a", "b" })
+local to = {}
+for _, it in ipairs(C.queue.items) do to[it.target] = true end
+check("send all: everyone but me", reached == 2 and total == 2 and to["Bob Builder"] and to["Ann Other"] and not to["Me Myself"])
+C.SetOn(false)
+reached, total = C.SendAll("X", { "a" })
+check("send all: nothing when off", reached == 0 and total == 0)
+C.SetOn(true)
+C.Clear(C.queue)
+
+Test.Done()

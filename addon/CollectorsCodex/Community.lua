@@ -11,7 +11,7 @@ ns.Community = Community
 
 -- WHAT: `unpack` is global in WoW's Lua 5.1 and table.unpack in the tests' Lua 5.3. WHY: One name for both.
 local unpack = unpack or table.unpack
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as other pages.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as other pages.
 
 Community.TTL = 3600      -- WHAT: Seconds a notice stays up. WHY: The owner's choice: one hour.
 Community.FUTURE = 300    -- WHAT: Seconds a received notice may be dated ahead. WHY: Clocks differ a little; more is forged.
@@ -24,15 +24,9 @@ Community.ROWS = 10       -- WHAT: Notices shown on the page. WHY: Ten two-line 
 -- Pure: cleaning, merging and expiry
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: Text made safe and short: "|" becomes "/", runs of spaces or line breaks become one space, the ends are
---       trimmed, and it is cut at `max` characters.
--- WHY:  Notices come from other players and are drawn on FontStrings, where "|" would start a game text code; one
---       line per notice keeps the board readable.
-function Community.Clean(text, max)
-	local s = tostring(text or ""):gsub("|", "/"):gsub("%s+", " ")
-	s = s:gsub("^ ", ""):gsub(" $", "")
-	return s:sub(1, max)
-end
+-- WHAT: Text made safe and short (ns.SafeText in Core.lua): no "|", one line, trimmed, cut at `max`.
+-- WHY:  Notices come from other players and are drawn on FontStrings; one rule for all received text (#22).
+local Clean = ns.SafeText
 
 -- WHAT: The board key of a poster's name (lower case). WHY: The same as Comms' keys, so a whisper's sender matches.
 function Community.Key(name) return type(name) == "string" and name:lower() or nil end
@@ -92,11 +86,11 @@ function Community.Fields(n) return { n.poster, n.at, n.zone, n.text } end
 -- WHAT: A notice from received fields, its texts cleaned; nil when the poster or date is missing.
 -- WHY:  Received text is shown on the page, so it is made safe before it is kept.
 function Community.FromFields(f)
-	local poster, at = Community.Clean(f and f[1], 64), tonumber(f and f[2])
+	local poster, at = Clean(f and f[1], 64), tonumber(f and f[2])
 	if poster == "" or not at then return nil end
-	local zone = Community.Clean(f[3], Community.ZONE_MAX)
+	local zone = Clean(f[3], Community.ZONE_MAX)
 	return { poster = poster, at = math.floor(at), zone = zone ~= "" and zone or "Somewhere",
-		text = Community.Clean(f[4], Community.TEXT_MAX) }
+		text = Clean(f[4], Community.TEXT_MAX) }
 end
 
 -- WHAT: "just now", "12m ago" or "1h 5m ago". WHY: When a notice was posted, as PRD-001's "who posted and when".
@@ -132,8 +126,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: Server time in seconds. WHY: The same on every client (a computer's own clock may be minutes off), so ages
---       and expiry agree between players.
-function Community.Now() return (GetServerTime and GetServerTime()) or (time and time()) or 0 end
+--       and expiry agree between players. One clock for every page (ns.ServerNow, #30).
+Community.Now = ns.ServerNow
 
 -- WHAT: The saved board, made on first use and pruned. WHY: Kept across /reload; notices expire on their own.
 function Community.DB()
@@ -155,21 +149,11 @@ end
 -- WHAT: Redraws the open page. WHY: A notice arriving or going shows at once.
 local function Redraw() if ns.RefreshOpenPage then ns.RefreshOpenPage() end end
 
--- WHAT: Sends one message to every confirmed Codex user but this player. Returns how many it reached and how many
---       users there are.
--- WHY:  A notice is for everyone online; a full queue stops early, so the count says how far it got.
+-- WHAT: Sends to every other Codex user; returns how many it reached and how many there are (Comms.SendAll).
+-- WHY:  A notice is for everyone online; the count says how far it got (#23).
 local function SendAll(kind, fields)
-	local C = ns.Comms
-	if not C or not C.IsOn() then return 0, 0 end
-	local me = Community.Key(C.Self())
-	local sent, total = 0, 0
-	for key, u in pairs(C.users) do
-		if key ~= me then
-			total = total + 1
-			if C.Send(u.name, kind, unpack(fields)) then sent = sent + 1 end
-		end
-	end
-	return sent, total
+	if not ns.Comms then return 0, 0 end
+	return ns.Comms.SendAll(kind, fields)
 end
 
 -- WHAT: The words for how far a notice went: "sent to 12 of 15 Codex users online", or why it went nowhere.
@@ -186,13 +170,13 @@ end
 --       why it wasn't posted.
 -- WHY:  Story 46. Posting again replaces the old notice (one per player); the own board takes it at once.
 function Community.Post(text, zone)
-	local clean = Community.Clean(text, Community.TEXT_MAX)
+	local clean = Clean(text, Community.TEXT_MAX)
 	if clean == "" then return false, "write what you're hunting first, e.g. /codex post farming Hogger for gloves." end
 	local me = ns.Comms and ns.Comms.Self()
 	if not me then return false, "your name isn't known yet; try again in a moment." end
-	local z = Community.Clean(zone, Community.ZONE_MAX)
+	local z = Clean(zone, Community.ZONE_MAX)
 	local board = Community.DB()
-	local poster = Community.Clean(me, 64)
+	local poster = Clean(me, 64)
 	local key = Community.Key(poster)
 	local old = board.notices[key]
 	-- WHAT: Dated after this player's last notice and last removal, even within the same second.
@@ -259,7 +243,7 @@ if ns.Records and ns.Records.OnSync then ns.Records.OnSync(Community.OnSync) end
 local ROW_H = 34          -- WHAT: Height of one notice. WHY: Two lines: what and where, then who and when.
 local LIST_TOP = 130      -- WHAT: Where the notices start. WHY: Below the text box and the result line.
 local TICK = 30           -- WHAT: Seconds between redraws while shown. WHY: Ages and time left are in minutes.
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 
 -- WHAT: The zone the player is in, "" when not known. WHY: A notice says where; the player needn't type it.
 local function CurrentZone() return (GetRealZoneText and GetRealZoneText()) or "" end
@@ -380,13 +364,7 @@ local function Build(frame)
 	for i, view in ipairs(Community.views) do MakeView(frame, view, i) end
 	Community.ShowView(frame, "board")
 	-- WHAT: Redraws the open view every TICK seconds while the tab shows. WHY: Ages count up and expired notices drop off.
-	local waited = 0
-	frame:SetScript("OnUpdate", function(self, elapsed)
-		waited = waited + (elapsed or 0)
-		if waited < TICK then return end
-		waited = 0
-		Community.Refresh(self)
-	end)
+	ns.Every(frame, TICK, function(self) Community.Refresh(self) end) -- (shared ticker, #32)
 end
 
 -- WHAT: Fills the page from the saved board: count, zone, Remove enabled only with a notice up, and the rows.

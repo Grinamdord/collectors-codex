@@ -31,25 +31,25 @@ local LABELS = {
 	show = { all = "All", finished = "Finished", started = "Started", none = "Not started" },
 }
 
--- WHAT: A sidebar group's name: "Within reach", "All sets", "Levels 21–30".
-function Album.GroupName(level)
-	if level == "reach" then return "Within reach" end
-	if level == "all" then return "All sets" end
-	local r = ns.Zones.RANGES[level]
-	return "Levels " .. r[1] .. "\226\128\147" .. r[2]
-end
 local TITLES = { sort = "Sort", armor = "Armour", level = "Level", show = "Show" }
-local DASH = "\226\128\147" -- WHAT: An en dash, as UTF-8 bytes. WHY: Lua 5.1 source has no \u escapes.
+local DASH = ns.C.DASH -- WHAT: An en dash, shared (ns.C in Core.lua, #29). WHY: Lua 5.1 source has no \u escapes.
 
--- WHAT: Levels above the highest character still counted as "within reach".
--- WHY:  A few levels of headroom: the next sets to aim for, not only the ones the alts can already wear.
-Album.REACH_MARGIN = 5
-
--- WHAT: The text "lo–hi" for level range number i. WHY: One format for the button and the zone line.
+-- WHAT: The text "lo–hi" for level range number i. WHY: One format for the button, the zone line and the group names.
 local function RangeText(i)
 	local r = ns.Zones.RANGES[i]
 	return r[1] .. DASH .. r[2]
 end
+
+-- WHAT: A sidebar group's name: "Within reach", "All sets", "Levels 21–30". WHY: The same range text as the button (#33).
+function Album.GroupName(level)
+	if level == "reach" then return "Within reach" end
+	if level == "all" then return "All sets" end
+	return "Levels " .. RangeText(level)
+end
+
+-- WHAT: Levels above the highest character still counted as "within reach".
+-- WHY:  A few levels of headroom: the next sets to aim for, not only the ones the alts can already wear.
+Album.REACH_MARGIN = 5
 
 -- WHAT: A control's button text, e.g. "Armour: Cloth".
 function Album.Label(key, value)
@@ -173,7 +173,7 @@ function Album.Sort(list, by)
 	return list
 end
 
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Separates count and grade.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Separates count and grade.
 
 -- WHAT: A set's grade summary (Grades.SetGrade) from the saved grades, under counting `mode` (default: the Album's
 --       current mode), or nil when the grade engine isn't loaded.
@@ -326,7 +326,7 @@ local ROW_H = TILE_H + GAP
 local POOL_ROWS = 4
 local ICON = 44
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark" -- WHAT: Shown while an item's icon isn't known.
-local GOLD, GREY_EDGE = { 1, 0.82, 0 }, { 0.32, 0.30, 0.26 }
+local GOLD, GREY_EDGE = ns.C.GOLD, { 0.32, 0.30, 0.26 }
 -- WHAT: Each edition's colour for a finished tile's border, name, count and bar; gold when not yet graded.
 -- WHY:  The edition should be visible at a glance across the grid, like foil on a card. Silver is a cool blue-steel,
 --       not a light grey: a light grey looked the same as the white names of started sets (owner, 2026-12-17).
@@ -344,22 +344,8 @@ end
 -- WHAT: Shared with the set-progress popup. WHY: One place that knows how to get an item's icon.
 Album.ItemIcon = ItemIcon
 
--- WHAT: Four 1-pixel edges round a frame, returned as a list so they can be recoloured together.
--- WHY:  A plain border without a backdrop template (BackdropTemplate differs between client versions).
-local function Border(f, layer)
-	local edges = {}
-	local function edge(p1, p2, w, h)
-		local t = f:CreateTexture(nil, layer or "BORDER")
-		t:SetPoint(p1); t:SetPoint(p2)
-		if w then t:SetWidth(w) else t:SetHeight(h) end
-		edges[#edges + 1] = t
-	end
-	edge("TOPLEFT", "TOPRIGHT", nil, 1); edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
-	edge("TOPLEFT", "BOTTOMLEFT", 1, nil); edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
-	return edges
-end
--- WHAT: Colours every edge of a Border at once. WHY: Selected, finished and plain states swap the whole border.
-local function Paint(edges, c) for _, e in ipairs(edges) do e:SetColorTexture(c[1], c[2], c[3], 1) end end
+-- WHAT: The shared 1-pixel border and its recolouring (Core.lua). WHY: One look for every page's tiles (#21).
+local Border, Paint = ns.UI.Border, ns.UI.Paint
 
 -- WHAT: Hides the game tooltip. WHY: One OnLeave handler shared by every chip and tile.
 local function HideTooltip() if GameTooltip then GameTooltip:Hide() end end

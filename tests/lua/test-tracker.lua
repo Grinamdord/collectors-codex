@@ -2,10 +2,9 @@
 -- (drop, craft, quest, vendor, skipped), pairing signals within the window, the chat lines, and the event flow:
 -- grading set pieces only, the vendor cap, a second copy, and waiting out combat.
 -- Usage: node tests/lua/run.js test-tracker.lua addon/CollectorsCodex/Tracker.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: The English client's loot strings. WHY: The tracker builds its patterns from these globals.
 LOOT_ITEM_SELF = "You receive loot: %s."
@@ -42,7 +41,7 @@ function GetMerchantItemLink(i) return merchant[i] end
 local db = { created = 1796608304 }
 local printed = {}
 local cat = { sets = { { key = "a", pieces = { { id = 101, ap = 1 }, { id = 102, ap = 2 }, { id = 103 } } } } }
-local ns = {
+local ns = Test.Namespace {
 	InitDB = function() return db end,
 	Print = function(s) printed[#printed + 1] = s end,
 	Album = { Data = function(skip) assert(skip == true, "the tracker must not ask for a fresh ATT check"); return cat end },
@@ -262,4 +261,4 @@ check("a season error prints a line, the piece is still graded", printed[1]:find
 	and printed[2]:find("season error", 1, true) ~= nil, printed[2])
 ns.Season = nil
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

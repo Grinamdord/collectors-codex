@@ -2,24 +2,17 @@
 -- copies, set details only on click, the menu line, and the page's text.
 -- Usage: node tests/lua/run.js test-cardview.lua addon/CollectorsCodex/CardView.lua
 -- WHAT: Loads the real Comms.lua and Card.lua too. WHY: The request and answer go through the real message format.
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game.
 function CreateFrame() return setmetatable({}, { __index = function() return function() end end }) end
-local timers = {}
-C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end, NewTicker = function() end }
-local function RunTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
+local timers, RunTimers = Test.StubTimers()
 local clock = 0
 function GetTime() return clock end
 function time() return 1700000000 + clock end
-C_ChatInfo = { SendAddonMessage = function() return 0 end }
-function GetUnitName(unit) return unit == "target" and "Bob Builder" or "Me Myself" end
-function JoinTemporaryChannel() end
-function GetChannelName() return 0 end
-function LeaveChannelByName() end
+Test.StubChat(function(unit) return unit == "target" and "Bob Builder" or "Me Myself" end)
 local menus = {}
 Menu = { ModifyMenu = function(tag, fn) menus[tag] = fn end }
 
@@ -34,7 +27,7 @@ local cat = { mode = "looks", sets = {
 	{ key = "set:2", name = "Beta Set", pieces = { { id = 21, ap = 1 }, { id = 22, ap = 1 } } },
 } }
 local hasData = true
-local ns = {
+local ns = Test.Namespace {
 	VERSION = "0.1.0",
 	InitDB = function() return db end,
 	Print = function() end,
@@ -219,4 +212,4 @@ Deliver(Queued(), "Me Myself")
 Deliver(Queued(), "Me Myself")
 check("own card through a self-whisper", V.state.status == "card" and V.state.name == "Me Myself" and #V.state.card.best == 2)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

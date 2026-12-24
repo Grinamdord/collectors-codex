@@ -14,7 +14,7 @@ local COLS = { name = 4, level = 200, class = 270, armor = 400 }
 -- WHY:  Kept apart from the frames so it can be tested without the game.
 function Roster.Cells(alt)
 	-- WHAT: Name in its class colour ("|cffRRGGBB...|r" is WoW's text colour code). WHY: Classes read at a glance.
-	local name = alt.classColor and ("|cff" .. alt.classColor .. alt.name .. "|r") or alt.name
+	local name = ns.ClassName(alt.name, alt.classColor)
 	return {
 		name = name,
 		level = tostring(alt.level or 0),

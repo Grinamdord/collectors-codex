@@ -2,41 +2,26 @@
 -- the real Comms, posting to users (and a full queue), the sync answer, and the page.
 -- Usage: node tests/lua/run.js test-community.lua addon/CollectorsCodex/Community.lua
 -- WHAT: Loads the real Comms.lua too. WHY: Notices go through the real message format and queue.
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game: frames that keep text, scripts and enabled state; a server clock; the zone.
-local function Fake()
-	local o = { scripts = {} }
-	return setmetatable(o, { __index = function(_, k)
-		if k == "SetText" then return function(self, t) self.text = t end end
-		if k == "GetText" then return function(self) return self.text or "" end end
-		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-		if k == "SetEnabled" then return function(self, on) self.enabled = on end end
-		if k == "SetShown" then return function(self, on) self.shown = on end end
-		return function() return Fake() end
-	end })
-end
+local Fake = Test.Fake
 function CreateFrame() return Fake() end
 C_Timer = { After = function() end, NewTicker = function() end }
 function GetTime() return 0 end
 local server = 1800000000
 function GetServerTime() return server end
-C_ChatInfo = { SendAddonMessage = function() return 0 end }
 local me = "Me Myself"
-function GetUnitName() return me end
-function JoinTemporaryChannel() end
-function GetChannelName() return 0 end
-function LeaveChannelByName() end
+Test.StubChat(function() return me end)
 local zone = "Elwynn Forest"
 function GetRealZoneText() return zone end
 
 local db = {}
 local redraws, page = 0, nil
 local syncHook
-local ns = {
+local ns = Test.Namespace {
 	VERSION = "0.1.0",
 	InitDB = function() return db end,
 	Print = function() end,
@@ -49,15 +34,6 @@ assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local K, C = ns.Community, ns.Comms
 check("handlers and sync hook registered", C.handlers.N == K.OnNotice and C.handlers.D == K.OnRemove and syncHook == K.OnSync)
 check("the Community tab registered", page and page.id == "community" and page.title == "Community" and not page.noTab)
-
--- ---------------------------------------------------------------------------------------------
--- Cleaning
--- ---------------------------------------------------------------------------------------------
-
-check("a '|' shows as '/'", K.Clean("|cffff0000red|r", 80) == "/cffff0000red/r")
-check("spaces and line breaks become one space, ends trimmed", K.Clean("  farming \n\n Hogger   now ", 80) == "farming Hogger now")
-check("cut to the limit", #K.Clean(string.rep("x", 200), K.TEXT_MAX) == 80)
-check("nothing is empty", K.Clean(nil, 80) == "")
 
 -- ---------------------------------------------------------------------------------------------
 -- One notice per poster, removal, expiry
@@ -240,4 +216,4 @@ check("the timer fills the open view", filled == 2)
 K.ShowView(frame, "board")
 check("back to the noticeboard", frame.view == "board" and K.views[1].frame.shown == true)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

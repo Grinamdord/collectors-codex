@@ -1,11 +1,10 @@
 -- Tests for AttBridge.lua: ATT's counting mode and the collected check (game answer, ATT's source numbers).
 -- Usage: node tests/lua/run.js test-attbridge.lua addon/CollectorsCodex/AttBridge.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
-local ns = {}
+local ns = Test.Namespace {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local Att = ns.AttBridge
 
@@ -51,4 +50,4 @@ AllTheThings, ATTAccountWideData, C_TransmogCollection = nil, nil, nil
 local bare = Att.Checker()
 check("no ATT, no game API: not collected", bare(10) == false)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

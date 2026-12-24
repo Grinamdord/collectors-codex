@@ -1,9 +1,8 @@
 -- Tests for Album.lua: filters, sorting, card text, labels, zone line, the cached catalogue and a page refresh.
 -- Usage: node tests/lua/run.js test-album.lua addon/CollectorsCodex/Album.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in frames: every method does nothing except SetText (kept) and the scroll position.
 local function Frame()
@@ -21,7 +20,7 @@ function CreateFrame() return Frame() end
 local db = { sets = { minPieces = 4 }, created = 1796608304 }
 local page
 local printed = {}
-local ns = { InitDB = function() return db end, RegisterPage = function(p) page = p end, ShowPage = function() end,
+local ns = Test.Namespace { InitDB = function() return db end, RegisterPage = function(p) page = p end, ShowPage = function() end,
 	Print = function(s) printed[#printed + 1] = s end }
 function time() return 1800000000 end
 -- WHAT: The real catalogue, grade engine and zone files, loaded beside the Album. WHY: The Album is tested with what it
@@ -30,12 +29,7 @@ assert(loadfile(ADDON_DIR .. "SetCatalogue.lua"))("CollectorsCodex", ns)
 assert(loadfile(ADDON_DIR .. "Grades.lua"))("CollectorsCodex", ns)
 assert(loadfile(ADDON_DIR .. "Zones.lua"))("CollectorsCodex", ns)
 -- WHAT: Stand-in readers: GAH's items (counting how often they're copied) and ATT (mode and checker).
-local items = {
-	[1] = { n = "Disciple's Gloves", e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 11, k = 2 },
-	[2] = { n = "Disciple's Boots", e = "FEET", c = 4, sc = 1, il = 10, rl = 10, ap = 12, k = 0 },
-	[3] = { n = "Disciple's Robe", e = "ROBE", c = 4, sc = 1, il = 10, rl = 10, ap = 13, k = 0 },
-	[4] = { n = "Disciple's Belt", e = "WAIST", c = 4, sc = 1, il = 10, rl = 10, ap = 14, k = 0 },
-}
+local items = Test.Disciple(nil, 1, 11)
 local copies, scannedAt, attMode, owned = 0, 100, "looks", {}
 local alts = { { level = 14 }, { level = 3 } }
 ns.GahBridge = {
@@ -202,4 +196,4 @@ check("page refreshes", ok, err)
 check("page summary shown", f.summary and f.summary.text == "1 set, 0 finished", f.summary and f.summary.text)
 check("one card in the list", f.list and #f.list == 1)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

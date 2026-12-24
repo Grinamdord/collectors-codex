@@ -1,13 +1,12 @@
 -- Tests for Roster.lua: the text of each row and the summary line.
 -- Usage: node tests/lua/run.js test-roster.lua addon/CollectorsCodex/Roster.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Window.lua's page registration, recorded. WHY: Roster.lua registers itself when it loads.
 local registered
-local ns = { RegisterPage = function(p) registered = p end }
+local ns = Test.Namespace { RegisterPage = function(p) registered = p end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local R = ns.Roster
 
@@ -26,4 +25,4 @@ check("summary: all hidden", R.Summary(0, true):find("hidden", 1, true))
 check("summary: one", R.Summary(1, true) == "1 alt")
 check("summary: several", R.Summary(7, true) == "7 alts")
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

@@ -32,7 +32,7 @@ Card.TABLE = {
 -- WHAT: Editions from best to least. WHY: The summary and the chat line list editions in this order.
 Card.EDITION_ORDER = { "Masterwork", "Gold", "Silver", "Bronze" }
 
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as the Album.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as the Album.
 local CHAT_MAX = 255      -- WHAT: The longest line the chat box sends. WHY: A longer one would be cut off.
 
 -- ---------------------------------------------------------------------------------------------
@@ -40,11 +40,7 @@ local CHAT_MAX = 255      -- WHAT: The longest line the chat box sends. WHY: A l
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: The number of entries in a table keyed by item number. WHY: Saved grades are keyed, so # doesn't count them.
-local function CountKeys(t)
-	local n = 0
-	for _ in pairs(t or {}) do n = n + 1 end
-	return n
-end
+local CountKeys = ns.Count -- (Core.lua; one key count for every file, #30)
 
 -- WHAT: How many of a set's pieces have a Masterwork grade saved. WHY: Breaks ties between equally graded sets.
 local function MasterworkPieces(s, records)
@@ -210,10 +206,11 @@ function Card.SummaryFields(m, updated, alts)
 	return f
 end
 
--- WHAT: Received text made safe to show: "|" becomes "/" and it's cut at 64 characters.
+-- WHAT: Received text made safe to show (ns.SafeText): "|" becomes "/", line breaks and runs of spaces become one
+--       space, and it's cut at 64 characters.
 -- WHY:  Text from another player goes straight onto the page; a "|" would start a game text code (a colour, an
---       embedded texture), and a huge name would break the layout.
-local function Shown(text) return Plain(text or ""):sub(1, 64) end
+--       embedded texture), and a line break or a huge name would break the layout (#22).
+local function Shown(text) return ns.SafeText(text, 64) end
 
 -- WHAT: The card from received fields, or nil when they aren't a card this version reads.
 -- WHY:  Another player's message is checked field by field instead of trusted.
@@ -279,7 +276,7 @@ end
 -- Frames
 -- ---------------------------------------------------------------------------------------------
 
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 local ALTS_W, ALT_ROW_H = 220, 18 -- WHAT: The alts column's width and row height.
 local BEST_X = ALTS_W + 20        -- WHAT: Where the best sets start, right of the alts.
 local BEST_W, BEST_H = 270, 58    -- WHAT: One best-set panel. WHY: Two columns of three fit beside the alts.
@@ -296,19 +293,8 @@ local function ShareInChat(line)
 	if open then open(line) else ns.Print(line) end
 end
 
--- WHAT: Four 1-pixel edges round a frame, recoloured together. WHY: Same plain border as the Album's tiles.
-local function Border(f)
-	local edges = {}
-	local function edge(p1, p2, w, h)
-		local t = f:CreateTexture(nil, "BORDER")
-		t:SetPoint(p1); t:SetPoint(p2)
-		if w then t:SetWidth(w) else t:SetHeight(h) end
-		edges[#edges + 1] = t
-	end
-	edge("TOPLEFT", "TOPRIGHT", nil, 1); edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
-	edge("TOPLEFT", "BOTTOMLEFT", 1, nil); edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
-	return edges
-end
+-- WHAT: The shared 1-pixel border (Core.lua). WHY: Same plain border as the Album's tiles (#21).
+local Border = ns.UI.Border
 
 -- WHAT: One best-set panel: icon, name and "Silver · 72", in the edition's colour; a click opens the set page.
 -- WHY:  The best sets are the card's showpiece; the click leads to the set worn, like an Album tile.
@@ -377,13 +363,8 @@ local function Build(frame)
 	-- WHAT: Redraws the two calendar lines every TODAY_TICK seconds while the page shows.
 	-- WHY:  The hot zone's time left counts down and the hot zone changes every two hours; OnUpdate runs only while
 	--       the page is shown, and only these two lines are redrawn, not the whole card.
-	local waited = 0
-	frame:SetScript("OnUpdate", function(self, elapsed)
-		waited = waited + (elapsed or 0)
-		if waited < Card.TODAY_TICK then return end
-		waited = 0
-		Card.FillToday(self)
-	end)
+	--       (ns.Every, shared with the Here page and the Community tab, #32; read each time so it can be changed.)
+	ns.Every(frame, function() return Card.TODAY_TICK end, function(self) Card.FillToday(self) end)
 	frame.share = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	frame.share:SetSize(130, 24)
 	frame.share:SetPoint("TOPRIGHT", -6, -6)
@@ -423,7 +404,7 @@ local function FillAlts(frame)
 		elseif i > MAX_ALTS and a then
 			fs:SetText("and " .. (#alts - MAX_ALTS) .. " more (see Roster)")
 		elseif a then
-			local name = a.classColor and ("|cff" .. a.classColor .. a.name .. "|r") or a.name
+			local name = ns.ClassName(a.name, a.classColor)
 			fs:SetText(name .. "  |cffbbbbbb" .. (a.level or 0) .. "|r")
 		else
 			fs:SetText("")

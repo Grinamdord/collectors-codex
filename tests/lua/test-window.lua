@@ -1,9 +1,8 @@
 -- Tests for Window.lua: opening and closing, pages and tabs.
 -- Usage: node tests/lua/run.js test-window.lua addon/CollectorsCodex/Window.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: A stand-in frame. Like the game's, it starts SHOWN; any method not listed does nothing.
 -- WHY:  The first-open bug (incident-003) came from new frames being shown by default.
@@ -29,7 +28,7 @@ UIParent = {}
 UISpecialFrames = {}
 -- WHAT: A page saved by an older version. WHY: Since #6 the window ignores it and opens on the first page.
 local db = { window = { page = "b" } }
-local ns = { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
+local ns = Test.Namespace { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 
 -- WHAT: Two pages that count their refreshes.
@@ -76,7 +75,7 @@ ns.ToggleWindow()
 -- WHAT: A fresh session (the file loaded again) whose first page has no tab opens on the first tabbed page.
 -- WHY:  The set page needs a clicked set, so it must never be the page a session opens on.
 do
-	local ns2 = { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
+	local ns2 = Test.Namespace { VERSION = "0.1.0", InitDB = function() return db end, Print = function() end }
 	assert(loadfile(ADDON_FILE))("CollectorsCodex", ns2)
 	local shown = {}
 	ns2.RegisterPage({ id = "set", title = "Set", noTab = true, Build = function() end, Refresh = function() shown[#shown + 1] = "set" end })
@@ -102,4 +101,4 @@ count = 5
 ns.UpdateOnline()
 check("title bar count updates", HasText("5 Codex users online") ~= nil)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

@@ -19,22 +19,41 @@ function check(name, cond, detail) {
 	if (cond) passes++; else { fails++; console.log('FAIL ' + name + (detail !== undefined ? ': ' + detail : '')); }
 }
 
+// WHAT: Runs one Lua chunk in a fresh fengari state after a prelude, and returns the string it returns.
+// WHY:  Every block below needs the same state, the saved file and a namespace with Core.lua's shared helpers (the
+//       pages use ns.C, ns.SafeText ... as in the game, where Core.lua loads first); one copy (#34).
+const fwd = p => p.replace(/\\/g, '/');
+function runLua(script) {
+	const L = lauxlib.luaL_newstate();
+	lualib.luaL_openlibs(L);
+	const prelude = `
+		dofile("${fwd(savedFile)}")
+		-- WHAT: A namespace with Core.lua loaded, then the given fields. WHY: Core makes a frame and a slash command.
+		function NS(fields)
+			local ns, cf = {}, CreateFrame
+			CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
+			SlashCmdList = SlashCmdList or {}
+			assert(loadfile("${fwd(ADDON)}/Core.lua"))("CollectorsCodex", ns)
+			CreateFrame = cf
+			for k, v in pairs(fields or {}) do ns[k] = v end
+			return ns
+		end
+	`;
+	if (lauxlib.luaL_dostring(L, to_luastring(prelude + script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
+	return lua.lua_tojsstring(L, -1);
+}
+
 // WHAT: Runs SetCatalogue.lua on the saved file in fengari and returns one "key|pieces|total|collected" line per set.
 // WHY:  The addon file runs exactly as written (no JS rewrite of it), on the same data sets.js sees.
 function luaSets(mode, minPieces) {
-	const L = lauxlib.luaL_newstate();
-	lualib.luaL_openlibs(L);
-	const fwd = p => p.replace(/\\/g, '/');
 	const script = `
-		dofile("${fwd(savedFile)}")
-		local ns = {}
+		local ns = NS()
 		assert(loadfile("${fwd(path.join(ADDON, 'SetCatalogue.lua'))}"))("CollectorsCodex", ns)
 		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "${mode}", minPieces = ${minPieces} })
 		local out = {}
 		for _, s in ipairs(cat.sets) do out[#out + 1] = s.key .. "|" .. #s.pieces .. "|" .. s.total .. "|" .. s.collected end
 		return table.concat(out, "\\n")`;
-	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	return lua.lua_tojsstring(L, -1).split('\n').filter(Boolean);
+	return runLua(script).split('\n').filter(Boolean);
 }
 
 // WHAT: The same lines from GAH's sets.js, with the same minimum size applied to its named sets.
@@ -65,12 +84,8 @@ for (const mode of ['looks', 'items']) {
 // WHAT: The Album's level groups on the real sets: each set in exactly one group (incident-004). Prints the sizes.
 // WHY:  A set spanning two ranges once showed in both; the groups' sizes must add up to the whole Album.
 {
-	const L = lauxlib.luaL_newstate();
-	lualib.luaL_openlibs(L);
-	const fwd = p => p.replace(/\\/g, '/');
 	const script = `
-		dofile("${fwd(savedFile)}")
-		local ns = { RegisterPage = function() end }
+		local ns = NS({ RegisterPage = function() end })
 		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
@@ -81,8 +96,7 @@ for (const mode of ['looks', 'items']) {
 			sizes[i] = n; sum = sum + n
 		end
 		return #cat.sets .. "|" .. sum .. "|" .. table.concat(sizes, ",")`;
-	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	const [all, sum, sizes] = lua.lua_tojsstring(L, -1).split('|');
+	const [all, sum, sizes] = runLua(script).split('|');
 	console.log(`level groups (1-10 ... 51-60): ${sizes} sets`);
 	check('every set in exactly one level group', all === sum, `${sum} placed of ${all}`);
 }
@@ -90,15 +104,11 @@ for (const mode of ['looks', 'items']) {
 // WHY:  Shows the zone matching works on GAH's real source paths: Westfall should list world-drop sets of its levels,
 //       and Scholomance (a dungeon, no level range) the sets with a piece from it.
 {
-	const L = lauxlib.luaL_newstate();
-	lualib.luaL_openlibs(L);
-	const fwd = p => p.replace(/\\/g, '/');
 	const script = `
-		dofile("${fwd(savedFile)}")
 		-- WHAT: Do-nothing frames. WHY: Here.lua makes its zone-event frame when it loads.
 		local function Stub() return setmetatable({}, { __index = function() return function() end end }) end
 		CreateFrame = Stub
-		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end }
+		local ns = NS({ RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end })
 		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua", "SetPage.lua", "Here.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
@@ -112,8 +122,7 @@ for (const mode of ['looks', 'items']) {
 			out[#out + 1] = z .. "," .. #r.named .. "," .. #r.level .. "," .. missing
 		end
 		return table.concat(out, "|")`;
-	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	const zones = lua.lua_tojsstring(L, -1).split('|').map(z => z.split(','));
+	const zones = runLua(script).split('|').map(z => z.split(','));
 	console.log('here: ' + zones.map(([z, n, l]) => `${z} ${n} from here, ${l} world-drop`).join('; '));
 	const [, , westLevel] = zones[0], [, scholoNamed, scholoLevel, scholoMissing] = zones[1];
 	check('here: Westfall lists world-drop sets of its levels', Number(westLevel) > 0, westLevel);
@@ -124,14 +133,10 @@ for (const mode of ['looks', 'items']) {
 //       and the biggest loot list (the most expected kills). Prints the counts.
 // WHY:  Shows the path rules find real rares and bosses in GAH's saved ATT paths, and that the expected numbers look sane.
 {
-	const L = lauxlib.luaL_newstate();
-	lualib.luaL_openlibs(L);
-	const fwd = p => p.replace(/\\/g, '/');
 	const script = `
-		dofile("${fwd(savedFile)}")
 		-- WHAT: Do-nothing frames. WHY: Luck.lua makes its loot-window frame when it loads.
 		CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
-		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end }
+		local ns = NS({ RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end })
 		for _, f in ipairs({ "SetCatalogue.lua", "Luck.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
 		local items = GlobalAltHelper.itemDB.items
 		local sizes = ns.Luck.ListSizes(items)
@@ -147,8 +152,7 @@ for (const mode of ['looks', 'items']) {
 			end
 		end
 		return pieces .. "," .. biggest`;
-	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	const [pieces, biggest] = lua.lua_tojsstring(L, -1).split(',').map(Number);
+	const [pieces, biggest] = runLua(script).split(',').map(Number);
 	console.log(`luck: ${pieces} set pieces from a named rare or boss; biggest loot list ${biggest} items`);
 	check('luck: some set pieces come from a named rare or boss', pieces > 0, pieces);
 }
@@ -157,14 +161,10 @@ for (const mode of ['looks', 'items']) {
 // WHY:  PRD-001 testing decisions: "an optional pass on the owner's real saved data checks ... that every collected set
 //       piece gets a free roll". Grades go into a throwaway table here; the real saved data is never written.
 {
-	const L = lauxlib.luaL_newstate();
-	lualib.luaL_openlibs(L);
-	const fwd = p => p.replace(/\\/g, '/');
 	const script = `
-		dofile("${fwd(savedFile)}")
 		local db = { created = 1796608304 }
 		time = os.time
-		local ns = { InitDB = function() return db end, RegisterPage = function() end }
+		local ns = NS({ InitDB = function() return db end, RegisterPage = function() end })
 		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "Card.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
@@ -194,8 +194,7 @@ for (const mode of ['looks', 'items']) {
 		return n .. "|" .. nWant .. "|" .. missing .. "|" .. extra .. "|" .. finished .. "|"
 			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat))
 			.. "|" .. card`;
-	if (lauxlib.luaL_dostring(L, to_luastring(script)) !== lua.LUA_OK) throw new Error(lua.lua_tojsstring(L, -1));
-	const [n, want, missing, extra, finished, eds, again, card] = lua.lua_tojsstring(L, -1).split('|');
+	const [n, want, missing, extra, finished, eds, again, card] = runLua(script).split('|');
 	console.log(`free roll: ${n} collected set pieces graded; finished sets ${finished} (Bronze, Silver, Gold, Masterwork: ${eds})`);
 	// WHAT: The card's numbers on the real data. WHY: Shows the score and rank the owner should see in game.
 	const [score, rank, title, cardFinished, best, lineLen, plain] = card.split(',');

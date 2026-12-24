@@ -1,9 +1,8 @@
 -- Tests for GahBridge.lua: reading Global Alt Helper's saved characters.
 -- Usage: node tests/lua/run.js test-gahbridge.lua addon/CollectorsCodex/GahBridge.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Writes any value as text with sorted keys. WHY: Compares GAH's data before and after reading it.
 local function dump(v)
@@ -16,7 +15,7 @@ local function dump(v)
 	return "{" .. table.concat(out, ",") .. "}"
 end
 
-local ns = {}
+local ns = Test.Namespace {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local B = ns.GahBridge
 
@@ -104,4 +103,4 @@ check("a broken count reads as 0", B.MobKills(5, withKills) == 0)
 check("no kill data or no mob: 0", B.MobKills(1119, { characters = {} }) == 0 and B.MobKills(nil, withKills) == 0)
 check("GAH's kill counts unchanged after reading", dump(withKills) == beforeKills)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

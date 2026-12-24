@@ -4,7 +4,7 @@
 --           per slot (Forever's Tier 0.5);
 --         - named sets: items whose names share all but the last word ("Disciple's Gloves", "Disciple's Boots"),
 --           per armour type and run of close item levels, with body pieces in at least 3 slots;
---         - then named sets with fewer pieces than the minimum size (a setting, default 4) are left out. Game sets
+--         - then named sets with fewer pieces than the minimum size (a setting, default 3) are left out. Game sets
 --           are always kept.
 -- WHY:  "Grouping follows GAH's Sets page rules so both addons agree" (PRD-001). Pure Lua, no game calls, so it is
 --       tested outside the game and checked against sets.js on real data (tests/run-all.js --real).
@@ -383,7 +383,8 @@ function Catalogue.Build(items, opts)
 	for _, stem in ipairs(stemOrder) do namedSets(stem, stems[stem], sets, mode) end
 
 	-- WHAT: The minimum size: named sets with fewer pieces are left out; game sets always stay.
-	-- WHY:  PRD-001: sets of 4+ named pieces plus the game's own sets, whatever their size.
+	-- WHY:  PRD-001: named sets of at least the minimum size (3 by default since #16) plus the game's own sets, whatever
+	--       their size.
 	local kept = {}
 	for _, s in ipairs(sets) do
 		if s.bonus or #s.pieces >= minPieces then kept[#kept + 1] = s end

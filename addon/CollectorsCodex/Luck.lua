@@ -21,11 +21,8 @@ local NOT_A_MOB = { ["Zone Drop"] = true, ["Zone Drops"] = true, ["Common Boss D
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: The " > " parts of a source path, trimmed. WHY: GAH saves ATT's headers joined with " > ".
-local function Parts(line)
-	local out = {}
-	for part in (line .. " > "):gmatch("(.-) > ") do out[#out + 1] = (part:gsub("^%s+", ""):gsub("%s+$", "")) end
-	return out
-end
+--       One splitter for the Here page, the luck score and the calendar (ns.PathParts in Core.lua, #31).
+local Parts = ns.PathParts
 
 -- WHAT: The mob a source path names, when it is a rare ("Dun Morogh > Rare > Hammerspine") or a dungeon or raid boss
 --       ("Dungeons & Raids > Scholomance > Darkmaster Gandling"); nil for anything else.

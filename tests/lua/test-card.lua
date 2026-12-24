@@ -1,13 +1,12 @@
 -- Tests for Card.lua: the collection score, rank, best sets, header and chat line.
 -- Usage: node tests/lua/run.js test-card.lua addon/CollectorsCodex/Card.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Window.lua's page registration, recorded. WHY: Card.lua registers itself when it loads.
 local registered
-local ns = { RegisterPage = function(p) registered = p end }
+local ns = Test.Namespace { RegisterPage = function(p) registered = p end }
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local C = ns.Card
 
@@ -156,7 +155,7 @@ check("summary round trip: best sets in order", #card.best == 6 and card.best[1]
 local stubComms = {}
 do
 	local env = setmetatable({}, { __index = _G })
-	local cns = { VERSION = "0.1.0", InitDB = function() return {} end, Print = function() end }
+	local cns = Test.Namespace { VERSION = "0.1.0", InitDB = function() return {} end, Print = function() end }
 	CreateFrame = CreateFrame or function() return { RegisterEvent = function() end, SetScript = function() end } end
 	local ok = pcall(function() assert(loadfile(ADDON_DIR .. "Comms.lua"))("CollectorsCodex", cns) end)
 	stubComms = ok and cns.Comms or nil
@@ -237,4 +236,4 @@ ns.Calendar = nil
 C.FillToday(page)
 check("without Calendar.lua the lines are empty", page.streak.text == "" and page.today.text == "")
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

@@ -13,7 +13,7 @@ ns.Season = Season
 local unpack = unpack or table.unpack
 -- WHAT: `date` in the game, os.date in the tests. WHY: The game's Lua has no `os` library.
 local Date = date or (os and os.date)
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as other pages.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as other pages.
 local GOLD = "|cffffd100" -- WHAT: Gold text. WHY: The player's own row stands out in the standings.
 
 Season.MW_BONUS = 10      -- WHAT: Extra points for a Masterwork roll. WHY: The owner's choice; a rare find counts.
@@ -150,11 +150,8 @@ function Season.OwnText(s)
 end
 
 -- WHAT: The number of keys in a table. WHY: Records taken are kept as a set (key -> true).
-function Season.Count(t)
-	local n = 0
-	for _ in pairs(t or {}) do n = n + 1 end
-	return n
-end
+-- (ns.Count: one key count for every file, #30.)
+Season.Count = ns.Count
 
 -- WHAT: The Hall's season-winner lines: "December 2026" then "1. Ann Other · 142", "2. ...". WHY: One column of the Hall.
 function Season.WinnerLines(seasons)
@@ -192,25 +189,26 @@ function Season.HolderLines(sets)
 	return lines
 end
 
+-- WHAT: Received text made safe (ns.SafeText in Core.lua). WHY: One rule for all received text (#22).
+local Clean = ns.SafeText
+
 -- WHAT: A standing from received "P" fields (acct, name, month, points, at), checked; nil when it doesn't fit.
 -- WHY:  The fields come from another player's client: only this month's, with sane points.
 function Season.StandingFrom(f, month)
-	local clean = ns.Community and ns.Community.Clean or function(s, max) return (tostring(s or ""):gsub("|", "/")):sub(1, max) end
 	local acct, points, at = f and f[1], tonumber(f and f[4]), tonumber(f and f[5])
 	if type(acct) ~= "string" or acct == "" or f[3] ~= month or not points or not at then return nil end
 	if points < 0 or points > Season.MAX_POINTS or points ~= math.floor(points) then return nil end
-	return { acct = clean(acct, 64), name = clean(f[2], 64), points = points, at = at }
+	return { acct = Clean(acct, 64), name = Clean(f[2], 64), points = points, at = at }
 end
 
 -- WHAT: A find from received "F" fields (finder, acct, item ID, item name, at), checked; nil when it doesn't fit.
 -- WHY:  Shown in the Hall, so texts are made safe and old or future-dated finds are refused.
 function Season.FindFrom(f, now)
-	local clean = ns.Community and ns.Community.Clean or function(s, max) return (tostring(s or ""):gsub("|", "/")):sub(1, max) end
 	local id, at = tonumber(f and f[3]), tonumber(f and f[5])
 	if not id or not at or at > now + 300 or at < now - Season.FIND_AGE then return nil end
-	local name, acct = clean(f[1], 64), clean(f[2], 64)
+	local name, acct = Clean(f[1], 64), Clean(f[2], 64)
 	if name == "" or acct == "" then return nil end
-	local item = clean(f[4], 64)
+	local item = Clean(f[4], 64)
 	return { name = name, acct = acct, id = math.floor(id), item = item ~= "" and item or ("item " .. id), at = at }
 end
 
@@ -226,7 +224,8 @@ function Season.Now()
 end
 
 -- WHAT: Server time in seconds. WHY: Standings and finds are dated the same way on every client.
-function Season.Clock() return (GetServerTime and GetServerTime()) or (time and time()) or 0 end
+-- (ns.ServerNow: one server clock for every page, #30.)
+Season.Clock = ns.ServerNow
 
 -- WHAT: This account's ID and the player's name. WHY: Standings are per account; the name is who's shown.
 local function Account() return ns.Grades.DB().account end
@@ -258,15 +257,8 @@ end
 -- WHAT: Redraws the open page. WHY: A new standing or find shows at once.
 local function Redraw() if ns.RefreshOpenPage then ns.RefreshOpenPage() end end
 
--- WHAT: Sends one message to every confirmed Codex user but this player. WHY: Standings and finds are for everyone.
-local function SendAll(kind, fields)
-	local C = ns.Comms
-	if not C or not C.IsOn() then return end
-	local me = C.Self() and C.Self():lower()
-	for key, u in pairs(C.users) do
-		if key ~= me then C.Send(u.name, kind, unpack(fields)) end
-	end
-end
+-- WHAT: Sends to every other Codex user (Comms.SendAll). WHY: Standings and finds are for everyone (#23).
+local function SendAll(kind, fields) if ns.Comms then ns.Comms.SendAll(kind, fields) end end
 
 -- WHAT: This account's standing as message fields. WHY: The same fields for a change, a new user and a sync.
 local function OwnFields(db)

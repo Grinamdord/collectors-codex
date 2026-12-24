@@ -131,7 +131,7 @@ local pending = {}  -- WHAT: Classified pieces waiting to be graded: { id, src, 
 local index, indexCat -- WHAT: The set pieces with a look (piece records), by item number, and their catalogue.
 
 -- WHAT: True while in combat. WHY: PRD story 49: stay quiet in combat.
-local function InCombat() return InCombatLockdown and InCombatLockdown() end
+local InCombat = ns.InCombat -- (Core.lua; one combat check for every file, #30)
 
 -- WHAT: Every set piece with a look in the Album's set list, by item number, rebuilt when the list changes.
 -- WHY:  Only pieces the Album counts get grades (as with the free roll). Data(true) reuses the Album's cached list
@@ -182,17 +182,11 @@ local function Flush()
 			local luck = e.src == "drop" and e.luck and ns.Luck and ns.Luck.Record(e.id, set[e.id], e.luck, e.at) or nil
 			ns.Print(Tracker.ChatLine(e.link, roll, old, luck))
 			-- WHAT: Tells the calendar where the piece was obtained (#13). WHY: A piece in today's Commission zone
-			--       completes it. In pcall: a calendar bug mustn't stop grading.
-			if ns.Calendar then
-				local ok, err = pcall(ns.Calendar.OnPiece, e.zone, e.src)
-				if not ok then ns.Print("calendar error: " .. tostring(err)) end
-			end
+			--       completes it. In ns.Safe (pcall): a calendar bug mustn't stop grading.
+			if ns.Calendar then ns.Safe("calendar", ns.Calendar.OnPiece, e.zone, e.src) end
 			-- WHAT: Tells the season of the real roll (#15). WHY: Each real piece earns season points, a Masterwork is
-			--       a Hall of Fame find. In pcall: a season bug mustn't stop grading.
-			if ns.Season then
-				local ok, err = pcall(ns.Season.OnRoll, roll, e.id, e.link)
-				if not ok then ns.Print("season error: " .. tostring(err)) end
-			end
+			--       a Hall of Fame find. In ns.Safe (pcall): a season bug mustn't stop grading.
+			if ns.Season then ns.Safe("season", ns.Season.OnRoll, roll, e.id, e.link) end
 		elseif Tracker.test then
 			ns.Print(e.link .. ": " .. (ns.Grades.SOURCES[e.src] or e.src) .. (e.luck and Tracker.MobText(e.luck) or "")
 				.. " (test: not a set piece, not graded)")
@@ -200,12 +194,9 @@ local function Flush()
 	end
 	-- WHAT: A real piece may finish or raise a realm record (#12), so records are worked out RECORD_WAIT seconds later.
 	-- WHY:  Records need ATT's fresh collected state, which the tracker doesn't ask for at loot time and ATT may not
-	--       have updated yet. In pcall: a records bug mustn't stop grading.
+	--       have updated yet. In ns.Safe (pcall): a records bug mustn't stop grading.
 	if graded and ns.Records and C_Timer then
-		C_Timer.After(RECORD_WAIT, function()
-			local ok, err = pcall(ns.Records.Update)
-			if not ok then ns.Print("records error: " .. tostring(err)) end
-		end)
+		C_Timer.After(RECORD_WAIT, function() ns.Safe("records", ns.Records.Update) end)
 	end
 end
 

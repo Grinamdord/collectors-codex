@@ -2,16 +2,15 @@
 -- vendor cap), bands and editions at their edges, the tunable table, keeping the better grade, set grades, and the
 -- one-time free roll.
 -- Usage: node tests/lua/run.js test-grades.lua addon/CollectorsCodex/Grades.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Saved data and the clock. WHY: The free roll reads the install time and stamps when it ran.
 local db = { created = 1796608304 }
 local now = 1800000000
 function time() return now end
-local ns = { InitDB = function() return db end }
+local ns = Test.Namespace { InitDB = function() return db end }
 -- WHAT: The real catalogue, for the owned rule set grades use.
 assert(loadfile(ADDON_DIR .. "SetCatalogue.lua"))("CollectorsCodex", ns)
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -196,4 +195,4 @@ for id = 1000, 1999 do
 end
 check("obtained vendor buys stay at or under the cap, no Masterwork", vendorOk)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

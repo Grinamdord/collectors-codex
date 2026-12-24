@@ -20,7 +20,7 @@ View.SET_ROWS = 12    -- WHAT: Piece rows on the page. WHY: A set has at most ab
 --       chat) work on Forever; PARTY, RAID_PLAYER and CHAT_ROSTER weren't opened there but use the same call.
 View.MENUS = { "MENU_UNIT_PLAYER", "MENU_UNIT_FRIEND", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER", "MENU_UNIT_CHAT_ROSTER" }
 
-local DOT = " \194\183 " -- WHAT: A middle dot between spaces, as UTF-8 bytes. WHY: Same separator as the Card.
+local DOT = ns.C.DOT -- WHAT: A middle dot between spaces (ns.C in Core.lua, #29). WHY: Same separator as the Card.
 
 -- ---------------------------------------------------------------------------------------------
 -- Saved data
@@ -297,7 +297,7 @@ end
 -- The page
 -- ---------------------------------------------------------------------------------------------
 
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 local BEST_W, ROW_H, SET_X = 300, 24, 330
 
 -- WHAT: An item's name, or "Item 12345" until the game has loaded it. WHY: Item data loads in the background.

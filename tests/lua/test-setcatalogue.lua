@@ -1,11 +1,10 @@
 -- Tests for SetCatalogue.lua: grouping into game and named sets, the minimum size, counting modes, recount.
 -- Usage: node tests/lua/run.js test-setcatalogue.lua addon/CollectorsCodex/SetCatalogue.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
-local ns = {}
+local ns = Test.Namespace {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 local C = ns.SetCatalogue
 
@@ -38,7 +37,7 @@ local items = {
 	[104] = armour("Disciple's Belt", "WAIST", 1, 10, { ap = ap() }),
 	[105] = armour("Disciple's Cloak", "CLOAK", 1, 11, { ap = ap() }),
 	[106] = armour("Disciple's Staff", "2HWEAPON", 10, 11, { c = 2, ap = ap() }),
-	-- Named family of only 3 pieces: below the default minimum of 4.
+	-- Named family of only 3 pieces: below the minimum of 4 this build uses.
 	[201] = armour("Rugged Gloves", "HAND", 2, 20, { ap = ap() }),
 	[202] = armour("Rugged Boots", "FEET", 2, 20, { ap = ap() }),
 	[203] = armour("Rugged Pants", "LEGS", 2, 21, { ap = ap() }),
@@ -83,7 +82,7 @@ check("named family grouped, cloak joins, weapon left out", dis and #dis.pieces 
 check("named set key matches GAH's", dis and dis.key == "stem:Disciple's:1:10")
 check("owned of total counted", dis and dis.total == 5 and dis.collected == 1)
 check("level range from required levels", dis and dis.minLevel == 10 and dis.maxLevel == 12)
-check("3-piece named set left out at the default minimum", find(cat, "Rugged") == nil)
+check("3-piece named set left out at a minimum of 4", find(cat, "Rugged") == nil)
 check("pieces in only 2 slots never make a set", find(cat, "Twin") == nil)
 check("one name, two armour types: two sets named by type",
 	find(cat, "Brigade (Mail)") and find(cat, "Brigade (Plate)") and find(cat, "Brigade (Mail)").armor == 3)
@@ -130,4 +129,4 @@ check("recount asks each item once", not dup)
 scout = find(cat, "Scout's")
 check("recount: newly collected gloves add to the look already owned through another item", scout.collected == 2, scout.collected)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

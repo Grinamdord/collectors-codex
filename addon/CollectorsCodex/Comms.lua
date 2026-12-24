@@ -138,6 +138,9 @@ end
 -- WHAT: Whether community features are on.
 function Comms.IsOn() return Settings().on ~= false end
 
+-- WHAT: unpack is a global in Lua 5.1 and table.unpack in 5.3. WHY: The game runs 5.1; the tests run in fengari.
+local unpack = unpack or table.unpack
+
 -- WHAT: A name in the form used as a key. WHY: Forever's two-part names may differ in case between the roster and
 --       a whisper's sender; the key matches them, while the name itself is kept for whispering.
 local function Key(name) return name and name:lower() or nil end
@@ -157,11 +160,7 @@ end
 local function Changed() if ns.UpdateOnline then ns.UpdateOnline() end end
 
 -- WHAT: How many confirmed Codex users are online.
-function Comms.Count()
-	local n = 0
-	for _ in pairs(Comms.users) do n = n + 1 end
-	return n
-end
+function Comms.Count() return ns.Count(Comms.users) end
 
 -- WHAT: The words for the count ("3 Codex users online"), or "Community off".
 function Comms.OnlineText(on, n)
@@ -177,7 +176,7 @@ function Comms.StatusText() return Comms.OnlineText(Comms.IsOn(), Comms.Count())
 -- WHY:  PRD story 49: the Codex stays quiet in combat and instances; the game blocks addon chat during lockdown.
 function Comms.CanSend()
 	if not Comms.IsOn() then return false end
-	if InCombatLockdown and InCombatLockdown() then return false end
+	if ns.InCombat() then return false end
 	if IsInInstance and IsInInstance() then return false end
 	if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return false end
 	return true
@@ -287,6 +286,23 @@ function Comms.Send(target, kind, ...)
 	if #Comms.queue.items + #list > Comms.queue.max then return false end
 	for _, text in ipairs(list) do Comms.Push(Comms.queue, target, text, "WHISPER") end
 	return true
+end
+
+-- WHAT: Sends one message to every confirmed Codex user but this player. Returns how many it reached and how many
+--       users there are (0, 0 with the community off).
+-- WHY:  Notices, standings and finds are for everyone online (#23); a full queue stops early, so the count says how
+--       far it got.
+function Comms.SendAll(kind, fields)
+	if not Comms.IsOn() then return 0, 0 end
+	local me = Key(Comms.Self())
+	local sent, total = 0, 0
+	for key, u in pairs(Comms.users) do
+		if key ~= me then
+			total = total + 1
+			if Comms.Send(u.name, kind, unpack(fields)) then sent = sent + 1 end
+		end
+	end
+	return sent, total
 end
 
 -- WHAT: The confirmed user a name means: the full name, or a first name only one user has. Nil otherwise.
@@ -481,10 +497,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 			if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(Comms.PREFIX) end
 			-- WHAT: The join runs later, outside this handler's pcall, so it gets its own. WHY: A missing channel function
 			--       on this client prints one line instead of a Lua error popup.
-			C_Timer.After(LOGIN_WAIT, function()
-				local okStart, errStart = pcall(Comms.Start)
-				if not okStart then ns.Print("community error: " .. tostring(errStart)) end
-			end)
+			C_Timer.After(LOGIN_WAIT, function() ns.Safe("community", Comms.Start) end)
 			-- WHAT: The queue's clock, and a roster read every POLL seconds.
 			local ticks = 0
 			C_Timer.NewTicker(TICK, function()

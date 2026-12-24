@@ -1,9 +1,8 @@
 -- Tests for Core.lua: saved data, the /codex command and the AddOns-menu entry.
 -- Usage: node tests/lua/run.js test-core.lua addon/CollectorsCodex/Core.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game: an event frame that keeps its handler, the clock, the slash list, chat.
 local handler, registered, frame
@@ -158,4 +157,62 @@ SlashCmdList.COLLECTORSCODEX("unpost")
 check("/codex unpost prints the result", printed[3]:find("you have no notice up.", 1, true))
 GetRealZoneText = nil
 
-print(passes .. " passed, " .. fails .. " failed")
+-- WHAT: The shared helpers other files use (#21-#32).
+local C = ns.C
+check("text constants", C.DOT == " \194\183 " and C.DASH == "\226\128\147" and C.GOLD[1] == 1 and C.GOLD[2] == 0.82)
+check("trim", ns.Trim("  a b  ") == "a b" and ns.Trim(nil) == "")
+local parts = ns.PathParts(" Dun Morogh >  Rare > Hammerspine ")
+check("path parts, trimmed", #parts == 3 and parts[1] == "Dun Morogh" and parts[2] == "Rare" and parts[3] == "Hammerspine")
+check("a path with no ' > ' is one part", #ns.PathParts("World Drop") == 1 and ns.PathParts("World Drop")[1] == "World Drop")
+-- WHAT: Received text (#22): these were Community.Clean's checks; the line break is the case Card and Records missed.
+check("a '|' shows as '/'", ns.SafeText("|cffff0000red|r", 80) == "/cffff0000red/r")
+check("spaces and line breaks become one space, ends trimmed", ns.SafeText("  farming \n\n Hogger   now ", 80) == "farming Hogger now")
+check("cut to the limit", #ns.SafeText(string.rep("x", 200), 80) == 80)
+check("nothing is empty", ns.SafeText(nil, 80) == "" and ns.SafeText(nil) == "")
+check("no limit keeps it whole", #ns.SafeText(string.rep("x", 200)) == 200)
+-- WHAT: Safe calls (#24): results pass through, nils included; an error prints one labelled line and returns false.
+local before = #printed
+local a, b, c = ns.Safe("test", function(x) return x, nil, 3 end, 1)
+check("safe call passes results through", a == true and b == 1 and c == nil and select("#", ns.Safe("test", function() return 1, nil, 3 end)) == 4)
+check("safe call prints the error and returns false", ns.Safe("season", function() error("boom") end) == false
+	and #printed == before + 1 and printed[#printed]:find("season error: ", 1, true) and printed[#printed]:find("boom", 1, true))
+check("not in combat without the game", ns.InCombat() == false)
+InCombatLockdown = function() return true end
+check("in combat when the game says so", ns.InCombat() == true)
+InCombatLockdown = nil
+GetServerTime = function() return 1234 end
+check("server time from the game", ns.ServerNow() == 1234)
+GetServerTime = nil
+check("server time falls back to the clock", ns.ServerNow() == now)
+check("key count", ns.Count({ a = 1, b = 2, [5] = 3 }) == 3 and ns.Count(nil) == 0)
+check("class-coloured name", ns.ClassName("Ann", "ff0000") == "|cffff0000Ann|r" and ns.ClassName("Ann", nil) == "Ann")
+-- WHAT: The ticker (#32): runs only once the interval has passed, then starts counting again; a function interval is
+--       read each time.
+local ticked, f = 0, Test.Frame()
+local every = 30
+ns.Every(f, function() return every end, function() ticked = ticked + 1 end)
+f.scripts.OnUpdate(f, 20); f.scripts.OnUpdate(f, 5)
+check("ticker waits for its interval", ticked == 0)
+f.scripts.OnUpdate(f, 6)
+check("ticker runs once the interval has passed", ticked == 1)
+every = 5
+f.scripts.OnUpdate(f, 5)
+check("ticker reads a changed interval", ticked == 2)
+-- WHAT: The border (#21): four edges, 1 pixel thick, painted together.
+local made = {}
+local host = { CreateTexture = function(_, _, layer)
+	local t = { layer = layer, SetPoint = function() end, SetWidth = function(self, w) self.w = w end,
+		SetHeight = function(self, h) self.h = h end, SetColorTexture = function(self, r, g, b, al) self.c = { r, g, b, al } end }
+	made[#made + 1] = t
+	return t
+end }
+local edges = ns.UI.Paint(ns.UI.Border(host), { 0.5, 0.4, 0.3 })
+check("border: four 1-pixel edges on the BORDER layer", #edges == 4 and edges[1].h == 1 and edges[3].w == 1 and edges[1].layer == "BORDER")
+check("border: painted together", edges[4].c[1] == 0.5 and edges[4].c[3] == 0.3 and edges[4].c[4] == 1)
+check("border: another layer when asked", ns.UI.Border(host, "OVERLAY")[1].layer == "OVERLAY")
+-- WHAT: A missing file explains itself (#27). WHY: Files added since the last full restart don't load on /reload.
+ns.Tracker = nil
+SlashCmdList.COLLECTORSCODEX("tracktest")
+check("a missing file says to restart", printed[#printed]:find("the tracker file didn't load; restart the game fully.", 1, true))
+
+Test.Done()

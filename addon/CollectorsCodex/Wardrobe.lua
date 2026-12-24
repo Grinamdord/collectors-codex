@@ -65,7 +65,7 @@ local ROW_H, PIECE_H = 20, 24
 local LIST_TOP = 98 -- WHAT: Where the set list starts, under the search box, the four buttons and the summary.
 -- WHAT: List rows kept as frames. WHY: The list shows about 20 rows; pooling keeps 500+ sets light, as in the Album.
 local POOL = 24
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 -- WHAT: The buttons over the list, in two rows of two: each cycles one of the Album's controls.
 local CONTROLS = { { "level", "armor" }, { "show", "sort" } }
 
@@ -77,7 +77,8 @@ local function RowColour(look)
 	return { 0.55, 0.55, 0.55 }
 end
 
--- WHAT: Redraws the page. `filterOnly` skips the ATT re-check (Album.Data) and `toTop` scrolls the list to the top.
+-- WHAT: Redraws the page without the ATT re-check (it sets `frame.filterOnly`, read by Refresh); `toTop` scrolls the
+--       list to the top.
 -- WHY:  A click on a filter or a set only re-sorts what is known, so it stays instant; a new filter starts at the top.
 local function Redraw(frame, toTop)
 	if toTop then frame.scroll:SetVerticalScroll(0) end
@@ -165,15 +166,11 @@ end
 
 -- WHAT: Fills a piece line. WHY: Same marks as the set page: green owned, faded grey missing, "no look" for jewellery.
 local function FillPiece(r, row)
-	r.itemID, r.data = row.id, row
-	r.icon:SetTexture(ns.Album.ItemIcon(row.id))
-	r.icon:SetDesaturated(not row.owned)
-	r.icon:SetAlpha(row.owned and 1 or 0.5)
-	r.name:SetText(row.name)
-	if row.owned then r.name:SetTextColor(0.3, 1, 0.3) else r.name:SetTextColor(0.65, 0.65, 0.65) end
+	-- WHAT: Icon and name marked by the set page's own helper. WHY: The two pages can't drift apart (#25).
+	ns.SetPage.FillPieceIcon(r, row)
 	-- WHAT: "Hands · lucky" for a piece with luck (#9). WHY: Owner wanted luck on the Wardrobe too; the tooltip has the
 	--       full sentence.
-	r.slot:SetText((row.hasLook and row.slot or "no look") .. (row.luckWord and (" \194\183 " .. row.luckWord) or ""))
+	r.slot:SetText((row.hasLook and row.slot or "no look") .. (row.luckWord and (ns.C.DOT .. row.luckWord) or ""))
 	r:Show()
 end
 
@@ -303,17 +300,11 @@ local function FillDetails(frame, s, mode, why)
 		return
 	end
 	local h = ns.SetPage.Header(s, ns.Album.GradeOf(s, mode))
-	frame.name:SetText(h.name)
-	if h.finished then frame.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else frame.name:SetTextColor(1, 1, 1) end
+	-- WHAT: Name, grade in the edition's colour, count and a 150-wide fill bar, by the set page's own helper.
+	-- WHY:  Matches the Album and the set page; one copy (#25).
+	ns.SetPage.FillHeader(frame, h, 150)
 	-- WHAT: The short record text after the armour and level. WHY: PRD story 29 (#12); the column has no spare line.
 	frame.info:SetText(h.info .. (h.recordShort and ("  |cff80ccff" .. h.recordShort .. "|r") or ""))
-	-- WHAT: The grade line in the edition's colour, gold while unfinished. WHY: Matches the Album and the set page.
-	local ec = ns.Album.EDITION_COLOURS[h.edition] or GOLD
-	frame.grade:SetText(h.grade)
-	frame.grade:SetTextColor(ec[1], ec[2], ec[3])
-	frame.count:SetText(h.count)
-	frame.fill:SetWidth(math.max(1, 150 * h.fill))
-	if h.finished then frame.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else frame.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
 	local rows = ns.SetPage.Rows(s, mode, ns.Grades and ns.Grades.DB().pieces or nil)
 	frame.pieceSummary:SetText(Wardrobe.PieceSummary(rows))
 	for i, row in ipairs(rows) do

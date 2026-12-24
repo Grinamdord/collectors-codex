@@ -17,7 +17,7 @@ local MAX_ROWS = 4     -- WHAT: Set rows in one panel; the rest are "+N more set
 -- WHY:  The panel no longer fades on its own (owner, 2026-12-21: it went too fast to read which sets moved), so only
 --       the fill is timed.
 local FILL = 0.8
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 
 -- ---------------------------------------------------------------------------------------------
 -- Pure parts (tested without the game)
@@ -100,18 +100,8 @@ end
 local panel
 local ROW_H, BAR_W = 24, 120
 
--- WHAT: Four 1-pixel edges round a frame. WHY: A plain border without a backdrop template, like the Album's tiles.
-local function Border(f)
-	local edges = {}
-	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
-		local t = f:CreateTexture(nil, "BORDER")
-		t:SetPoint(e[1]); t:SetPoint(e[2])
-		if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
-		edges[#edges + 1] = t
-	end
-	return edges
-end
+-- WHAT: The shared 1-pixel border (Core.lua). WHY: A plain border like the Album's tiles, one copy (#21).
+local Border = ns.UI.Border
 
 -- WHAT: Builds the panel once: dark box, heading, MAX_ROWS rows (icon, name, bar), the "+N more" line.
 -- WHY:  A Button so a click can open the Album; not named, so it adds no global.
@@ -247,7 +237,7 @@ local generation = 0 -- WHAT: Bumped per event. WHY: Only the last timer of a bu
 local afterCombat = {} -- WHAT: Work waiting for combat to end: "prime" and/or "check".
 
 -- WHAT: True while in combat. WHY: The check re-reads thousands of pieces and the PRD says stay quiet in combat.
-local function InCombat() return InCombatLockdown and InCombatLockdown() end
+local InCombat = ns.InCombat -- (Core.lua; one combat check for every file, #30)
 
 -- WHAT: Takes the first snapshot (catalogue built and re-checked, as when the Album opens).
 local function Prime()

@@ -1,10 +1,9 @@
 -- Tests for Here.lua: matching a piece's source to the zone, the two lists (from here, world drops at these levels),
 -- missing pieces and their sources, the alts to bring, the header and rows, and the page following zone changes.
 -- Usage: node tests/lua/run.js test-here.lua addon/CollectorsCodex/Here.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in frames that keep texts, shown state, scripts and registered events.
 local function Frame()
@@ -33,7 +32,7 @@ function GetSubZoneText() return sub end
 
 local db = { sets = { minPieces = 4 }, created = 1796608304 }
 local pages, printed = {}, nil
-local ns = {
+local ns = Test.Namespace {
 	InitDB = function() return db end,
 	RegisterPage = function(p) pages[p.id] = p end,
 	ShowPage = function() end, OpenPage = function() end,
@@ -246,4 +245,4 @@ ns.Calendar = nil
 H.FillToday(f)
 check("without Calendar.lua the line is empty", f.today.text == "")
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

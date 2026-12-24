@@ -3,41 +3,25 @@
 -- and the Season and Hall of Fame views.
 -- Usage: node tests/lua/run.js test-season.lua addon/CollectorsCodex/Season.lua
 -- WHAT: Loads the real Comms.lua and Community.lua too. WHY: Messages go through the real format; views join its tab.
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-ins for the game: frames that keep text, scripts and shown state; a server clock; a realm clock.
-local function Fake()
-	local o = { scripts = {} }
-	return setmetatable(o, { __index = function(_, k)
-		if k == "SetText" then return function(self, t) self.text = t end end
-		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-		if k == "SetShown" then return function(self, on) self.shown = on end end
-		if k == "SetEnabled" then return function(self, on) self.enabled = on end end
-		return function() return Fake() end
-	end })
-end
+local Fake = Test.Fake
 function CreateFrame() return Fake() end
-local timers = {}
-C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end, NewTicker = function() end }
-local function RunTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
+local timers, RunTimers = Test.StubTimers()
 function GetTime() return 0 end
 local server = os.time({ year = 2026, month = 12, day = 20, hour = 12 })
 function GetServerTime() return server end
-C_ChatInfo = { SendAddonMessage = function() return 0 end }
 local me = "Me Myself"
-function GetUnitName() return me end
-function JoinTemporaryChannel() end
-function GetChannelName() return 0 end
-function LeaveChannelByName() end
+Test.StubChat(function() return me end)
 
 local realm = { y = 2026, m = 12, d = 20, hour = 12, min = 0 }
 local db = {}
 local redraws, page, syncHooks = 0, nil, {}
 local recSets = {}
-local ns = {
+local ns = Test.Namespace {
 	VERSION = "0.1.0",
 	InitDB = function() return db end,
 	Print = function() end,
@@ -277,4 +261,4 @@ realm = { y = 2027, m = 2, d = 1, hour = 0, min = 0 }
 S.OnRoll({ g = 30, src = "vendor", at = 1 }, 9, "[Hat]")
 check("a new season counts the item again", S.DB().season.points == 3 and S.DB().season.pieces == 1)
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

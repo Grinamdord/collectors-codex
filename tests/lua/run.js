@@ -10,5 +10,8 @@ lua.lua_pushstring(L, to_luastring(path.resolve(process.argv[3]).replace(/\\/g, 
 lua.lua_setglobal(L, to_luastring('ADDON_FILE'));
 lua.lua_pushstring(L, to_luastring(path.dirname(path.resolve(process.argv[3])).replace(/\\/g, '/') + '/'));
 lua.lua_setglobal(L, to_luastring('ADDON_DIR'));
+// WHAT: TEST_DIR is this folder, with a trailing slash. WHY: Tests dofile the shared harness.lua from it (#26).
+lua.lua_pushstring(L, to_luastring(__dirname.replace(/\\/g, '/') + '/'));
+lua.lua_setglobal(L, to_luastring('TEST_DIR'));
 const st = lauxlib.luaL_dofile(L, to_luastring(path.resolve(__dirname, process.argv[2]).replace(/\\/g, '/')));
 if (st !== lua.LUA_OK) { console.log('ERROR', lua.lua_tojsstring(L, -1)); process.exit(1); }

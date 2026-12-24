@@ -1,10 +1,9 @@
 -- Tests for Luck.lua: which paths name a rare or boss, matching the looted mob, loot-list sizes, kills taken, the
 -- verdict and wording, the saved record, the loot window (which mob an item came from) and the item-tooltip line.
 -- Usage: node tests/lua/run.js test-luck.lua addon/CollectorsCodex/Luck.lua
-local fails, passes = 0, 0
-local function check(name, cond, detail)
-	if cond then passes = passes + 1 else fails = fails + 1; print("FAIL " .. name .. (detail ~= nil and (": " .. tostring(detail)) or "")) end
-end
+-- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
 
 -- WHAT: Stand-in game: frames that keep their scripts, a clock, the loot window, the target, the tooltip hook.
 local frames = {}
@@ -33,7 +32,7 @@ Enum = { TooltipDataType = { Item = "item" } }
 
 local db = { created = 1796608304 }
 local gah = { kills = { npc = { [1119] = { n = "Hammerspine", k = 7 }, [1853] = { n = "Darkmaster Gandling", k = 30 } } } }
-local ns = { InitDB = function() return db end }
+local ns = Test.Namespace { InitDB = function() return db end }
 -- WHAT: The real GAH reader over a stand-in saved table (read-only), and the real grade engine and set page line.
 GlobalAltHelper = gah
 for _, f in ipairs({ "GahBridge.lua", "SetCatalogue.lua", "Grades.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
@@ -147,4 +146,4 @@ hookFn(tip, { id = 201 })
 check("a secret item number is ignored", #lines == 1)
 issecretvalue = nil
 
-print(passes .. " passed, " .. fails .. " failed")
+Test.Done()

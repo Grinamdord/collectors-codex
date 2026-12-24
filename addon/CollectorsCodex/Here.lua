@@ -21,11 +21,11 @@ Here.MAX_ALTS = 4
 -- WHAT: The most missing pieces listed under one set before "and N more". WHY: Keeps one set's block short.
 Here.MAX_PIECES = 8
 
-local DASH = "\226\128\147" -- WHAT: An en dash, as UTF-8 bytes. WHY: Lua 5.1 source has no \u escapes.
-local DOT = " \194\183 "     -- WHAT: A middle dot between spaces, as UTF-8 bytes.
+local DASH = ns.C.DASH -- WHAT: An en dash, shared (ns.C in Core.lua, #29). WHY: Lua 5.1 source has no \u escapes.
+local DOT = ns.C.DOT   -- WHAT: A middle dot between spaces, shared.
 
 -- WHAT: Trims spaces from both ends. WHY: Path parts are split on " > " and zone names can carry stray spaces.
-local function Trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+local Trim = ns.Trim -- (Core.lua; the same trim the path splitter uses, #31)
 
 -- WHAT: The place names to match, lower-case: the zone and the subzone, without empty or repeated names.
 -- WHY:  GAH's saved paths sometimes start at a sub-area ("Detention Block > ..." inside Blackrock Depths), so the
@@ -43,8 +43,9 @@ end
 -- WHY:  Whole parts, not substrings: "Westfall" must not match "Westfall Brigade", nor "Ashenvale" a mob named after it.
 function Here.LineNames(line, places)
 	if type(line) ~= "string" then return false end
-	for part in (line .. " > "):gmatch("(.-) > ") do
-		local p = Trim(part):lower()
+	-- WHAT: The path's parts, split like the luck score's (ns.PathParts). WHY: Both must agree where a piece is from (#31).
+	for _, part in ipairs(ns.PathParts(line)) do
+		local p = part:lower()
 		for _, place in ipairs(places) do if p == place then return true end end
 	end
 	return false
@@ -154,7 +155,7 @@ function Here.BringText(s, alts)
 	for i = 1, math.min(#list, Here.MAX_ALTS) do
 		local a = list[i]
 		-- WHAT: "|cffRRGGBB...|r" is WoW's text colour code. WHY: Classes read at a glance, as on the Roster.
-		names[i] = a.classColor and ("|cff" .. a.classColor .. a.name .. "|r") or a.name
+		names[i] = ns.ClassName(a.name, a.classColor)
 	end
 	local more = #list > Here.MAX_ALTS and (" +" .. (#list - Here.MAX_ALTS)) or ""
 	return "Bring: " .. table.concat(names, ", ") .. more
@@ -223,7 +224,7 @@ local HEAD_H, NOTE_H, LINE_H = 24, 18, 15 -- WHAT: Heights of a section heading,
 local BLOCK_TOP = 40                     -- WHAT: A set block's height above its piece lines (name, info, bring).
 local ICON = 32
 local CONTENT_W = 740
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 
 -- WHAT: The current zone and subzone from the game, "" when not known.
 -- WHY:  GetRealZoneText is the zone (or dungeon) name, GetSubZoneText the area inside it; both are plain reads with
@@ -305,13 +306,8 @@ local function Build(frame)
 	frame.today:SetJustifyH("RIGHT")
 	-- WHAT: Redraws the calendar line every Here.TODAY_TICK seconds while the page shows.
 	-- WHY:  The time left counts down and the hot zone changes every two hours, even without walking anywhere.
-	local waited = 0
-	frame:SetScript("OnUpdate", function(self, elapsed)
-		waited = waited + (elapsed or 0)
-		if waited < Here.TODAY_TICK then return end
-		waited = 0
-		Here.FillToday(self)
-	end)
+	--       (ns.Every, shared with the Card and the Community tab, #32; read each time so it can be changed.)
+	ns.Every(frame, function() return Here.TODAY_TICK end, function(self) Here.FillToday(self) end)
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 0, -66)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 0)

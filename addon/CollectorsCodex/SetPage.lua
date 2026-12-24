@@ -121,7 +121,7 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 local MODEL_W, ROW_H, RIGHT_X = 290, 36, 304
-local GOLD = { 1, 0.82, 0 }
+local GOLD = ns.C.GOLD -- (the shared gold, ns.C in Core.lua, #29)
 local NO_MODEL = "The character model isn't available on this client."
 
 -- WHAT: A dark panel with a thin border. WHY: Same look as the Album's sidebar; shared with the Wardrobe (#8).
@@ -130,13 +130,8 @@ function SetPage.Panel(parent)
 	local bg = f:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(0.06, 0.06, 0.06, 0.85)
-	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-		{ "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
-		local t = f:CreateTexture(nil, "BORDER")
-		t:SetPoint(e[1]); t:SetPoint(e[2])
-		if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
-		t:SetColorTexture(0.32, 0.30, 0.26, 1)
-	end
+	-- WHAT: The shared border, in the panel grey. WHY: One border helper for every page (#21).
+	ns.UI.Paint(ns.UI.Border(f), { 0.32, 0.30, 0.26 })
 	return f
 end
 
@@ -218,7 +213,7 @@ end
 function SetPage.TooltipLine(row)
 	if not row.grade then return nil end
 	return "Collector's Codex: " .. row.grade .. ", " .. row.obtained:lower() .. (row.at and (", " .. date("%Y-%m-%d", row.at)) or "")
-		.. (row.luck and (" \194\183 " .. row.luck) or "")
+		.. (row.luck and (ns.C.DOT .. row.luck) or "")
 end
 
 -- WHAT: The game's item tooltip for a piece row, plus the Codex grade line. WHY: Shows the real item, as in bags.
@@ -263,20 +258,40 @@ local function NewRow(parent, i, width)
 	return r
 end
 
--- WHAT: Fills one row: green name when owned, grey icon and name when missing, "no appearance" for jewellery.
-local function FillRow(r, row)
-	r.itemID = row.id
-	r.data = row -- WHAT: The row's data, for the tooltip's grade line.
+-- WHAT: A piece row's icon and name: green name when owned, faded grey icon and name when missing; keeps the item
+--       number and the row's data for the tooltip.
+-- WHY:  The set page and the Wardrobe mark pieces the same way (#25); one copy keeps them from drifting apart.
+function SetPage.FillPieceIcon(r, row)
+	r.itemID, r.data = row.id, row
 	r.icon:SetTexture(ns.Album.ItemIcon(row.id))
 	r.icon:SetDesaturated(not row.owned)
 	r.icon:SetAlpha(row.owned and 1 or 0.5)
 	r.name:SetText(row.name)
 	if row.owned then r.name:SetTextColor(0.3, 1, 0.3) else r.name:SetTextColor(0.65, 0.65, 0.65) end
+end
+
+-- WHAT: A set's header widgets from SetPage.Header's `h`: the name (gold when finished), the grade line in the
+--       edition's colour (gold while unfinished), the count, and the fill bar `barW` wide at most (gold when finished).
+-- WHY:  The set page and the Wardrobe's details column show the same header (#25); each keeps its own info line.
+function SetPage.FillHeader(w, h, barW)
+	w.name:SetText(h.name)
+	if h.finished then w.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else w.name:SetTextColor(1, 1, 1) end
+	local ec = ns.Album.EDITION_COLOURS[h.edition] or GOLD
+	w.grade:SetText(h.grade)
+	w.grade:SetTextColor(ec[1], ec[2], ec[3])
+	w.count:SetText(h.count)
+	w.fill:SetWidth(math.max(1, barW * h.fill))
+	if h.finished then w.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else w.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
+end
+
+-- WHAT: Fills one row: the shared icon and name, the slot ("no appearance" for jewellery), source and grade.
+local function FillRow(r, row)
+	SetPage.FillPieceIcon(r, row)
 	r.slot:SetText(row.hasLook and row.slot or (row.slot .. ", no appearance"))
 	-- WHAT: "Free roll · World Drop > Cloth" for a graded piece. WHY: How it was obtained, then where it comes from.
-	r.source:SetText(row.obtained and (row.obtained .. " \194\183 " .. row.source) or row.source)
+	r.source:SetText(row.obtained and (row.obtained .. ns.C.DOT .. row.source) or row.source)
 	-- WHAT: "82 Superb · lucky" for a piece with luck (#9). WHY: The owner wanted luck beside the piece's grade.
-	r.grade:SetText((row.grade or "") .. (row.grade and row.luckWord and (" \194\183 " .. row.luckWord) or ""))
+	r.grade:SetText((row.grade or "") .. (row.grade and row.luckWord and (ns.C.DOT .. row.luckWord) or ""))
 	r:Show()
 end
 
@@ -397,17 +412,10 @@ local function Refresh(frame)
 		return
 	end
 	local h = SetPage.Header(s, ns.Album.GradeOf(s, cat.mode))
-	frame.name:SetText(h.name)
-	if h.finished then frame.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) else frame.name:SetTextColor(1, 1, 1) end
+	-- WHAT: Name, grade in the edition's colour, count and a 300-wide fill bar. WHY: Matches the Album tile and tooltip.
+	SetPage.FillHeader(frame, h, 300)
 	frame.info:SetText(h.info)
-	-- WHAT: The grade line in the edition's colour, gold while unfinished. WHY: Matches the Album tile and tooltip.
-	local ec = ns.Album.EDITION_COLOURS[h.edition] or GOLD
-	frame.grade:SetText(h.grade)
-	frame.grade:SetTextColor(ec[1], ec[2], ec[3])
-	frame.count:SetText(h.count)
 	frame.record:SetText(h.record)
-	frame.fill:SetWidth(math.max(1, 300 * h.fill))
-	if h.finished then frame.fill:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) else frame.fill:SetColorTexture(0.2, 0.75, 0.3, 1) end
 	-- WHAT: The saved grades, when the grade engine is loaded. WHY: Without it the rows simply show no grades.
 	local rows = SetPage.Rows(s, cat.mode, ns.Grades and ns.Grades.DB().pieces or nil)
 	for i, row in ipairs(rows) do
