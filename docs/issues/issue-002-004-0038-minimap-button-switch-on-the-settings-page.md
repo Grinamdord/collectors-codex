@@ -11,7 +11,7 @@
 - [x] Minimap registers a "Show minimap button" on/off setting in the Interface group
 - [x] Changing the checkbox hides or shows the button at once, without a `/reload`, and the choice is saved
 - [x] Tests: test-minimap checks the setting is registered and that the button hides, shows and saves; test-core checks `/codex minimap` ends in the same setter; `node tests/run-all.js` passes
-- [ ] In game: the checkbox hides and shows the button, and the choice survives `/reload`
+- [x] In game: the checkbox hides and shows the button, and the choice survives `/reload`
 
 ## Parallelization
 None — every criterion touches an overlapping file, depends on another criterion's output, or there is only one. Work this issue sequentially.
@@ -29,3 +29,5 @@ registration and hide/show/save through `ns.ChangeSetting` (and setting before l
 built); test-core proves `/codex minimap` ends in the registered setter and prints its line, any case or spacing.
 Done: criteria 1-4 met, `node tests/run-all.js` 48 of 48. The in-game check (checkbox hides/shows, survives `/reload`)
 is left for the owner.
+
+In-game check (owner, 2026-12-24): passed. Unticking hid the minimap button at once, /codex minimap printed "minimap button shown." and brought it back with the box ticked, and the choice survived /reload. Merged to master by run-prd (634be9a; test-core listing-order line resolved to the combined order in bfd3d60).
