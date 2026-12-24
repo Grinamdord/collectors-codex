@@ -25,6 +25,9 @@ GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
 - Real-data pass: `node tests/run-all.js --real` also builds the sets from this computer's saved GlobalAltHelper.lua
   and checks they match GAH's `web/sets.js` (a GlobalAltHelper checkout beside this repo, or `GAH_WEB`). Prints the set count.
 - No linter; the run includes an accidental-globals check of every file the .toc loads.
+- Release zip: `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1` writes `dist/CollectorsCodex-<version>.zip`
+  (the .toc, the files it loads, the icon, LICENSE). The owner uploads it to CurseForge by hand (Beta, Forever
+  1.60.1); it also goes on the GitHub release. CurseForge page text: `docs/curseforge-description.md`.
 
 ## GitHub
 - The user `.gitconfig` sends github.com sign-ins to `gh`, which is logged in as a read-only account, so a plain

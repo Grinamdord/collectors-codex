@@ -79,6 +79,9 @@ Useful commands:
 - `node tests/run-all.js --real` also builds the sets from this computer's saved Global Alt Helper data and checks
   that they match Global Alt Helper's own Sets page.
 - To rebuild the icon from `art/icon.svg`, run `tools/build-art.ps1`.
+- To build the release zip (`dist/CollectorsCodex-<version>.zip`, the version from the .toc), run
+  `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1`. The CurseForge page text is in
+  [docs/curseforge-description.md](docs/curseforge-description.md).
 - Design and history:
   - [docs/prd/](docs/prd/): what was planned.
   - [docs/adr/](docs/adr/): why it was built this way.
