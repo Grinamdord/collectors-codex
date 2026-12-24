@@ -27,6 +27,13 @@ GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
 - No linter; the run includes an accidental-globals check of every file the .toc loads.
 
 ## GitHub
-- Pushes go through the Git Credential Manager as Grinamdord.
-- `gh` is logged in as a read-only account. Issue and label writes use the Grinamdord token from
-  `git credential fill`, passed as `GH_TOKEN` for that one command (Bash tool; never printed or saved).
+- The user `.gitconfig` sends github.com sign-ins to `gh`, which is logged in as a read-only account, so a plain
+  `git push` or `git credential fill` gets no Grinamdord password. Override the helper for that one command (Bash
+  tool); never change the config.
+- Push as Grinamdord through the Git Credential Manager:
+  `GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin master`
+- Issue and label writes use the Grinamdord token, passed as `GH_TOKEN` for that one command (never printed or
+  saved). Check `gh api user -q .login` says Grinamdord. The token comes from:
+  ```
+  printf 'protocol=https\nhost=github.com\nusername=Grinamdord\n\n' | GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager credential fill | sed -n 's/^password=//p'
+  ```
