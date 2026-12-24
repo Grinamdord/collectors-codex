@@ -286,12 +286,13 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		-- WHAT: Session-only tracker test switch. WHY: Check each obtain source in game with any item (issue #5).
 		if Need(ns.Tracker, "tracker") then ns.Tracker.ToggleTest() end
 	elseif word == "community" then
-		-- WHAT: Turns the community on or off and says which. WHY: PRD story 51, until a Settings page exists.
+		-- WHAT: Turns the community on or off and says which, through the registered setting.
+		-- WHY:  PRD story 51; the chat shortcut ends in the same quiet setter as the Settings page (ADR-020).
 		if not Need(ns.Comms, "community") then return end
 		local on = not ns.Comms.IsOn()
-		ns.Comms.SetOn(on)
 		ns.Print(on and "community on: joining the CollectorsCodex channel to find other Codex users."
 			or "community off: left the channel; the Codex sends nothing.")
+		ns.ChangeSetting("community.on", on)
 	elseif word == "commtest" then
 		-- WHAT: Session-only community test switch. WHY: The two-player check of issue #10.
 		if Need(ns.Comms, "community") then ns.Comms.ToggleTest() end

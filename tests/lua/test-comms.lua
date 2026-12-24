@@ -179,6 +179,22 @@ C.Clear(C.queue)
 C.SetOn(true)
 check("on again: joins", #joined == joins + 1 and joined[#joined] == "CollectorsCodex" and db.community.on == true)
 
+-- WHAT: The community switch is a registered setting (PRD-002 #36), and changing it there does what SetOn does.
+-- WHY:  The Settings page changes it only through ns.ChangeSetting; off must still leave and send nothing, quietly.
+local cs = ns.Setting("community.on")
+check("community is a registered setting", cs and cs.group == "Community" and cs.kind == "toggle"
+	and cs.label == "Community" and cs.order == 1 and cs.get == C.IsOn and cs.set == C.SetOn and type(cs.help) == "string")
+C.joined, C.channel = true, "CollectorsCodex"
+C.Push(C.queue, "Ann Other", "X:4", "WHISPER")
+local leaves, said, counted = #left, #printed, updates
+check("setting it off leaves and empties the queue", ns.ChangeSetting("community.on", false) == false
+	and #left == leaves + 1 and left[#left] == "CollectorsCodex" and C.channel == nil and #C.queue.items == 0
+	and db.community.on == false and cs.get() == false)
+check("setting it off updates the count and prints nothing", updates > counted and #printed == said)
+joins = #joined
+check("setting it on rejoins", ns.ChangeSetting("community.on", true) == true and #joined == joins + 1
+	and joined[#joined] == "CollectorsCodex" and db.community.on == true and cs.get() == true)
+
 -- WHAT: Roster events wait and read once. WHY: The game fires several per change.
 C.joined = true
 local t0 = #timers

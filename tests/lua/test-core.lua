@@ -98,13 +98,18 @@ check("a saved 'off' survives a reload", ns.InitDB().community.on == false)
 printed = {}
 SlashCmdList.COLLECTORSCODEX("community")
 check("community without the file explains", printed[1] and printed[1]:find("restart the game fully", 1, true))
-local on, tests = false, 0
+local on, tests, viaSetting = false, 0, 0
 ns.Comms = { IsOn = function() return on end, SetOn = function(v) on = v end, ToggleTest = function() tests = tests + 1 end }
+-- WHAT: A stand-in for the setting Comms.lua registers, counting calls to its setter.
+-- WHY:  "/codex community" must end in the registered setter, the same one the Settings page uses (ADR-020, #36).
+ns.RegisterSetting({ key = "community.on", group = "Community", order = 1, kind = "toggle", label = "Community",
+	get = function() return on end, set = function(v) viaSetting = viaSetting + 1; ns.Comms.SetOn(v) end })
 printed = {}
 SlashCmdList.COLLECTORSCODEX("Community")
 check("/codex community turns it on and says so", on == true and printed[1]:find("community on", 1, true))
 SlashCmdList.COLLECTORSCODEX("community")
 check("again turns it off and says so", on == false and printed[2]:find("community off", 1, true))
+check("/codex community goes through the registered setter", viaSetting == 2, viaSetting)
 SlashCmdList.COLLECTORSCODEX("commtest")
 check("/codex commtest toggles test mode", tests == 1 and toggled == 3)
 
@@ -252,7 +257,7 @@ ns.RegisterSetting(Toggle("t.c1a", "Community", 1, "A"))
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[#keys + 1] = s.key end
 check("settings listed by group, order, then label", table.concat(keys, ",")
-	== "sets.minPieces,t.c1a,t.c1b,t.flag,t.ui,t.alpha,t.z", table.concat(keys, ","))
+	== "sets.minPieces,t.c1a,t.c1b,community.on,t.flag,t.ui,t.alpha,t.z", table.concat(keys, ","))
 local list = ns.Settings()
 list[1] = nil
 check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")

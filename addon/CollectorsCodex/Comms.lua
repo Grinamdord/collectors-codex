@@ -462,11 +462,25 @@ function Comms.Stop()
 	Changed()
 end
 
--- WHAT: Turns community on or off and saves the choice. WHY: /codex community, and a Settings page later.
+-- WHAT: Turns community on or off, saves the choice and updates the online count; prints nothing.
+-- WHY:  The one setter the Settings page and "/codex community" share (ADR-020): the chat line belongs to the slash
+--       command, so a click on the page stays quiet.
 function Comms.SetOn(on)
 	Settings().on = on and true or false
 	if on then Comms.Start() else Comms.Stop() end
 	Changed()
+end
+
+-- WHAT: The community switch as a registered setting, shown under "Community" on the Settings page.
+-- WHY:  Comms owns the value, so it registers it (PRD-002 #36). Guarded because a test namespace may lack the registry.
+if ns.RegisterSetting then
+	ns.RegisterSetting({
+		key = "community.on", group = "Community", order = 1, kind = "toggle",
+		label = "Community",
+		help = "Join the Codex channel to find other Codex users. Off: the Codex sends nothing.",
+		get = Comms.IsOn,
+		set = Comms.SetOn,
+	})
 end
 
 -- WHAT: Switches test mode. WHY: /codex commtest shows every message for the two-player check.
