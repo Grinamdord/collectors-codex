@@ -1,6 +1,7 @@
 # PRD-002: Settings page
 
-**Status:** In Progress
+**Status:** Complete
+**Completed:** 2026-12-24
 **Docs Updated:** 2026-12-24
 **Date:** 2026-12-24
 **Author:** Synthesized from design session with the project owner
@@ -177,3 +178,7 @@ None needed.
   (PRD-001).
 - The window's tab row has room for a seventh tab (7 × 94 px) if the gear later proves hard to find; the owner chose
   the gear.
+
+## ADR References
+
+* ADR-020: Settings are registered by their owners in Core, with one setter shared by the page and chat (`docs/adr/ADR-020-settings-registered-by-their-owners-one-setter.md`)
