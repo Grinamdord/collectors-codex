@@ -126,7 +126,7 @@ whatever is registered, so a later feature adds its own setting without editing 
 |--------|---|-------|-------------|------------|
 | ✅ | 001 | [#35](https://github.com/Grinamdord/collectors-codex/issues/35) | Settings page with the set-size setting | — |
 | ✅ | 002 | [#36](https://github.com/Grinamdord/collectors-codex/issues/36) | Community switch on the Settings page | [#35](https://github.com/Grinamdord/collectors-codex/issues/35) |
-| ⬜ | 003 | [#37](https://github.com/Grinamdord/collectors-codex/issues/37) | Hide-card switch on the Settings page | [#35](https://github.com/Grinamdord/collectors-codex/issues/35) |
+| ✅ | 003 | [#37](https://github.com/Grinamdord/collectors-codex/issues/37) | Hide-card switch on the Settings page | [#35](https://github.com/Grinamdord/collectors-codex/issues/35) |
 | ⬜ | 004 | [#38](https://github.com/Grinamdord/collectors-codex/issues/38) | Minimap-button switch on the Settings page | [#35](https://github.com/Grinamdord/collectors-codex/issues/35) |
 
 ---
