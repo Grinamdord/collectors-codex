@@ -111,7 +111,7 @@ check("GAH's data is not changed", items[803].k == 0 and items[101].id == nil)
 -- WHAT: Minimum size.
 local cat3 = C.Build(items, { mode = "looks", minPieces = 3 })
 check("minimum 3 keeps the 3-piece set", find(cat3, "Rugged") ~= nil and #cat3.sets == #cat.sets + 1)
-check("default minimum is 4", C.Build(items, {}).minPieces == 4 and #C.Build(items, {}).sets == #cat.sets)
+check("default minimum is 3 (#16)", C.DEFAULT_MIN == 3 and C.Build(items, {}).minPieces == 3 and #C.Build(items, {}).sets == #cat3.sets)
 
 -- WHAT: Order.
 local sorted = true

@@ -134,9 +134,10 @@ The first version includes all of it. The plan is to start big and cut back late
   counts; how the expected number is found is open (see Further Notes).
 
 ### Sets
-- Sets = groups of at least N commonly named pieces (N a setting, default 4) plus the game's own sets (always
+- Sets = groups of at least N commonly named pieces (N a setting, default 3) plus the game's own sets (always
   included, whatever their size). On the owner's real data that's about 550 sets: 399 named sets of 4+ and the game's
-  sets. 65 named 3-piece sets are left for a later review.
+  sets. The named 3-piece sets (65 then, 68 on 2026-12-23's data) were reviewed with the owner in #16 and all are
+  included, so the default became 3 (it was 4); `/codex setsize N` still changes it.
 - The grouping follows GAH's Sets page rules (same name stem, same look counting) so the two addons agree.
 
 ### Card
@@ -187,7 +188,7 @@ The first version includes all of it. The plan is to start big and cut back late
 | ✅ | 013 | [#13](https://github.com/Grinamdord/collectors-codex/issues/13) | Daily Commission, hot zone and streak | [#6](https://github.com/Grinamdord/collectors-codex/issues/6), [#7](https://github.com/Grinamdord/collectors-codex/issues/7) |
 | ✅ | 014 | [#14](https://github.com/Grinamdord/collectors-codex/issues/14) | Hunt noticeboard | [#10](https://github.com/Grinamdord/collectors-codex/issues/10) |
 | ✅ | 015 | [#15](https://github.com/Grinamdord/collectors-codex/issues/15) | Hall of Fame and monthly seasons | [#12](https://github.com/Grinamdord/collectors-codex/issues/12) |
-| ⬜ | 016 | [#16](https://github.com/Grinamdord/collectors-codex/issues/16) | Review the 3-piece sets | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
+| ✅ | 016 | [#16](https://github.com/Grinamdord/collectors-codex/issues/16) | Review the 3-piece sets | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ✅ | 017 | [#17](https://github.com/Grinamdord/collectors-codex/issues/17) | Addon icon (the Collector's Card) | — |
 | ✅ | 018 | [#18](https://github.com/Grinamdord/collectors-codex/issues/18) | Minimap button | — |
 | ✅ | 019 | [#19](https://github.com/Grinamdord/collectors-codex/issues/19) | Set-progress popup when a set appearance is learned | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
@@ -266,6 +267,6 @@ old `UnitPopup` dropdowns (they taint).
   the open world; guard with `issecretvalue` anyway, as ATT, Olympus and The Fishing Log do.
 - **Luck score:** where the expected number of kills comes from (ATT's drop data, GAH's own drop rates, or a fixed
   guess per mob type).
-- **3-piece sets:** review the 65 named 3-piece sets with the owner and decide.
+- **3-piece sets:** decided in #16 (2026-12-23): all of them are included; the default minimum is 3.
 - **Numbers to tune:** grade bands, Masterwork chance, vendor cap, edition thresholds, card score and titles.
 - **Name:** pick the public channel's name and the addon message prefix.

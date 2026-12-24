@@ -25,10 +25,17 @@ function ns.InitDB()
 	-- WHAT: Window settings. WHY: Kept for later window options; since #6 the last page is no longer saved (the window
 	--       opens on the Card each session), and an old saved `page` value is simply left unused.
 	db.window = db.window or {}
-	-- WHAT: Set settings; minPieces = the fewest pieces a named set needs (default 4).
-	-- WHY:  PRD-001: 4+ named pieces, kept as a setting so 3-piece sets can be tried later (#16).
+	-- WHAT: Set settings; minPieces = the fewest pieces a named set needs (default 3).
+	-- WHY:  PRD-001 story 24: a setting. The owner reviewed the named 3-piece sets and included them all (#16).
 	db.sets = db.sets or {}
-	db.sets.minPieces = db.sets.minPieces or 4
+	db.sets.minPieces = db.sets.minPieces or 3
+	-- WHAT: Once only: a saved 4 (the old default) becomes 3, and `threeReviewed` marks it done.
+	-- WHY:  Saved data already holds the old default, so changing it alone would never reach existing players; the mark
+	--       keeps a later choice of 4 (/codex setsize 4) from being moved again. Any other saved size was chosen.
+	if not db.sets.threeReviewed then
+		if db.sets.minPieces == 4 then db.sets.minPieces = 3 end
+		db.sets.threeReviewed = true
+	end
 	-- WHAT: Community settings; on unless the player turned it off. WHY: PRD story 51: the community can be switched
 	--       off for using the Codex alone (issue #10); kept per account.
 	db.community = db.community or {}

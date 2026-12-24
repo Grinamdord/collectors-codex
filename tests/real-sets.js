@@ -47,16 +47,20 @@ function jsSets(mode, minPieces) {
 		.map(s => `${s.key}|${s.pieces.length}|${s.total}|${s.collected}`);
 }
 
+// WHAT: Compared at the default minimum (3, since #16) and at the old 4. WHY: Both sizes are a /codex setsize away,
+//       and GAH's Sets page must agree at either.
 for (const mode of ['looks', 'items']) {
-	const mine = luaSets(mode, 4);
-	console.log(`${mode}: ${mine.length} sets at the default minimum (4)`);
-	check(`${mode}: some sets built`, mine.length > 0);
-	if (!gahWeb) continue;
-	const theirs = jsSets(mode, 4);
-	const a = new Set(mine), b = new Set(theirs);
-	const onlyMine = mine.filter(x => !b.has(x)), onlyTheirs = theirs.filter(x => !a.has(x));
-	check(`${mode}: same sets as GAH's Sets page`, onlyMine.length === 0 && onlyTheirs.length === 0,
-		`only Codex: ${onlyMine.slice(0, 5).join(', ')} / only GAH: ${onlyTheirs.slice(0, 5).join(', ')}`);
+	for (const min of [3, 4]) {
+		const mine = luaSets(mode, min);
+		console.log(min === 3 ? `${mode}: ${mine.length} sets at the default minimum (3)` : `${mode}: ${mine.length} sets at size 4`);
+		check(`${mode} at ${min}: some sets built`, mine.length > 0);
+		if (!gahWeb) continue;
+		const theirs = jsSets(mode, min);
+		const a = new Set(mine), b = new Set(theirs);
+		const onlyMine = mine.filter(x => !b.has(x)), onlyTheirs = theirs.filter(x => !a.has(x));
+		check(`${mode} at ${min}: same sets as GAH's Sets page`, onlyMine.length === 0 && onlyTheirs.length === 0,
+			`only Codex: ${onlyMine.slice(0, 5).join(', ')} / only GAH: ${onlyTheirs.slice(0, 5).join(', ')}`);
+	}
 }
 // WHAT: The Album's level groups on the real sets: each set in exactly one group (incident-004). Prints the sizes.
 // WHY:  A set spanning two ranges once showed in both; the groups' sizes must add up to the whole Album.
@@ -70,7 +74,7 @@ for (const mode of ['looks', 'items']) {
 		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
-		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
 		local sizes, sum = {}, 0
 		for i = 1, #ns.Zones.RANGES do
 			local n = #ns.Album.Filter(cat.sets, { armor = "all", level = i, show = "all" })
@@ -94,11 +98,11 @@ for (const mode of ['looks', 'items']) {
 		-- WHAT: Do-nothing frames. WHY: Here.lua makes its zone-event frame when it loads.
 		local function Stub() return setmetatable({}, { __index = function() return function() end end }) end
 		CreateFrame = Stub
-		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 4 } } end }
+		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end }
 		for _, f in ipairs({ "SetCatalogue.lua", "Zones.lua", "Album.lua", "SetPage.lua", "Here.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
-		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
 		local out = {}
 		for _, z in ipairs({ "Westfall", "Scholomance" }) do
 			local lo, hi = ns.Zones.Range(z)
@@ -127,11 +131,11 @@ for (const mode of ['looks', 'items']) {
 		dofile("${fwd(savedFile)}")
 		-- WHAT: Do-nothing frames. WHY: Luck.lua makes its loot-window frame when it loads.
 		CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
-		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 4 } } end }
+		local ns = { RegisterPage = function() end, InitDB = function() return { sets = { minPieces = 3 } } end }
 		for _, f in ipairs({ "SetCatalogue.lua", "Luck.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
 		local items = GlobalAltHelper.itemDB.items
 		local sizes = ns.Luck.ListSizes(items)
-		local cat = ns.SetCatalogue.Build(items, { mode = "looks", minPieces = 4 })
+		local cat = ns.SetCatalogue.Build(items, { mode = "looks", minPieces = 3 })
 		local pieces, biggest = 0, 0
 		for _, s in ipairs(cat.sets) do
 			for _, p in ipairs(s.pieces) do
@@ -164,7 +168,7 @@ for (const mode of ['looks', 'items']) {
 		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "Card.lua" }) do
 			assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns)
 		end
-		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 4 })
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
 		local want, nWant = {}, 0
 		for _, s in ipairs(cat.sets) do
 			for _, p in ipairs(s.pieces) do

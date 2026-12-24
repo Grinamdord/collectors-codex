@@ -60,20 +60,28 @@ check("/codex minimap switches the button, any case or spacing", switched == 2 a
 SlashCmdList.COLLECTORSCODEX("something else")
 check("other words still open the window", toggled == 3 and switched == 2)
 
--- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 4.
-check("minimum set size defaults to 4", ns.InitDB().sets.minPieces == 4)
+-- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 3 (#16).
+check("minimum set size defaults to 3", ns.InitDB().sets.minPieces == 3 and CollectorsCodexDB.sets.threeReviewed == true)
 local refreshed = 0
 ns.RefreshOpenPage = function() refreshed = refreshed + 1 end
-SlashCmdList.COLLECTORSCODEX("setsize 3")
-check("/codex setsize 3 saves it and redraws", ns.InitDB().sets.minPieces == 3 and refreshed == 1 and toggled == 3)
+SlashCmdList.COLLECTORSCODEX("setsize 4")
+check("/codex setsize 4 saves it and redraws", ns.InitDB().sets.minPieces == 4 and refreshed == 1 and toggled == 3)
+check("a chosen 4 isn't moved back to 3", ns.InitDB().sets.minPieces == 4)
 printed = {}
 SlashCmdList.COLLECTORSCODEX("SetSize  ")
-check("no number: says the current size", ns.InitDB().sets.minPieces == 3 and printed[1]:find("at least 3", 1, true))
+check("no number: says the current size", ns.InitDB().sets.minPieces == 4 and printed[1]:find("at least 4", 1, true))
 for _, bad in ipairs({ "1", "11", "2.5", "x" }) do SlashCmdList.COLLECTORSCODEX("setsize " .. bad) end
-check("out-of-range or odd values refused", ns.InitDB().sets.minPieces == 3 and refreshed == 1)
+check("out-of-range or odd values refused", ns.InitDB().sets.minPieces == 4 and refreshed == 1)
 CollectorsCodexDB.sets.minPieces = 5
 ns.InitDB()
 check("a saved size survives a reload", CollectorsCodexDB.sets.minPieces == 5)
+
+-- WHAT: The one-time move (#16): saved data from before it, with the old default 4 and no mark, becomes 3 once;
+--       another saved size stays. WHY: Existing players get the owner's decision; a chosen size is theirs.
+CollectorsCodexDB.sets = { minPieces = 4 }
+check("a saved old default 4 becomes 3", ns.InitDB().sets.minPieces == 3 and CollectorsCodexDB.sets.threeReviewed == true)
+CollectorsCodexDB.sets = { minPieces = 5 }
+check("a saved 5 stays 5, and is marked", ns.InitDB().sets.minPieces == 5 and CollectorsCodexDB.sets.threeReviewed == true)
 
 -- WHAT: "/codex testpopup" shows the sample popup, or says the file didn't load.
 printed = {}

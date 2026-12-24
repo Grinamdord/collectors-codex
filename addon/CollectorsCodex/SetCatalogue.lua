@@ -25,8 +25,9 @@ Catalogue.ARMOR = ARMOR
 -- WHAT: Item-level gap that splits one name family into separate sets. WHY: Same value as sets.js (LEVEL_GAP);
 --       common names are reused by unrelated gear, while one real set's pieces sit within a few item levels.
 local LEVEL_GAP = 8
--- WHAT: Default minimum number of pieces for a named set. WHY: PRD-001: 4+ pieces; 3-piece sets are reviewed later (#16).
-Catalogue.DEFAULT_MIN = 4
+-- WHAT: Default minimum number of pieces for a named set. WHY: PRD-001 started at 4; after the review of the named
+--       3-piece sets (#16) the owner chose to include them all, so the default is 3.
+Catalogue.DEFAULT_MIN = 3
 
 -- WHAT: A slot's place in SLOT_ORDER (99 for unknown slots). WHY: Unknown slots sort last instead of erroring.
 local function slotRank(e) return SLOT_RANK[e] or 99 end
