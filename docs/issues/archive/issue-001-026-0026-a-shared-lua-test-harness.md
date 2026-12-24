@@ -1,6 +1,6 @@
 # Issue #26: [P2] A shared Lua test harness — tests/lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 026
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/26
@@ -15,12 +15,12 @@ Add `tests/lua/harness.lua` (check, Summary, FakeFrame, StubComms, shared fixtur
 Maintainability: a new stub or fixture is one edit, not up to 16.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add harness.lua and the TEST_DIR global in run.js
-- [ ] Move each test file to the harness (keep each test's own data where it differs)
-- [ ] Bring test-comms' summary in line
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add harness.lua and the TEST_DIR global in run.js
+- [x] Move each test file to the harness (keep each test's own data where it differs)
+- [x] Bring test-comms' summary in line
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

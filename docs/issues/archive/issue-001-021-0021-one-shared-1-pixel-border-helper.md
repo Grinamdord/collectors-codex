@@ -1,6 +1,6 @@
 # Issue #21: [P2] One shared 1-pixel border helper — Album.lua, Card.lua, Toast.lua, SetPage.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 021
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/21
@@ -15,14 +15,14 @@ Add `ns.UI.Border(frame, layer)` and `ns.UI.Paint(edges, colour)` to Window.lua 
 Maintainability: a border change is one edit instead of four.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `ns.UI.Border`/`ns.UI.Paint` to Window.lua with a test in test-window.lua
-- [ ] Use them in Album.lua
-- [ ] Use them in Card.lua
-- [ ] Use them in Toast.lua
-- [ ] Use them in SetPage.lua Panel
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `ns.UI.Border`/`ns.UI.Paint` to Window.lua with a test in test-window.lua
+- [x] Use them in Album.lua
+- [x] Use them in Card.lua
+- [x] Use them in Toast.lua
+- [x] Use them in SetPage.lua Panel
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

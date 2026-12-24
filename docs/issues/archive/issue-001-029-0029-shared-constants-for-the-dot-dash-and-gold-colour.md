@@ -1,6 +1,6 @@
 # Issue #29: [P3] Shared constants for the dot, dash and gold colour — page files
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 029
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/29
@@ -15,11 +15,11 @@ Add `ns.C = { DOT, DASH, GOLD }` in Core.lua and use it. Leave `unpack`/`date` s
 Consistency.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `ns.C` to Core.lua
-- [ ] Use it in each page file that declares DOT/DASH/GOLD
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `ns.C` to Core.lua
+- [x] Use it in each page file that declares DOT/DASH/GOLD
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

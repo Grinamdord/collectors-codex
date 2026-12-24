@@ -1,6 +1,6 @@
 # Issue #28: [P3] Fix stale comments about the set minimum and Redraw — SetCatalogue.lua, Wardrobe.lua, test-setcatalogue.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 028
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/28
@@ -15,10 +15,10 @@ Correct the wording in each place.
 Avoids misleading the next reader.
 
 ## Checklist
-- [ ] Fix SetCatalogue.lua lines 7 and 386
-- [ ] Fix the Wardrobe.lua:80 comment
-- [ ] Fix test-setcatalogue.lua lines 41 and 86
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Fix SetCatalogue.lua lines 7 and 386
+- [x] Fix the Wardrobe.lua:80 comment
+- [x] Fix test-setcatalogue.lua lines 41 and 86
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

@@ -1,6 +1,6 @@
 # Issue #24: [P2] One safe-call helper for pcall-and-print — Tracker.lua, Records.lua, Comms.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 024
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/24
@@ -15,13 +15,13 @@ Add `ns.Safe(label, fn, ...)` to Core.lua (pcall, print one prefixed error line,
 Consistency: every error prints the same way.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `ns.Safe` to Core.lua with a test in test-core.lua
-- [ ] Use it in Tracker.lua
-- [ ] Use it in Records.lua
-- [ ] Use it in Comms.lua user hooks
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `ns.Safe` to Core.lua with a test in test-core.lua
+- [x] Use it in Tracker.lua
+- [x] Use it in Records.lua
+- [x] Use it in Comms.lua user hooks
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

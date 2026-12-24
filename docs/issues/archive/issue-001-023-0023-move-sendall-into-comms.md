@@ -1,6 +1,6 @@
 # Issue #23: [P2] Move SendAll into Comms — Community.lua, Season.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 023
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/23
@@ -15,12 +15,12 @@ Add `Comms.SendAll(kind, fields)` returning sent, total (Community's version) an
 Maintainability: sending belongs to Comms.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `Comms.SendAll` to Comms.lua with a test in test-comms.lua
-- [ ] Use it in Community.lua
-- [ ] Use it in Season.lua
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `Comms.SendAll` to Comms.lua with a test in test-comms.lua
+- [x] Use it in Community.lua
+- [x] Use it in Season.lua
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

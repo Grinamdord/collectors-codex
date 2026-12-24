@@ -1,6 +1,6 @@
 # Issue #25: [P2] Share the set header and piece-row fill between Wardrobe and the set page — Wardrobe.lua, SetPage.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 025
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/25
@@ -15,11 +15,11 @@ Export `SetPage.FillHeader(widgets, set, grade)` and `SetPage.FillPieceIcon(row,
 Consistency: one set cannot look different on the two pages.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Export `SetPage.FillHeader` and `SetPage.FillPieceIcon` from SetPage.lua
-- [ ] Use them in Wardrobe.lua FillDetails and FillPiece
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Export `SetPage.FillHeader` and `SetPage.FillPieceIcon` from SetPage.lua
+- [x] Use them in Wardrobe.lua FillDetails and FillPiece
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization

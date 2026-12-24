@@ -1,6 +1,6 @@
 # Issue #32: [P3] One minute ticker helper — Card.lua, Here.lua, Community.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-001](docs/prd/PRD-001-collectors-codex.md)
 **PRD Issue #:** 032
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/32
@@ -15,13 +15,13 @@ Add `ns.EveryMinute(frame, fn)` to Core.lua and use it in all three.
 Readability.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `ns.EveryMinute` to Core.lua
-- [ ] Use it in Card.lua
-- [ ] Use it in Here.lua
-- [ ] Use it in Community.lua
-- [ ] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `ns.EveryMinute` to Core.lua
+- [x] Use it in Card.lua
+- [x] Use it in Here.lua
+- [x] Use it in Community.lua
+- [x] Run `node tests/run-all.js` (and `--real`) after changes; there is no linter, the run checks globals
 - [ ] Verify no regressions (`/reload` in game for changed files)
 
 ## Parallelization
