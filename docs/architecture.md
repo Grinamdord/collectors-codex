@@ -39,14 +39,18 @@ flowchart LR
 
 Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua and Zones.lua
 uses Core.lua's saved data, printing and shared helpers (ADR-019); Core's `/codex` command calls into most modules.
-Besides Core, Calendar.lua, SetCatalogue.lua and Zones.lua use no other module. SetCatalogue.lua stays free of Core so
+Besides Core, Calendar.lua, SetCatalogue.lua and Zones.lua use no other module, and Settings.lua uses only Core and
+Window. SetCatalogue.lua stays free of Core so
 the real-data pass can load it alone, beside GAH's `web/sets.js`.
 
 Shared helpers, and where they live:
 
 - **Core.lua:** `ns.C` (the dot, dash and gold colour), `Trim`, `PathParts` (" > " source paths), `SafeText` (text
   from other players), `Safe` (pcall that prints "<label> error"), `InCombat`, `ServerNow`, `Count`, `ClassName`,
-  `Every` (a timer that runs while a frame shows) and `UI.Border`/`UI.Paint`.
+  `Every` (a timer that runs while a frame shows), `UI.Border`/`UI.Paint`, `Need` (the "restart the game" check for a
+  module that didn't load) and the settings list (ADR-020): `RegisterSetting`, `Setting`, `Settings` and
+  `ChangeSetting`. Core, Comms, CardView and Minimap each register their own settings, and the Settings page and the
+  slash commands both change them through `ChangeSetting`.
 - **Comms.lua:** `SendAll`, one message to every other Codex user.
 - **SetPage.lua:** `FillHeader` and `FillPieceIcon`, shared with the Wardrobe.
 
@@ -58,7 +62,7 @@ Shared helpers, and where they live:
 | SetCatalogue.lua | Builds the set list from GAH's items; a Lua copy of GAH's `web/sets.js` grouping. |
 | Grades.lua | Grade rolls (hash), bands, Masterwork, free roll, set grade and edition; the account's saved grades. |
 | Zones.lua | Zone level ranges. |
-| Window.lua | The Codex window and its page/tab registry (`RegisterPage`, `ShowPage`, `RefreshOpenPage`). |
+| Window.lua | The Codex window, its page/tab registry (`RegisterPage`, `ShowPage`, `RefreshOpenPage`) and the title bar's Settings gear. |
 | Card.lua | The Collector's Card: score, rank and title, best sets, streak and season lines, chat summary. |
 | Roster.lua | The alts list. |
 | Album.lua | The set cards, filters, sorting and level groups; the set list cache. |
@@ -74,7 +78,8 @@ Shared helpers, and where they live:
 | Calendar.lua | Daily Commission, hot zone and streak. |
 | Community.lua | The Community tab: noticeboard and the view switcher. |
 | Season.lua | Monthly seasons, standings, Masterwork finds and the Hall of Fame. |
-| Minimap.lua | The minimap button. |
+| Settings.lua | The Settings page: every registered setting under its group heading (tabless page). |
+| Minimap.lua | The minimap button; registers the "Show minimap button" setting. |
 <!-- ARCH:modules:END -->
 
 ---
@@ -122,6 +127,9 @@ first use.
 | `standings` | Season | This month's standings heard (per account). |
 | `hall` | Season | Past season winners (24 kept) and Masterwork finds (50 kept). |
 | `minimap` | Minimap | Button position and shown state. |
+
+The Settings page keeps nothing of its own: each setting's getter and setter read and write its owner's table above
+(`sets.minPieces`, `community.on`, `card.hidden`, `minimap.hidden`).
 <!-- ARCH:saved-data:END -->
 
 ---
@@ -209,7 +217,15 @@ frame is shown, so a page's timers run only while it's open.
 | Community | Community.lua | Views: Noticeboard, Season, Hall of Fame (`Community.AddView`). |
 
 Tabless pages (`noTab`): the **set page** (SetPage.lua, from the Album, Wardrobe, Here or the popup; ADR-005) and
-**another player's card** (CardView.lua, from the right-click "View card" menu or `/codex card`).
+**another player's card** (CardView.lua, from the right-click "View card" menu or `/codex card`) and **Settings**
+(Settings.lua, from the gear in the title bar; ADR-020). Settings goes back to the page it was opened from.
+
+| Group | Setting | Owner | Also changed by |
+|---|---|---|---|
+| Sets | Smallest named set (2–10) | Core | `/codex setsize N` |
+| Community | Community (on/off) | Comms | `/codex community` |
+| Community | Hide my card from other players | CardView | `/codex hidecard` |
+| Interface | Show minimap button | Minimap | `/codex minimap` |
 
 Outside the window: the set-progress popup (Toast.lua), the item tooltip line (Luck.lua), the minimap button and the
 AddOns menu entry.
@@ -228,6 +244,8 @@ AddOns menu entry.
   needs, and two sample item sets.
   - **A test's namespace must come from `Test.Namespace { ... }`**, which loads Core.lua and then copies the test's
     stand-ins over it. Pages read Core's helpers when they load, so a namespace built by hand fails.
+- Each setting's owner test checks it is registered and that its setter works; `test-core` checks each slash
+  command ends in the same setter, and `test-settings` checks the page's rows, limits and back button.
 - The same run loads every file the `.toc` lists and fails on any accidental global.
 - `--real` adds `tests/real-sets.js`: SetCatalogue.lua on this computer's saved Global Alt Helper data, compared set
   by set with GAH's own `web/sets.js` at sizes 3 and 4 in both counting modes, plus the Album level groups, Here
@@ -241,7 +259,8 @@ AddOns menu entry.
 
 <!-- ARCH:limitations:START -->
 - **Two-player paths unverified in game:** the second-player side of #10–#15 (hello and answer between two players,
-  viewing a card, records sync, notices, standings and finds) has only been tested with fakes.
+  viewing a card, records sync, notices, standings and finds) has only been tested with fakes. So has another player
+  being told a card is hidden after the box is ticked on the Settings page (#37).
 - **Relayed data isn't signed:** a relayed notice, record, standing or find could be forged. Grades prove only
   consistency (the same inputs give the same grade), not that a drop happened. A removal applies only to the
   sender's own notice.
@@ -282,6 +301,7 @@ AddOns menu entry.
 | Monthly seasons and Hall of Fame | Season.lua, Community.lua | ADR-017 |
 | Roster | Roster.lua | — |
 | Minimap button | Minimap.lua | — |
+| Settings page and gear | Settings.lua, Window.lua, Core.lua (settings list); Comms.lua, CardView.lua, Minimap.lua register theirs | ADR-020 |
 | Addon icon | art/icon.svg, tools/build-art.ps1 | — |
 <!-- ARCH:feature-inventory:END -->
 
@@ -311,4 +331,5 @@ AddOns menu entry.
 | [ADR-017](adr/ADR-017-monthly-seasons-from-grade-points-counted-going-forward.md) | Monthly seasons score grade points counted going forward; each client keeps its own Hall of Fame. |
 | [ADR-018](adr/ADR-018-named-3-piece-sets-included-default-minimum-3.md) | Named 3-piece sets are included: the default minimum is 3, and saved data is moved once. |
 | [ADR-019](adr/ADR-019-shared-helpers-in-core-and-tests-load-core.md) | Shared helpers live in Core.lua, and every test namespace loads Core. |
+| [ADR-020](adr/ADR-020-settings-registered-by-their-owners-one-setter.md) | Settings are registered by their owners in Core, with one setter shared by the page and chat. |
 <!-- ARCH:adr-index:END -->

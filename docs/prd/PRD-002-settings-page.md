@@ -1,7 +1,7 @@
 # PRD-002: Settings page
 
 **Status:** In Progress
-**Docs Updated:** false
+**Docs Updated:** 2026-12-24
 **Date:** 2026-12-24
 **Author:** Synthesized from design session with the project owner
 

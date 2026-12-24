@@ -68,6 +68,7 @@ Useful commands:
 - A shared Daily Commission, a two-hour hot zone and a daily streak.
 - A hunt noticeboard for finding farming company.
 - Monthly seasons and a Hall of Fame.
+- A Settings page, opened from the title-bar gear.
 <!-- README:current-capabilities:END -->
 
 ## Development

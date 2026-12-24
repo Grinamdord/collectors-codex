@@ -15,7 +15,7 @@ It started big on purpose: the first version has all of it, to be cut back once 
 ## Current State
 
 <!-- SUMMARY:current-state:START -->
-The first version (PRD-001) is built. Everything below works on one character in game; the parts that need a second
+The first version (PRD-001) and the Settings page (PRD-002) are built. Everything below works on one character in game; the parts that need a second
 Codex user have so far been tested only in automated tests.
 
 **Sets and the album.** The Codex groups your items into sets the same way Global Alt Helper's Sets page does: the
@@ -43,7 +43,9 @@ each missing piece comes from, and which alts to bring. The Roster lists your al
 - post a one-hour hunt notice on the noticeboard;
 - compete in monthly seasons whose winners, Masterwork finds and record holders go into the Hall of Fame.
 
-The community can be switched off, and your card can be hidden.
+**Settings.** A gear in the window's title bar opens the Settings page, where you can change the smallest named-set
+size, switch the community off, hide your card and hide the minimap button. Each change takes effect at once, and the
+same settings can still be changed from chat.
 
 For how it's built, see [architecture.md](architecture.md).
 <!-- SUMMARY:current-state:END -->
@@ -53,10 +55,11 @@ For how it's built, see [architecture.md](architecture.md).
 ## What's in Progress
 
 <!-- SUMMARY:in-progress:START -->
-Nothing currently in progress. PRD-001 (Collector's Codex) was completed on 2026-12-24; what it built is described
-above. Two in-game checks are still open:
+Nothing currently in progress. PRD-001 (Collector's Codex) and PRD-002 (Settings page) were completed on
+2026-12-24; what they built is described above. Two in-game checks are still open:
 
-- The two-player paths: a second Codex user receiving cards, records, notices, standings and finds.
+- The two-player paths: a second Codex user receiving cards, records, notices, standings and finds, and being told a
+  card is hidden after it's hidden from the Settings page.
 - A `/reload` look over every page after the shared-helper refactor.
 <!-- SUMMARY:in-progress:END -->
 

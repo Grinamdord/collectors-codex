@@ -111,3 +111,9 @@ The list of season winners, Masterwork finds and realm record holders.
 ## Luck
 
 Whether a rare or boss drop took fewer or more kills than expected: lucky, about as expected, or unlucky.
+
+---
+
+## Setting
+
+An option the player can change, shown on the Settings page under its group. The module it belongs to registers it, and the page and the matching chat command change it the same way.
