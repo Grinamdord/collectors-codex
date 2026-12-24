@@ -1,6 +1,6 @@
 # Issue #36: PRD-002: Community switch on the Settings page
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-002](docs/prd/PRD-002-settings-page.md)
 **PRD Issue #:** 002
