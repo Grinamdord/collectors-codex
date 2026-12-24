@@ -106,14 +106,29 @@ local function Create()
 end
 Minimap_.Create = Create
 
--- WHAT: Hides or shows the button and remembers the choice (/codex minimap).
--- WHY:  Some players keep the minimap clear; until a Settings page exists, this is the switch.
-function ns.ToggleMinimapButton()
-	local s = Settings()
-	s.hidden = not s.hidden
-	if button then button:SetShown(not s.hidden) end
-	ns.Print(s.hidden and "minimap button hidden. Type /codex minimap to show it again." or "minimap button shown.")
-	return s.hidden
+-- WHAT: True unless the player hid the button. WHY: The Settings page's checkbox and /codex minimap read it.
+function ns.IsMinimapShown()
+	return not Settings().hidden
+end
+
+-- WHAT: Saves whether the button is shown and shows or hides it at once; prints nothing.
+-- WHY:  The one setter the Settings page and "/codex minimap" share (PRD-002, ADR-020); the chat command says what it
+--       did itself. Before login the button doesn't exist yet: the choice is only saved, and Create() reads it.
+function ns.SetMinimapShown(on)
+	Settings().hidden = not on
+	if button then button:SetShown(on and true or false) end
+end
+
+-- WHAT: The switch as a registered setting under "Interface". WHY: Shown on the Settings page (PRD-002); guarded so a
+--       namespace without Core's settings list (an old test) still loads this file.
+if ns.RegisterSetting then
+	ns.RegisterSetting({
+		key = "minimap.shown", group = "Interface", order = 1, kind = "toggle",
+		label = "Show minimap button",
+		help = "The Codex button on the minimap's edge. /codex minimap also hides or shows it.",
+		get = ns.IsMinimapShown,
+		set = ns.SetMinimapShown,
+	})
 end
 
 -- WHAT: Builds the button at login. WHY: PLAYER_LOGIN comes after the saved data loads and the minimap exists.

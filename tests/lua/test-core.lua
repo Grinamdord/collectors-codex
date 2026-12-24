@@ -50,14 +50,27 @@ SlashCmdList.COLLECTORSCODEX("")
 CollectorsCodex_OnCompartmentClick()
 check("command and menu entry toggle the window", toggled == 2)
 
--- WHAT: "/codex minimap" switches the minimap button instead of the window.
-local switched = 0
-ns.ToggleMinimapButton = function() switched = switched + 1 end
+-- WHAT: "/codex minimap" switches the minimap button instead of the window, or explains if Minimap.lua is missing.
+printed = {}
 SlashCmdList.COLLECTORSCODEX("minimap")
+check("missing minimap file reported", #printed == 1 and printed[1]:find("restart", 1, true) and toggled == 2)
+-- WHAT: Minimap.lua's pair and its registered setting, stood in for; the setter counts its calls and keeps the value.
+-- WHY:  PRD-002 #38: chat must end in the same registered setter as the Settings page, and print its own line.
+local shown, switched = true, {}
+ns.IsMinimapShown = function() return shown end
+ns.SetMinimapShown = function(on) shown = on end
+ns.RegisterSetting({ key = "minimap.shown", group = "Interface", order = 1, kind = "toggle", label = "Show minimap button",
+	get = function() return ns.IsMinimapShown() end,
+	set = function(v) switched[#switched + 1] = v; ns.SetMinimapShown(v) end })
+printed = {}
+SlashCmdList.COLLECTORSCODEX("minimap")
+check("/codex minimap hides through the registered setter and says how to bring it back", switched[1] == false
+	and shown == false and #printed == 1 and printed[1]:find("hidden", 1, true) and printed[1]:find("/codex minimap", 1, true))
 SlashCmdList.COLLECTORSCODEX("  Minimap  ")
-check("/codex minimap switches the button, any case or spacing", switched == 2 and toggled == 2)
+check("/codex minimap goes through the registered setter, any case or spacing", #switched == 2 and switched[2] == true
+	and shown == true and #printed == 2 and printed[2]:find("shown", 1, true) and toggled == 2)
 SlashCmdList.COLLECTORSCODEX("something else")
-check("other words still open the window", toggled == 3 and switched == 2)
+check("other words still open the window", toggled == 3 and #switched == 2)
 
 -- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 3 (#16).
 check("minimum set size defaults to 3", ns.InitDB().sets.minPieces == 3 and CollectorsCodexDB.sets.threeReviewed == true)
@@ -252,7 +265,7 @@ ns.RegisterSetting(Toggle("t.c1a", "Community", 1, "A"))
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[#keys + 1] = s.key end
 check("settings listed by group, order, then label", table.concat(keys, ",")
-	== "sets.minPieces,t.c1a,t.c1b,t.flag,t.ui,t.alpha,t.z", table.concat(keys, ","))
+	== "sets.minPieces,t.c1a,t.c1b,t.flag,t.ui,minimap.shown,t.alpha,t.z", table.concat(keys, ","))
 local list = ns.Settings()
 list[1] = nil
 check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")

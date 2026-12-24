@@ -1,4 +1,4 @@
--- Tests for Minimap.lua: placement on the ring, dragging, hide/show kept, click and tooltip.
+-- Tests for Minimap.lua: placement on the ring, dragging, the registered show/hide setting (saved), click and tooltip.
 -- Usage: node tests/lua/run.js test-minimap.lua addon/CollectorsCodex/Minimap.lua
 -- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -75,10 +75,19 @@ check("button moved to the new angle", near(b.point[4], 0) and near(b.point[5], 
 b.scripts.OnDragStop(b)
 check("drag stop stops following", b.scripts.OnUpdate == nil)
 
--- WHAT: /codex minimap hides and shows it, and the choice is saved.
-check("hide", ns.ToggleMinimapButton() == true and b.shown == false and db.minimap.hidden == true)
-check("says how to bring it back", printed[#printed]:find("/codex minimap", 1, true))
-check("show", ns.ToggleMinimapButton() == false and b.shown == true and db.minimap.hidden == false)
+-- WHAT: The switch is a registered setting under Interface (PRD-002 #38).
+local reg = ns.Setting("minimap.shown")
+check("the minimap setting is registered", reg and reg.group == "Interface" and reg.kind == "toggle"
+	and reg.label == "Show minimap button" and reg.order == 1 and type(reg.help) == "string" and reg.help ~= "")
+check("it reads shown by default", ns.IsMinimapShown() == true and reg.get() == true)
+-- WHAT: Changing it through the settings list hides and shows the button at once and saves the choice, quietly.
+-- WHY:  The page's checkbox calls ns.ChangeSetting; no /reload, and the page prints nothing.
+local before = #printed
+check("hide", ns.ChangeSetting("minimap.shown", false) == false and b.shown == false and db.minimap.hidden == true
+	and ns.IsMinimapShown() == false and reg.get() == false)
+check("show", ns.ChangeSetting("minimap.shown", true) == true and b.shown == true and db.minimap.hidden == false
+	and ns.IsMinimapShown() == true)
+check("the setter prints nothing", #printed == before)
 
 -- WHAT: After a reload with the button hidden, it starts hidden at the saved angle.
 frames = {}
@@ -88,5 +97,15 @@ frames[1].scripts.OnEvent(frames[1], "PLAYER_LOGIN")
 local b2 = frames[2]
 check("hidden choice kept after reload", b2.shown == false)
 check("saved angle kept after reload", near(b2.point[4], math.cos(math.rad(45)) * 80))
+
+-- WHAT: Set before login (the button not built yet): only saved, then used when the button is built.
+-- WHY:  The Settings page or chat could change it before PLAYER_LOGIN; that mustn't error or be lost.
+frames = {}
+db = {}
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+ns.SetMinimapShown(false)
+check("set before the button exists: saved", db.minimap.hidden == true and ns.IsMinimapShown() == false)
+frames[1].scripts.OnEvent(frames[1], "PLAYER_LOGIN")
+check("and the button starts hidden when built", frames[2].shown == false)
 
 Test.Done()
