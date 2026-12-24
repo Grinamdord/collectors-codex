@@ -193,6 +193,20 @@ The first version includes all of it. The plan is to start big and cut back late
 | ✅ | 018 | [#18](https://github.com/Grinamdord/collectors-codex/issues/18) | Minimap button | — |
 | ✅ | 019 | [#19](https://github.com/Grinamdord/collectors-codex/issues/19) | Set-progress popup when a set appearance is learned | [#3](https://github.com/Grinamdord/collectors-codex/issues/3) |
 | ✅ | 020 | [#20](https://github.com/Grinamdord/collectors-codex/issues/20) | Set page with the character wearing the set | [#3](https://github.com/Grinamdord/collectors-codex/issues/3), [#19](https://github.com/Grinamdord/collectors-codex/issues/19) |
+| ⬜ | 021 | [#21](https://github.com/Grinamdord/collectors-codex/issues/21) | [P2] One shared 1-pixel border helper — Album.lua, Card.lua, Toast.lua, SetPage.lua | — |
+| ⬜ | 022 | [#22](https://github.com/Grinamdord/collectors-codex/issues/22) | [P2] One sanitiser for text received from other players — Card.lua, Records.lua, Community.lua, Season.lua | — |
+| ⬜ | 023 | [#23](https://github.com/Grinamdord/collectors-codex/issues/23) | [P2] Move SendAll into Comms — Community.lua, Season.lua | — |
+| ⬜ | 024 | [#24](https://github.com/Grinamdord/collectors-codex/issues/24) | [P2] One safe-call helper for pcall-and-print — Tracker.lua, Records.lua, Comms.lua | — |
+| ⬜ | 025 | [#25](https://github.com/Grinamdord/collectors-codex/issues/25) | [P2] Share the set header and piece-row fill between Wardrobe and the set page — Wardrobe.lua, SetPage.lua | — |
+| ⬜ | 026 | [#26](https://github.com/Grinamdord/collectors-codex/issues/26) | [P2] A shared Lua test harness — tests/lua | — |
+| ⬜ | 027 | [#27](https://github.com/Grinamdord/collectors-codex/issues/27) | [P3] Fold the repeated restart-the-game check into one helper — Core.lua | — |
+| ⬜ | 028 | [#28](https://github.com/Grinamdord/collectors-codex/issues/28) | [P3] Fix stale comments about the set minimum and Redraw — SetCatalogue.lua, Wardrobe.lua, test-setcatalogue.lua | — |
+| ⬜ | 029 | [#29](https://github.com/Grinamdord/collectors-codex/issues/29) | [P3] Shared constants for the dot, dash and gold colour — page files | — |
+| ⬜ | 030 | [#30](https://github.com/Grinamdord/collectors-codex/issues/30) | [P3] Shared small helpers: combat check, server clock, key count, class-coloured name — several files | — |
+| ⬜ | 031 | [#31](https://github.com/Grinamdord/collectors-codex/issues/31) | [P3] One splitter for source paths — Luck.lua, Here.lua, Calendar.lua | — |
+| ⬜ | 032 | [#32](https://github.com/Grinamdord/collectors-codex/issues/32) | [P3] One minute ticker helper — Card.lua, Here.lua, Community.lua | — |
+| ⬜ | 033 | [#33](https://github.com/Grinamdord/collectors-codex/issues/33) | [P3] Small inconsistencies in the Album group name and the Here slot name — Album.lua, Here.lua | — |
+| ⬜ | 034 | [#34](https://github.com/Grinamdord/collectors-codex/issues/34) | [P3] One fengari runner in the real-data pass — real-sets.js | — |
 
 ## Testing Decisions
 
