@@ -1,0 +1,113 @@
+# Glossary
+
+## Codex user
+
+A player whose Collector's Codex has answered a hello. Being in the community's public channel isn't enough, since anyone can join it.
+
+---
+
+## Set
+
+A group of set pieces collected together. It's either a game set (the game's own, any size) or a named set: alike-named pieces of at least the minimum size (3 by default). See also: Set piece.
+
+---
+
+## Set piece
+
+An item that belongs to a set and has a look. Only set pieces get grades.
+
+---
+
+## Grade
+
+A set piece's condition from 0 to 100, worked out from fixed inputs, so anyone can recompute it. It's shown with a band name. See also: Band, Masterwork.
+
+---
+
+## Band
+
+The name for a range of grades: Battered, Worn, Sturdy, Fine, Superb, Pristine.
+
+---
+
+## Masterwork
+
+A rare special roll (about 1 in 100) on a set piece, never from a vendor. Also the highest edition.
+
+---
+
+## Free roll
+
+The one-time grade given at install to every set piece already collected. It counts for the card and set grades, but not for realm records or seasons. See also: Real grade.
+
+---
+
+## Real grade
+
+A grade rolled when a piece is actually obtained after install (drop, quest, craft or vendor), as opposed to a free roll.
+
+---
+
+## Set grade
+
+The average of a set's pieces' best grades. An unfinished set shows a "so far" grade.
+
+---
+
+## Edition
+
+A set's tier by set grade: Bronze, Silver, Gold or Masterwork.
+
+---
+
+## Collector's Card
+
+One card per account. It shows the rank and title, alts, best sets, streak, Commission and season standing, and other Codex users can view it.
+
+---
+
+## Realm record
+
+The best real set grade for a set among the Codex users on the realm, with its holder and date. A higher grade wins; at the same grade, the earlier date wins.
+
+---
+
+## Daily Commission
+
+A zone picked for the day, the same for everyone on the realm. Getting a real set piece there completes it. See also: Streak.
+
+---
+
+## Hot zone
+
+A zone picked for each two-hour slot, the same for everyone on the realm.
+
+---
+
+## Streak
+
+Days in a row with the Daily Commission completed.
+
+---
+
+## Hunt notice
+
+A one-hour note on the noticeboard saying where a player is farming. One per player.
+
+---
+
+## Season
+
+A calendar month of standings, by points from real grades, Masterwork rolls and realm records taken that month. When it ends, the top three go into the Hall of Fame.
+
+---
+
+## Hall of Fame
+
+The list of season winners, Masterwork finds and realm record holders.
+
+---
+
+## Luck
+
+Whether a rare or boss drop took fewer or more kills than expected: lucky, about as expected, or unlucky.
