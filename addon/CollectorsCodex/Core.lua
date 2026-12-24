@@ -279,7 +279,12 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	word = word:lower()
 	if word == "minimap" then
 		-- WHAT: Guarded like Toggle. WHY: A missing Minimap.lua (no full restart yet) explains itself.
-		if Need(ns.ToggleMinimapButton, "minimap") then ns.ToggleMinimapButton() end
+		if not Need(ns.SetMinimapShown, "minimap") then return end
+		-- WHAT: Flips the button, says which, then changes it through the registered setter.
+		-- WHY:  The setter is quiet (the Settings page prints nothing); chat ends in the same setter as the page.
+		local on = not ns.IsMinimapShown()
+		ns.Print(on and "minimap button shown." or "minimap button hidden. Type /codex minimap to show it again.")
+		ns.ChangeSetting("minimap.shown", on)
 	elseif word == "setsize" then
 		SetSize(rest)
 	elseif word == "tracktest" then
