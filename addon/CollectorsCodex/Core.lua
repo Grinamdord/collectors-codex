@@ -108,6 +108,76 @@ function ns.UI.Paint(edges, c)
 	return edges
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Settings list (PRD-002): each module that owns a setting registers it here; the Settings page draws the list
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The registered settings, by key and in registration order.
+-- WHY:  Kept in Core, which loads first, so a module can register at load time wherever it sits in the .toc.
+local settingsByKey, settingsList = {}, {}
+-- WHAT: The groups in the order the page shows them; any other group comes after these, by name.
+-- WHY:  A stable order (PRD-002 story 24): the same setting is always found in the same place.
+local GROUP_ORDER = { Sets = 1, Community = 2, Interface = 3 }
+
+-- WHAT: Adds a setting: { key, group, order, label, help, kind = "toggle" | "number", get(), set(value) }, and for a
+--       number also min, max and step. Returns true, or false when the key is taken or a part is missing.
+-- WHY:  The page draws any setting the same way from these fields, so a later feature adds an option from its own
+--       file without editing the page (story 26). A duplicate key would make two rows change one value.
+function ns.RegisterSetting(s)
+	if type(s) ~= "table" or type(s.key) ~= "string" or settingsByKey[s.key] then return false end
+	if type(s.get) ~= "function" or type(s.set) ~= "function" then return false end
+	if s.kind ~= "toggle" and s.kind ~= "number" then return false end
+	-- WHAT: A number needs both limits. WHY: The − and + buttons are disabled at them; without them none would be.
+	if s.kind == "number" then
+		if not (tonumber(s.min) and tonumber(s.max)) then return false end
+		-- WHAT: Limits kept as numbers. WHY: A "2" given as text would break the comparisons when the value is changed.
+		s.min, s.max = tonumber(s.min), tonumber(s.max)
+	end
+	settingsByKey[s.key] = s
+	settingsList[#settingsList + 1] = s
+	return true
+end
+
+-- WHAT: One registered setting by key, or nil. WHY: The page and the tests look a setting up without listing all.
+function ns.Setting(key) return settingsByKey[key] end
+
+-- WHAT: The registered settings in display order: by group (Sets, Community, Interface, then others by name), then
+--       `order`, then label. Returns a new list each call.
+-- WHY:  A copy, so the page sorting or a caller changing it can't reorder the registry itself.
+function ns.Settings()
+	local out = {}
+	for i, s in ipairs(settingsList) do out[i] = s end
+	table.sort(out, function(a, b)
+		local ga, gb = GROUP_ORDER[a.group] or 99, GROUP_ORDER[b.group] or 99
+		if ga ~= gb then return ga < gb end
+		if a.group ~= b.group then return tostring(a.group) < tostring(b.group) end
+		local oa, ob = tonumber(a.order) or 0, tonumber(b.order) or 0
+		if oa ~= ob then return oa < ob end
+		return tostring(a.label) < tostring(b.label)
+	end)
+	return out
+end
+
+-- WHAT: Changes a setting through its own setter: a toggle gets true or false; a number is rounded to a whole step
+--       from `min` and kept within min..max. Returns the value set, or nil for an unknown key or a non-number.
+-- WHY:  One place makes every value valid, so a setter never has to refuse what the page sends (story 9).
+function ns.ChangeSetting(key, value)
+	local s = settingsByKey[key]
+	if not s then return nil end
+	if s.kind == "toggle" then
+		value = value and true or false
+	else
+		value = tonumber(value)
+		if not value then return nil end
+		local step = tonumber(s.step) or 1
+		-- WHAT: Round to the nearest whole step counted from min, then clamp. WHY: 2.6 with step 1 becomes 3.
+		value = s.min + math.floor((value - s.min) / step + 0.5) * step
+		if value < s.min then value = s.min elseif value > s.max then value = s.max end
+	end
+	s.set(value)
+	return value
+end
+
 -- WHAT: Creates (once) and returns the account-wide saved data table.
 -- WHY:  CollectorsCodexDB is the .toc's SavedVariables, so the game writes it to disk at logout and gives it back at
 --       login; filling in missing parts here means every other file can rely on them existing.
@@ -147,6 +217,8 @@ local function Need(mod, what)
 	if not mod then ns.Print("the " .. what .. " file didn't load; restart the game fully.") end
 	return mod
 end
+-- WHAT: Shared with the window's gear button. WHY: Settings.lua is a new file; the gear explains it the same way.
+ns.Need = Need
 
 local function Toggle()
 	-- WHAT: ns.ToggleWindow is defined by Window.lua. WHY: Guarded so a missing file reports itself instead of erroring.
@@ -154,8 +226,20 @@ local function Toggle()
 end
 ns.Toggle = Toggle
 
+-- WHAT: The smallest named-set size's limits. WHY: Below 2 every pair would be a "set"; shared by chat and the page.
+local MIN_SET, MAX_SET = 2, 10
+
+-- WHAT: Saves the minimum named-set size and redraws the open page; prints nothing.
+-- WHY:  The one setter the Settings page and "/codex setsize" share (PRD-002 story 28). The Album, Wardrobe and Here
+--       pages build their set list from the saved size each time they're drawn, so the redraw shows the change.
+function ns.SetMinPieces(n)
+	ns.InitDB().sets.minPieces = n
+	if ns.RefreshOpenPage then ns.RefreshOpenPage() end
+end
+
 -- WHAT: Sets the minimum named-set size from "/codex setsize N" (2 to 10); with no number, says the current one.
--- WHY:  The setting PRD-001 asks for, reachable until a Settings page exists. Below 2 every pair would be a "set".
+-- WHY:  The chat shortcut for the setting PRD-001 asks for: it checks the value and says what it did, then uses the
+--       same setter as the Settings page.
 local function SetSize(arg)
 	local db = ns.InitDB()
 	local n = tonumber(arg)
@@ -163,13 +247,20 @@ local function SetSize(arg)
 		ns.Print("named sets need at least " .. db.sets.minPieces .. " pieces. Change it with /codex setsize N (2 to 10).")
 		return
 	end
-	if n ~= math.floor(n) or n < 2 or n > 10 then ns.Print("setsize must be a whole number from 2 to 10."); return end
-	db.sets.minPieces = n
+	if n ~= math.floor(n) or n < MIN_SET or n > MAX_SET then ns.Print("setsize must be a whole number from 2 to 10."); return end
 	ns.Print("named sets now need at least " .. n .. " pieces. Game sets are always included.")
-	-- WHAT: Redraw the open page. WHY: The Album shows the new set list straight away.
-	if ns.RefreshOpenPage then ns.RefreshOpenPage() end
+	ns.ChangeSetting("sets.minPieces", n)
 end
 ns.SetSize = SetSize
+
+-- WHAT: The set size as the first registered setting. WHY: Shown on the Settings page under "Sets" (PRD-002).
+ns.RegisterSetting({
+	key = "sets.minPieces", group = "Sets", order = 1, kind = "number", min = MIN_SET, max = MAX_SET, step = 1,
+	label = "Smallest named set",
+	help = "Named sets with fewer pieces are left out. Game sets are always included.",
+	get = function() return ns.InitDB().sets.minPieces end,
+	set = ns.SetMinPieces,
+})
 
 -- WHAT: The /codex slash command: "/codex" opens or closes the window, "/codex minimap" hides or shows the button,
 --       "/codex setsize N" sets the minimum named-set size, "/codex testpopup" shows a sample set-progress popup,
@@ -179,7 +270,8 @@ ns.SetSize = SetSize
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
 --       down.
--- WHY:  The agreed way to open the window from chat; the switches live here until a Settings page exists.
+-- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
+--       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	-- WHAT: The word after /codex, trimmed and lower-cased, and what follows it. WHY: "/codex Minimap " should work too.

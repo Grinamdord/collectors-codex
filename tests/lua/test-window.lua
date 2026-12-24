@@ -14,6 +14,8 @@ local function NewFrame()
 	function f:IsShown() return self.shown end
 	function f:SetShown(v) self.shown = v and true or false end
 	function f:SetEnabled(v) self.enabled = v and true or false end
+	-- WHAT: Scripts are kept. WHY: The gear button's click is checked (PRD-002 #35).
+	function f:SetScript(n, fn) local s = rawget(self, "scripts") or {}; rawset(self, "scripts", s); s[n] = fn end
 	-- WHAT: Font strings keep their text. WHY: The title bar's online count is checked.
 	function f:CreateFontString()
 		local fs = { SetText = function(s, t) s.text = t end }
@@ -100,5 +102,16 @@ check("title bar shows the online count", HasText("2 Codex users online") ~= nil
 count = 5
 ns.UpdateOnline()
 check("title bar count updates", HasText("5 Codex users online") ~= nil)
+
+-- WHAT: The gear in the title bar opens Settings, or says the file didn't load (PRD-002 #35).
+local gear = win.gear
+check("the title bar has a gear button", gear and type(rawget(gear, "scripts")) == "table" and type(gear.scripts.OnClick) == "function")
+printed = nil
+gear.scripts.OnClick(gear)
+check("without Settings.lua the gear says to restart", printed and printed:find("settings file didn't load; restart the game fully", 1, true), printed)
+local openedSettings = 0
+ns.SettingsPage = { Open = function() openedSettings = openedSettings + 1 end }
+gear.scripts.OnClick(gear)
+check("the gear opens the Settings page", openedSettings == 1)
 
 Test.Done()

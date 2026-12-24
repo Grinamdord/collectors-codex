@@ -51,6 +51,9 @@ function H.Frame()
 		if k == "Hide" then return function(self) self.shown = false end end
 		if k == "SetShown" then return function(self, v) self.shown = v and true or false end end
 		if k == "IsShown" then return function(self) return self.shown end end
+		-- WHAT: Enabled state, true until set. WHY: The Settings page's - and + buttons are disabled at their limits.
+		if k == "SetEnabled" then return function(self, v) self.disabled = not v end end
+		if k == "IsEnabled" then return function(self) return not self.disabled end end
 		if k == "SetChecked" then return function(self, v) self.checked = v and true or false end end
 		if k == "GetChecked" then return function(self) return self.checked end end
 		if k == "SetScript" or k == "HookScript" then return function(self, n, fn) self.scripts[n] = fn end end

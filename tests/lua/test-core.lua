@@ -210,6 +210,53 @@ local edges = ns.UI.Paint(ns.UI.Border(host), { 0.5, 0.4, 0.3 })
 check("border: four 1-pixel edges on the BORDER layer", #edges == 4 and edges[1].h == 1 and edges[3].w == 1 and edges[1].layer == "BORDER")
 check("border: painted together", edges[4].c[1] == 0.5 and edges[4].c[3] == 0.3 and edges[4].c[4] == 1)
 check("border: another layer when asked", ns.UI.Border(host, "OVERLAY")[1].layer == "OVERLAY")
+-- WHAT: The settings list (PRD-002 #35): the set size is registered by Core itself, as a number from 2 to 10.
+local size = ns.Setting("sets.minPieces")
+check("set size is a registered setting", size and size.kind == "number" and size.min == 2 and size.max == 10
+	and size.group == "Sets" and size.get() == ns.InitDB().sets.minPieces)
+-- WHAT: "/codex setsize" ends in the registered setter. WHY: Chat and the page share one setter (story 28).
+local realSet, got = size.set, nil
+size.set = function(v) got = v end
+SlashCmdList.COLLECTORSCODEX("setsize 6")
+check("/codex setsize goes through the registered setter", got == 6)
+size.set = realSet
+refreshed = 0
+check("the set-size setting saves and redraws", ns.ChangeSetting("sets.minPieces", 7) == 7
+	and CollectorsCodexDB.sets.minPieces == 7 and size.get() == 7 and refreshed == 1)
+check("set size is clamped and rounded", ns.ChangeSetting("sets.minPieces", 12) == 10 and ns.ChangeSetting("sets.minPieces", 1) == 2
+	and ns.ChangeSetting("sets.minPieces", 4.6) == 5 and CollectorsCodexDB.sets.minPieces == 5)
+check("a non-number or unknown key changes nothing", ns.ChangeSetting("sets.minPieces", "x") == nil
+	and ns.ChangeSetting("no.such", 3) == nil and CollectorsCodexDB.sets.minPieces == 5)
+
+-- WHAT: Registering: a toggle round trip, a duplicate key and malformed settings refused.
+local flag = false
+local function Toggle(key, group, order, label)
+	return { key = key, group = group, order = order, label = label, kind = "toggle",
+		get = function() return flag end, set = function(v) flag = v end }
+end
+check("a toggle registers", ns.RegisterSetting(Toggle("t.flag", "Community", 2, "Flag")) == true)
+check("a duplicate key is refused", ns.RegisterSetting(Toggle("t.flag", "Interface", 1, "Other")) == false
+	and ns.Setting("t.flag").label == "Flag")
+check("a setting without a setter is refused", ns.RegisterSetting({ key = "t.bad", kind = "toggle", get = function() end }) == false)
+check("an unknown kind is refused", ns.RegisterSetting({ key = "t.bad", kind = "slider", get = function() end, set = function() end }) == false)
+check("a number without limits is refused", ns.RegisterSetting({ key = "t.bad", kind = "number", get = function() end, set = function() end }) == false
+	and ns.Setting("t.bad") == nil)
+check("a toggle gets true or false", ns.ChangeSetting("t.flag", 1) == true and flag == true
+	and ns.ChangeSetting("t.flag", nil) == false and flag == false)
+-- WHAT: Listing order: Sets, Community, Interface, then other groups by name; within a group by order, then label.
+ns.RegisterSetting(Toggle("t.z", "Zeta", 1, "Z"))
+ns.RegisterSetting(Toggle("t.ui", "Interface", 1, "Button"))
+ns.RegisterSetting(Toggle("t.alpha", "Alpha", 1, "A"))
+ns.RegisterSetting(Toggle("t.c1b", "Community", 1, "B"))
+ns.RegisterSetting(Toggle("t.c1a", "Community", 1, "A"))
+local keys = {}
+for _, s in ipairs(ns.Settings()) do keys[#keys + 1] = s.key end
+check("settings listed by group, order, then label", table.concat(keys, ",")
+	== "sets.minPieces,t.c1a,t.c1b,t.flag,t.ui,t.alpha,t.z", table.concat(keys, ","))
+local list = ns.Settings()
+list[1] = nil
+check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")
+
 -- WHAT: A missing file explains itself (#27). WHY: Files added since the last full restart don't load on /reload.
 ns.Tracker = nil
 SlashCmdList.COLLECTORSCODEX("tracktest")

@@ -31,7 +31,8 @@
 #       (Calendar.lua: Commission, hot zone, streak; the pages and the tracker ask it only at run time), the
 #       Community tab (Community.lua: the hunt noticeboard; registers with Comms and Records, so after both, and is the
 #       last tab), seasons and the Hall of Fame (Season.lua: adds its views to the Community tab and registers
-#       with Comms and Records, so after all three) and the minimap
+#       with Comms and Records, so after all three), the Settings page (Settings.lua: no tab; reads Core's settings
+#       list only when drawn, so after the files that register settings, though load order doesn't matter) and the minimap
 #       button (built at login, so its position in the list doesn't matter).
 # WHY:  Pages register themselves with the window when their file loads, so Window.lua must come before them.
 
@@ -57,4 +58,5 @@ Records.lua
 Calendar.lua
 Community.lua
 Season.lua
+Settings.lua
 Minimap.lua

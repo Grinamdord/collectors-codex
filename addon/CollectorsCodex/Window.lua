@@ -98,6 +98,24 @@ local function Create()
 	win.online = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	win.online:SetPoint("TOPLEFT", 10, -6)
 	ns.UpdateOnline()
+	-- WHAT: A gear in the title bar, left of the close button, that opens the Settings page (PRD-002).
+	-- WHY:  Reachable from every page without taking a content tab; the owner chose the gear over a seventh tab.
+	local gear = CreateFrame("Button", nil, win)
+	gear:SetSize(16, 16)
+	gear:SetPoint("TOPRIGHT", -28, -4)
+	gear:SetNormalTexture("Interface\\Icons\\INV_Misc_Gear_01")
+	gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	-- WHAT: Settings.lua is a new file: without a full restart it isn't loaded, and the gear says so (ADR-019's Need).
+	gear:SetScript("OnClick", function() if ns.Need(ns.SettingsPage, "settings") then ns.SettingsPage.Open() end end)
+	-- WHAT: A "Settings" tooltip. WHY: Says what the small icon opens before it's clicked (story 3).
+	gear:SetScript("OnEnter", function(self)
+		if not GameTooltip then return end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText("Settings")
+		GameTooltip:Show()
+	end)
+	gear:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+	win.gear = gear
 	-- WHAT: Escape closes the window. WHY: Standard behaviour for game windows.
 	if UISpecialFrames then table.insert(UISpecialFrames, "CollectorsCodexWindow") end
 	for _, p in ipairs(pages) do ns._AddTab(p) end
