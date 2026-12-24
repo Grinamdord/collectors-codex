@@ -117,14 +117,19 @@ check("/codex commtest toggles test mode", tests == 1 and toggled == 3)
 printed = {}
 SlashCmdList.COLLECTORSCODEX("hidecard")
 check("hidecard without the file explains", printed[1] and printed[1]:find("restart the game fully", 1, true))
-local hidden, opened = false, nil
-ns.CardView = { IsHidden = function() return hidden end, SetHidden = function(v) hidden = v end,
-	Open = function(n) opened = n end }
+local hidden, opened, setterCalls = false, nil, 0
+-- WHAT: CardView's SetHidden is left out of the stand-in, which counts setter calls instead.
+-- WHY:  CardView.lua (not loaded here) registers "card.hidden"; a stub registration proves the command changes the
+--       value only through the registered setter, the one the Settings page uses (PRD-002 #37, ADR-020).
+ns.CardView = { IsHidden = function() return hidden end, Open = function(n) opened = n end }
+ns.RegisterSetting({ key = "card.hidden", group = "Community", order = 2, kind = "toggle", label = "Hide my card from other players",
+	get = function() return hidden end, set = function(v) hidden = v; setterCalls = setterCalls + 1 end })
 printed = {}
 SlashCmdList.COLLECTORSCODEX("hidecard")
 check("/codex hidecard hides and says so", hidden == true and printed[1]:find("hidden", 1, true))
+check("/codex hidecard goes through the registered setter", setterCalls == 1)
 SlashCmdList.COLLECTORSCODEX("HideCard")
-check("again shows it", hidden == false and printed[2]:find("can be viewed", 1, true))
+check("again shows it", hidden == false and printed[2]:find("can be viewed", 1, true) and setterCalls == 2)
 SlashCmdList.COLLECTORSCODEX("card  Bob Builder ")
 check("/codex card opens the named card, case kept", opened == "Bob Builder", opened)
 printed = {}
@@ -257,7 +262,7 @@ ns.RegisterSetting(Toggle("t.c1a", "Community", 1, "A"))
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[#keys + 1] = s.key end
 check("settings listed by group, order, then label", table.concat(keys, ",")
-	== "sets.minPieces,t.c1a,t.c1b,community.on,t.flag,t.ui,t.alpha,t.z", table.concat(keys, ","))
+	== "sets.minPieces,t.c1a,t.c1b,community.on,t.flag,card.hidden,t.ui,t.alpha,t.z", table.concat(keys, ","))
 local list = ns.Settings()
 list[1] = nil
 check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")
