@@ -8,3 +8,6 @@ dist/
 
 # Test dependencies
 tests/node_modules/
+
+# Unedited screenshots (they show character names); only the cropped, blurred copies in art/screenshots/ are committed
+art/screenshots/raw/

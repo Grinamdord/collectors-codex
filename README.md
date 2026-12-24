@@ -51,6 +51,17 @@ Useful commands:
 | `/codex hidecard` | Hide or show your card to other players. |
 | `/codex minimap` | Hide or show the minimap button. |
 
+## Screenshots
+
+| | |
+|---|---|
+| ![The Collector's Card](art/screenshots/1-card.png) | ![The Album](art/screenshots/2-album.png) |
+| The Collector's Card (alt names blurred) | The Album |
+| ![A set page](art/screenshots/3-set-page.png) | ![The Wardrobe](art/screenshots/4-wardrobe.png) |
+| A set page, with the character wearing the set | The Wardrobe |
+| ![The Here page](art/screenshots/5-here.png) | |
+| The Here page (alt names blurred) | |
+
 ## Current capabilities
 
 <!-- README:current-capabilities:START -->
