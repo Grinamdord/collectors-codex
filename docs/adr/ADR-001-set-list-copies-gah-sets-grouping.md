@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by ADR-021 (transmog sets are added beside these scan sets, and replace a scan set they cover).
 
 ## Context
 

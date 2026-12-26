@@ -55,7 +55,13 @@ For how it's built, see [architecture.md](architecture.md).
 ## What's in Progress
 
 <!-- SUMMARY:in-progress:START -->
-Nothing currently in progress. PRD-001 (Collector's Codex) and PRD-002 (Settings page) were completed on
+### Retail support (in design)
+
+The Codex is being extended to Retail WoW in two releases: first the solo features (sets, Album, grades, Card and the
+other pages), then the community. In both games, Blizzard's own transmog sets join the sets built from Global Alt
+Helper's item scan (ADR-021).
+
+PRD-001 (Collector's Codex) and PRD-002 (Settings page) were completed on
 2026-12-24; what they built is described above. Two in-game checks are still open:
 
 - The two-player paths: a second Codex user receiving cards, records, notices, standings and finds, and being told a

@@ -8,7 +8,7 @@ A player whose Collector's Codex has answered a hello. Being in the community's 
 
 ## Set
 
-A group of set pieces collected together. It's either a game set (the game's own, any size) or a named set: alike-named pieces of at least the minimum size (3 by default). See also: Set piece.
+A group of set pieces collected together. It's a game set (the game's own item set, any size), a named set (alike-named pieces of at least the minimum size, 3 by default), or a transmog set. See also: Set piece, Transmog set.
 
 ---
 
@@ -117,3 +117,15 @@ Whether a rare or boss drop took fewer or more kills than expected: lucky, about
 ## Setting
 
 An option the player can change, shown on the Settings page under its group. The module it belongs to registers it, and the page and the matching chat command change it the same way.
+
+---
+
+## Transmog set
+
+One of Blizzard's own appearance sets, as listed in the Collections window's Sets tab. It comes from the game rather than from Global Alt Helper's item scan, and takes the place of a game set or named set whose looks it already covers. See also: Set.
+
+---
+
+## Scan set
+
+A game set or named set, built from Global Alt Helper's item scan. It is left out when a transmog set already covers its looks. See also: Set, Transmog set.
