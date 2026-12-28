@@ -135,8 +135,10 @@ local function Settings()
 	return db.community
 end
 
--- WHAT: Whether community features are on.
-function Comms.IsOn() return Settings().on ~= false end
+-- WHAT: Whether community features are on: the game runs the community and the player hasn't turned it off.
+-- WHY:  On Retail it is always off for now (#40, PRD-003 release 1), whatever the saved choice says, so no channel
+--       is joined and nothing is sent; the saved choice is kept for when Retail gets the community (#48).
+function Comms.IsOn() return ns.Game.Community() and Settings().on ~= false end
 
 -- WHAT: unpack is a global in Lua 5.1 and table.unpack in 5.3. WHY: The game runs 5.1; the tests run in fengari.
 local unpack = unpack or table.unpack
@@ -466,6 +468,8 @@ end
 -- WHY:  The one setter the Settings page and "/codex community" share (ADR-020): the chat line belongs to the slash
 --       command, so a click on the page stays quiet.
 function Comms.SetOn(on)
+	-- WHAT: Does nothing where the community doesn't run. WHY: On Retail it can't be turned on yet (#40).
+	if not ns.Game.Community() then return end
 	Settings().on = on and true or false
 	if on then Comms.Start() else Comms.Stop() end
 	Changed()
@@ -480,6 +484,8 @@ if ns.RegisterSetting then
 		help = "Join the Codex channel to find other Codex users. Off: the Codex sends nothing.",
 		get = Comms.IsOn,
 		set = Comms.SetOn,
+		-- WHAT: Left off the Settings page where the community doesn't run. WHY: It would do nothing on Retail (#40).
+		available = ns.Game.Community,
 	})
 end
 

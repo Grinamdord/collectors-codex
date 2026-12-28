@@ -418,7 +418,13 @@ Card.TODAY_TICK = 30 -- WHAT: Seconds between redraws of the calendar lines. WHY
 -- WHY:  Shown even before the set list is ready: the streak and today's goals don't need it.
 function Card.FillToday(frame)
 	local cal = ns.Calendar
-	if not cal then frame.streak:SetText(""); frame.today:SetText(""); return end
+	if not cal then
+		-- WHAT: Where the community doesn't run, the Commission line says it isn't there yet; else (a missing file)
+		--       both lines stay empty. WHY: On Retail Calendar.lua stops at load (#40, story 22).
+		frame.streak:SetText("")
+		frame.today:SetText(ns.Game.Community() and "" or ("Daily Commission: " .. ns.Game.NOT_YET))
+		return
+	end
 	local a, st = cal.Today(), cal.DB()
 	-- WHAT: The season standing after the streak (#15). WHY: PRD story 6; the streak line has room for it.
 	local season = ns.Season and ns.Season.CardLine()

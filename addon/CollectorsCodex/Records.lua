@@ -7,6 +7,10 @@
 --       finished and every piece has a real grade; records held add to the card score; records show in the Album
 --       tooltip, the set page and Wardrobe, the Here page and the Card.
 local _, ns = ...
+-- WHAT: Where the community doesn't run (Retail, for now), this file stops here and ns.Records stays unset.
+-- WHY:  PRD-003 #40: nothing is counted or shown on Retail until release 2 keeps it per realm (#47); every page and
+--       the tracker already skip a missing ns.Records, so they need no Retail checks of their own.
+if not ns.Game.Community() then return end
 local Records = {}
 ns.Records = Records
 

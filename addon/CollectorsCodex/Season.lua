@@ -6,6 +6,10 @@
 -- WHY:  PRD stories 6, 47, 48. The owner's choices (2026-12-23): grade points; Masterwork finds shared with everyone
 --       online; seasons and the Hall of Fame as views on the Community tab.
 local _, ns = ...
+-- WHAT: Where the community doesn't run (Retail, for now), this file stops here and ns.Season stays unset.
+-- WHY:  PRD-003 #40: nothing is counted or shown on Retail until release 2 keeps it per realm (#47); every page and
+--       the tracker already skip a missing ns.Season, so they need no Retail checks of their own.
+if not ns.Game.Community() then return end
 local Season = {}
 ns.Season = Season
 

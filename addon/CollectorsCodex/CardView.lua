@@ -58,6 +58,9 @@ if ns.RegisterSetting then
 		help = "Codex users asking for your card are told it's hidden, and get nothing else.",
 		get = View.IsHidden,
 		set = View.SetHidden,
+		-- WHAT: Left off the Settings page where the community doesn't run. WHY: No one can ask for a card on Retail
+		--       yet (#40).
+		available = ns.Game.Community,
 	})
 end
 

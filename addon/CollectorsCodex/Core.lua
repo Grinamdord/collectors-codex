@@ -16,6 +16,49 @@ function ns.Print(text)
 end
 
 -- ---------------------------------------------------------------------------------------------
+-- Game info (PRD-003 #40): which game this is, its max level, and what the Codex runs there
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The one place that tells Forever from Retail. Every other file asks ns.Game, never the client itself.
+-- WHY:  PRD-003: the Codex runs in both games, and one answer that tests can fake keeps the rule in one place.
+ns.Game = {}
+
+-- WHAT: The level cap on Forever. WHY: Forever is a 60-level game; its zones and sets stop there.
+ns.Game.FOREVER_MAX = 60
+
+-- WHAT: True on Retail: the client's version doesn't start with "1." (Forever reports e.g. "1.60.1").
+-- WHY:  The same rule GAH's item scan uses. No version at all (the tests, a missing call) counts as Forever, so
+--       everything stays as it was unless the game says otherwise. Asked each time, so a test can swap the version.
+function ns.Game.IsRetail()
+	local version = GetBuildInfo and (GetBuildInfo()) or nil
+	if type(version) ~= "string" then return false end
+	return version:match("^1%.") == nil
+end
+
+-- WHAT: "Retail" or "Forever". WHY: For messages that name the game.
+function ns.Game.Name() return ns.Game.IsRetail() and "Retail" or "Forever" end
+
+-- WHAT: The highest level a character can reach: 60 on Forever, the game's own cap on Retail.
+-- WHY:  Set levels and the Album's level groups go up to it (#41). On Retail it's asked live, since an expansion
+--       raises it; if the game won't say, Forever's 60 is the safe fallback.
+function ns.Game.MaxLevel()
+	if not ns.Game.IsRetail() then return ns.Game.FOREVER_MAX end
+	local max = (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion())
+		or (GetMaxPlayerLevel and GetMaxPlayerLevel())
+	return tonumber(max) or ns.Game.FOREVER_MAX
+end
+
+-- WHAT: Whether the community runs in this game: the channel, cards, records, seasons, the daily Commission.
+-- WHY:  PRD-003 release 1 is solo on Retail; release 2 (#47, #48) keeps the community per realm and turns it on.
+function ns.Game.Community() return not ns.Game.IsRetail() end
+
+-- WHAT: The line shown wherever a community feature would be on Retail. WHY: One wording everywhere (story 22).
+ns.Game.NOT_YET = "Not on Retail yet."
+
+-- WHAT: The login line on Retail. WHY: Until Retail release 1 ships (#46), says it's unfinished and solo.
+ns.Game.RETAIL_LINE = "Retail support is in progress: some parts may be missing, and the community is off on Retail for now."
+
+-- ---------------------------------------------------------------------------------------------
 -- Shared helpers (analyze-file sweep, #21-#32): small pieces every page used to write for itself
 -- ---------------------------------------------------------------------------------------------
 
@@ -142,11 +185,15 @@ end
 function ns.Setting(key) return settingsByKey[key] end
 
 -- WHAT: The registered settings in display order: by group (Sets, Community, Interface, then others by name), then
---       `order`, then label. Returns a new list each call.
--- WHY:  A copy, so the page sorting or a caller changing it can't reorder the registry itself.
+--       `order`, then label. A setting with an `available` function that returns false is left out. Returns a new
+--       list each call.
+-- WHY:  A copy, so the page sorting or a caller changing it can't reorder the registry itself. `available` lets a
+--       setting that does nothing in this game (the community ones on Retail, #40) stay off the page.
 function ns.Settings()
 	local out = {}
-	for i, s in ipairs(settingsList) do out[i] = s end
+	for _, s in ipairs(settingsList) do
+		if type(s.available) ~= "function" or s.available() then out[#out + 1] = s end
+	end
 	table.sort(out, function(a, b)
 		local ga, gb = GROUP_ORDER[a.group] or 99, GROUP_ORDER[b.group] or 99
 		if ga ~= gb then return ga < gb end
@@ -273,10 +320,21 @@ ns.RegisterSetting({
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
+-- WHAT: The /codex words that need the community. WHY: Answered with "Not on Retail yet" on Retail (#40).
+local COMMUNITY_WORDS = { community = true, commtest = true, hidecard = true, card = true, records = true,
+	today = true, post = true, unpost = true }
+
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	-- WHAT: The word after /codex, trimmed and lower-cased, and what follows it. WHY: "/codex Minimap " should work too.
 	local word, rest = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	word = word:lower()
+	-- WHAT: A community command where the community doesn't run says so and stops.
+	-- WHY:  On Retail (#40) the records, calendar and community files don't load, so Need() would wrongly say to
+	--       restart the game.
+	if COMMUNITY_WORDS[word] and not ns.Game.Community() then
+		ns.Print("/codex " .. word .. ": " .. ns.Game.NOT_YET .. " The community comes in a later version.")
+		return
+	end
 	if word == "minimap" then
 		-- WHAT: Guarded like Toggle. WHY: A missing Minimap.lua (no full restart yet) explains itself.
 		if not Need(ns.SetMinimapShown, "minimap") then return end
@@ -351,7 +409,16 @@ function CollectorsCodex_OnCompartmentLeave() if GameTooltip then GameTooltip:Hi
 -- WHY:  Before that event CollectorsCodexDB is still nil, so creating it earlier would wipe the saved copy.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(self, event, name)
+	-- WHAT: At login on Retail, one line saying Retail support isn't finished.
+	-- WHY:  PRD-003 story 2: once the .toc lists Retail (#39), a Retail player knows the gaps aren't a fault. Removed
+	--       when release 1 ships (#46).
+	if event == "PLAYER_LOGIN" then
+		self:UnregisterEvent("PLAYER_LOGIN")
+		if ns.Game.IsRetail() then ns.Print(ns.Game.RETAIL_LINE) end
+		return
+	end
 	-- WHAT: Only react to this addon's own load. WHY: ADDON_LOADED fires once for every addon.
 	if name ~= ADDON_NAME then return end
 	ns.InitDB()

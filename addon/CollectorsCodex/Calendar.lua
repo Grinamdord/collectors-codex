@@ -6,6 +6,10 @@
 --       is a zone, done by getting a set piece there; days and two-hour windows follow realm time; the hot zone is
 --       marked only (no bonus, so grades stay checkable from their inputs, story 20).
 local _, ns = ...
+-- WHAT: Where the community doesn't run (Retail, for now), this file stops here and ns.Calendar stays unset.
+-- WHY:  PRD-003 #40: nothing is counted or shown on Retail until release 2 keeps it per realm (#47); every page and
+--       the tracker already skip a missing ns.Calendar, so they need no Retail checks of their own.
+if not ns.Game.Community() then return end
 local Calendar = {}
 ns.Calendar = Calendar
 

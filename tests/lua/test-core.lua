@@ -5,9 +5,11 @@ local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
 -- WHAT: Stand-ins for the game: an event frame that keeps its handler, the clock, the slash list, chat.
-local handler, registered, frame
+-- WHAT: `registered` is the set of events the frame listens to. WHY: Core listens for its load and for login (#40).
+local handler, frame
+local registered = {}
 function CreateFrame()
-	frame = { RegisterEvent = function(_, e) registered = e end, UnregisterEvent = function(_, e) registered = nil end,
+	frame = { RegisterEvent = function(_, e) registered[e] = true end, UnregisterEvent = function(_, e) registered[e] = nil end,
 		SetScript = function(_, _, fn) handler = fn end }
 	return frame
 end
@@ -24,7 +26,7 @@ check("version set", ns.VERSION == "0.1.0")
 check("/codex registered", SLASH_COLLECTORSCODEX1 == "/codex" and type(SlashCmdList.COLLECTORSCODEX) == "function")
 check("compartment hooks exist", type(CollectorsCodex_OnCompartmentClick) == "function"
 	and type(CollectorsCodex_OnCompartmentEnter) == "function" and type(CollectorsCodex_OnCompartmentLeave) == "function")
-check("waits for its own ADDON_LOADED", registered == "ADDON_LOADED" and CollectorsCodexDB == nil)
+check("waits for its own ADDON_LOADED", registered.ADDON_LOADED and CollectorsCodexDB == nil)
 
 -- WHAT: Another addon loading does nothing; this one creates the saved data.
 handler(frame, "ADDON_LOADED", "SomeOtherAddon")
@@ -32,7 +34,7 @@ check("other addon's load ignored", CollectorsCodexDB == nil)
 handler(frame, "ADDON_LOADED", "CollectorsCodex")
 check("saved data created", type(CollectorsCodexDB) == "table" and CollectorsCodexDB.created == 5000
 	and type(CollectorsCodexDB.window) == "table" and CollectorsCodexDB.version == "0.1.0")
-check("stops listening after its load", registered == nil)
+check("stops listening after its load", registered.ADDON_LOADED == nil)
 
 -- WHAT: After a /reload the game hands back the saved table; nothing in it is reset.
 CollectorsCodexDB = { created = 1234, window = { page = "roster" }, version = "0.0.9", other = { kept = true } }
@@ -284,5 +286,64 @@ check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")
 ns.Tracker = nil
 SlashCmdList.COLLECTORSCODEX("tracktest")
 check("a missing file says to restart", printed[#printed]:find("the tracker file didn't load; restart the game fully.", 1, true))
+
+-- ---------------------------------------------------------------------------------------------
+-- Game info (PRD-003 #40): Forever or Retail, the max level, and the community switched off on Retail
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: No version (the tests so far) counts as Forever. WHY: Nothing changes unless the game says it's Retail.
+check("no game version counts as Forever", ns.Game.IsRetail() == false and ns.Game.Name() == "Forever"
+	and ns.Game.MaxLevel() == 60 and ns.Game.Community() == true)
+function GetBuildInfo() return "1.60.1", "1", "Dec 1 2026", 11509 end
+GetMaxLevelForPlayerExpansion = function() return 80 end
+check("Forever's version is Forever, capped at 60 whatever the game's call says", ns.Game.IsRetail() == false
+	and ns.Game.MaxLevel() == 60 and ns.Game.Community() == true)
+function GetBuildInfo() return "12.0.7", "1", "Dec 1 2026", 120007 end
+check("a 12.x version is Retail, with the game's max level and no community", ns.Game.IsRetail() == true
+	and ns.Game.Name() == "Retail" and ns.Game.MaxLevel() == 80 and ns.Game.Community() == false)
+GetMaxLevelForPlayerExpansion = nil
+GetMaxPlayerLevel = function() return 70 end
+check("Retail falls back to the older max-level call", ns.Game.MaxLevel() == 70)
+GetMaxPlayerLevel = nil
+check("Retail with no max-level call falls back to 60", ns.Game.MaxLevel() == 60)
+
+-- WHAT: The login line on Retail, once. WHY: Story 2: Retail players know the gaps are expected.
+local before = #printed
+handler(frame, "PLAYER_LOGIN")
+check("Retail login prints the in-progress line", #printed == before + 1
+	and printed[#printed]:find("Retail support is in progress", 1, true), printed[#printed])
+check("stops listening for login", registered.PLAYER_LOGIN == nil)
+
+-- WHAT: Community commands on Retail say "Not on Retail yet" instead of "restart the game". WHY: Their files stop
+--       loading on Retail, so Need() would give the wrong reason.
+ns.Records, ns.Calendar, ns.Community = nil, nil, nil
+local allSay = true
+for _, w in ipairs({ "community", "commtest", "hidecard", "card Someone", "records", "today", "post hi", "unpost" }) do
+	SlashCmdList.COLLECTORSCODEX(w)
+	local line = printed[#printed]
+	if not (line:find("Not on Retail yet.", 1, true) and not line:find("restart", 1, true)) then allSay = false end
+end
+check("community commands on Retail say Not on Retail yet", allSay, printed[#printed])
+
+-- WHAT: A setting can say it doesn't apply here; it's left off the list. WHY: The Settings page hides it (#40).
+ns.RegisterSetting({ key = "t.retailOff", group = "Community", kind = "toggle", label = "Off here",
+	get = function() return true end, set = function() end, available = ns.Game.Community })
+local seen = false
+for _, s in ipairs(ns.Settings()) do if s.key == "t.retailOff" then seen = true end end
+check("a setting not available here is left off the list on Retail", not seen)
+function GetBuildInfo() return "1.60.1" end
+seen = false
+for _, s in ipairs(ns.Settings()) do if s.key == "t.retailOff" then seen = true end end
+check("the same setting is listed on Forever", seen)
+check("a Forever login prints nothing", (function()
+	local n = #printed
+	local h = handler
+	-- WHAT: A fresh Core, to see its login on Forever. WHY: The first one has already handled its login.
+	assert(loadfile(ADDON_FILE))("CollectorsCodex", {})
+	handler(frame, "PLAYER_LOGIN")
+	handler = h
+	return #printed == n
+end)())
+GetBuildInfo = nil
 
 Test.Done()

@@ -241,7 +241,7 @@ The `.toc` lists Forever's and Retail's interface numbers only. Classic, TBC, Wr
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
 | ⬜ | 001 | [#39](https://github.com/Grinamdord/collectors-codex/issues/39) | Check Retail and Forever facts in game, and set the .toc Interface line | — |
-| ⬜ | 002 | [#40](https://github.com/Grinamdord/collectors-codex/issues/40) | Game info, and Retail runs in solo mode | — |
+| ✅ | 002 | [#40](https://github.com/Grinamdord/collectors-codex/issues/40) | Game info, and Retail runs in solo mode | — |
 | ⬜ | 003 | [#41](https://github.com/Grinamdord/collectors-codex/issues/41) | Levels up to the game's max level | [#40](https://github.com/Grinamdord/collectors-codex/issues/40) |
 | ⬜ | 004 | [#42](https://github.com/Grinamdord/collectors-codex/issues/42) | Transmog sets in the set list, merged with scan sets | [#39](https://github.com/Grinamdord/collectors-codex/issues/39), [#40](https://github.com/Grinamdord/collectors-codex/issues/40) |
 | ⬜ | 005 | [#43](https://github.com/Grinamdord/collectors-codex/issues/43) | Expansion filter in the Album | [#42](https://github.com/Grinamdord/collectors-codex/issues/42) |
