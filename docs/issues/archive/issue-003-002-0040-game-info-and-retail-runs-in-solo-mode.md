@@ -1,6 +1,6 @@
 # Issue #40: PRD-003: Game info, and Retail runs in solo mode
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 002
