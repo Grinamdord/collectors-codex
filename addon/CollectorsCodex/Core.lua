@@ -59,6 +59,143 @@ ns.Game.NOT_YET = "Not on Retail yet."
 ns.Game.RETAIL_LINE = "Retail support is in progress: some parts may be missing, and the community is off on Retail for now."
 
 -- ---------------------------------------------------------------------------------------------
+-- Game report (PRD-003 #39): /codex gameinfo, the facts the Retail work is built on
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The equipment slots tried for a set's pieces, head to feet. WHY: GetSourcesForSlot asks one slot at a time;
+--       the first slot that answers shows the call's shape, and every gear set has at least one of these.
+local REPORT_SLOTS = { 1, 3, 5, 6, 7, 8, 9, 10, 15 }
+
+-- WHAT: Finds a game function from its "C_Library.Function" name, or nil. WHY: A call missing in one game is an
+--       answer for the report, not an error.
+local function FindCall(path)
+	local lib, name = path:match("^([%w_]+)%.([%w_]+)$")
+	local t = lib and _G[lib]
+	return type(t) == "table" and type(t[name]) == "function" and t[name] or nil
+end
+
+-- WHAT: True when a value, or a value up to two tables down, is one of 12.x's secret values.
+-- WHY:  PRD-003 story 40: the Codex must not read or keep secret values. issecretvalue only exists on 12.x clients;
+--       where it's missing nothing is secret.
+local function HasSecret(value, depth)
+	if type(issecretvalue) ~= "function" then return false end
+	if issecretvalue(value) then return true end
+	if type(value) == "table" and (depth or 0) < 2 then
+		for k, v in pairs(value) do
+			if HasSecret(k, (depth or 0) + 1) or HasSecret(v, (depth or 0) + 1) then return true end
+		end
+	end
+	return false
+end
+
+-- WHAT: Tries one call, notes what happened ("works", "missing", "error: ..." or "secret value"), and returns its first
+--       result when it worked. WHY: pcall, so a call that errors in one game still leaves the rest of the report.
+local function TryCall(report, path, ...)
+	-- WHAT: The first try of each call keeps its place in the printed order. WHY: Later tries (more slots) update it.
+	if not report.calls[path] then report.order[#report.order + 1] = path end
+	local fn = FindCall(path)
+	if not fn then report.calls[path] = "missing"; return nil end
+	local ok, result = pcall(fn, ...)
+	if not ok then report.calls[path] = "error: " .. tostring(result); return nil end
+	if HasSecret(result) then report.calls[path] = "secret value"; return nil end
+	report.calls[path] = "works"
+	return result
+end
+
+-- WHAT: A table's plain fields as one sorted "key=value" line, long text cut short; "" for anything else.
+-- WHY:  Shows which fields a call returns (the reader in #42 is built on them) in one saved string, not a copy of
+--       the game's table.
+local function FieldLine(t)
+	if type(t) ~= "table" then return "" end
+	local parts = {}
+	for k, v in pairs(t) do
+		local kind = type(v)
+		if kind == "string" then v = #v > 30 and (v:sub(1, 30) .. "...") or v end
+		if kind == "string" or kind == "number" or kind == "boolean" then
+			parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
+		elseif kind == "table" then
+			parts[#parts + 1] = tostring(k) .. "={...}"
+		end
+	end
+	table.sort(parts)
+	return table.concat(parts, ", ")
+end
+
+-- WHAT: How many entries a list has, or 0. WHY: A call that worked may still return nil for "nothing".
+local function Count(list) return type(list) == "table" and #list or 0 end
+
+-- WHAT: Builds the game report: the game, version, build, interface number and max level, then whether each
+--       transmog-set call the set reader needs exists and works, tried on the first set the game lists.
+-- WHY:  PRD-003 #39 records these per game before #42 builds the reader on them; saved, so the answers can be read
+--       from the saved data after logout instead of copied from chat.
+function ns.Game.Report()
+	local version, build, _, interface
+	if type(GetBuildInfo) == "function" then version, build, _, interface = GetBuildInfo() end
+	local report = { game = ns.Game.Name(), version = version, build = build, interface = interface,
+		maxLevel = ns.Game.MaxLevel(), calls = {}, order = {} }
+	local sets = TryCall(report, "C_TransmogSets.GetAllSets")
+	report.sets = Count(sets)
+	report.baseSets = Count(TryCall(report, "C_TransmogSets.GetBaseSets"))
+	local first = type(sets) == "table" and sets[1] or nil
+	local setID = type(first) == "table" and first.setID or nil
+	-- WHAT: With no set to try them on, the per-set calls aren't tried. WHY: The count above already says why.
+	if not setID then return report end
+	report.firstSet = FieldLine(first)
+	report.setInfo = FieldLine(TryCall(report, "C_TransmogSets.GetSetInfo", setID))
+	report.variants = Count(TryCall(report, "C_TransmogSets.GetVariantSets", first.baseSetID or setID))
+	local primary = TryCall(report, "C_TransmogSets.GetSetPrimaryAppearances", setID)
+	report.primary = Count(primary)
+	report.primaryFields = FieldLine(type(primary) == "table" and primary[1] or nil)
+	local sources = TryCall(report, "C_TransmogSets.GetAllSourceIDs", setID)
+	report.sources = Count(sources)
+	-- WHAT: The first slot with pieces shows what GetSourcesForSlot returns. WHY: Most sets skip some slots.
+	for _, slot in ipairs(REPORT_SLOTS) do
+		local list = TryCall(report, "C_TransmogSets.GetSourcesForSlot", setID, slot)
+		if Count(list) > 0 then report.slotFields = FieldLine(list[1]); break end
+	end
+	-- WHAT: One piece's source: from the source list, else from the first primary appearance.
+	-- WHY:  GetSourceInfo gives the item number, slot, look and quality each piece needs (PRD-003, the reader).
+	local sourceID = type(sources) == "table" and sources[1]
+		or (type(primary) == "table" and type(primary[1]) == "table" and primary[1].appearanceID) or nil
+	if sourceID then report.sourceFields = FieldLine(TryCall(report, "C_TransmogCollection.GetSourceInfo", sourceID)) end
+	return report
+end
+
+-- WHAT: The report as chat lines, in the order it was built. WHY: One place for the wording; the tests read it too.
+function ns.Game.ReportLines(report)
+	local lines = {
+		("gameinfo: %s %s (build %s), interface %s, max level %s."):format(report.game, tostring(report.version),
+			tostring(report.build), tostring(report.interface), tostring(report.maxLevel)),
+		("Transmog sets: %d (base sets %d)."):format(report.sets, report.baseSets),
+	}
+	for _, path in ipairs(report.order) do lines[#lines + 1] = path .. ": " .. report.calls[path] end
+	-- WHAT: The fields each call returned, when it returned any. WHY: What the set reader (#42) can read from it.
+	local fields = { { "First set", report.firstSet }, { "GetSetInfo", report.setInfo },
+		{ "Primary appearance", report.primaryFields }, { "Slot source", report.slotFields },
+		{ "Source info", report.sourceFields } }
+	for _, f in ipairs(fields) do
+		if f[2] and f[2] ~= "" then lines[#lines + 1] = f[1] .. ": " .. f[2] end
+	end
+	if report.primary then
+		lines[#lines + 1] = ("First set: %d variants, %d primary appearances, %d sources."):format(report.variants or 0,
+			report.primary, report.sources or 0)
+	end
+	return lines
+end
+
+-- WHAT: /codex gameinfo: prints the report and saves it under this game's name in the saved data.
+-- WHY:  The owner runs it once in each game; the saved copy is read after logout (#39). Each run replaces the last.
+function ns.Game.ShowReport()
+	local report = ns.Game.Report()
+	report.at = time and time() or nil
+	local db = ns.InitDB()
+	db.gameinfo = db.gameinfo or {}
+	db.gameinfo[report.game] = report
+	for _, line in ipairs(ns.Game.ReportLines(report)) do ns.Print(line) end
+	ns.Print("Saved; it's written to the saved data at logout or /reload.")
+end
+
+-- ---------------------------------------------------------------------------------------------
 -- Shared helpers (analyze-file sweep, #21-#32): small pieces every page used to write for itself
 -- ---------------------------------------------------------------------------------------------
 
@@ -316,7 +453,7 @@ ns.RegisterSetting({
 --       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
---       down.
+--       down, "/codex gameinfo" prints and saves the game report (#39).
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
@@ -385,6 +522,9 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		local _, line
 		if word == "post" then _, line = ns.Community.Post(rest, zone) else _, line = ns.Community.Unpost() end
 		ns.Print(line)
+	elseif word == "gameinfo" then
+		-- WHAT: The game report (#39). WHY: Works in both games, so it isn't one of the community words.
+		ns.Game.ShowReport()
 	elseif word == "testpopup" then
 		-- WHAT: Shows a sample set-progress popup. WHY: Its look can be checked without learning a set piece first.
 		if Need(ns.Toast, "popup") then ns.Toast.Preview() end

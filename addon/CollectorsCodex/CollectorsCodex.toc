@@ -1,4 +1,4 @@
-## Interface: 11509, 16001, 20506, 30405, 38002, 40402, 50504, 120105, 120107
+## Interface: 16001, 120107
 ## Title: Collector's Codex
 ## IconTexture: Interface/AddOns/CollectorsCodex/media/icon
 ## Category-enUS: Collections
@@ -11,8 +11,10 @@
 ## AddonCompartmentFuncOnEnter: CollectorsCodex_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: CollectorsCodex_OnCompartmentLeave
 
-# WHAT: Interface list copied from Global Alt Helper's .toc (itself copied from AllTheThings').
-# WHY:  The Codex needs both addons, so it only has to load where they load; a matching list avoids "out of date" flags.
+# WHAT: Interface numbers: Forever (16001, client 1.60.1) and Retail (120107, client 12.1.7) only, as /codex gameinfo
+#       reported in each game (PRD-003 #39).
+# WHY:  The Codex runs on those two games; the Classic, TBC, Wrath, Cata and MoP numbers were dropped. A new game patch
+#       with a new number needs this line raised, or the game lists the Codex as out of date.
 # WHAT: IconTexture is the addon's own icon (media/icon.tga, built from art/icon.svg by tools/build-art.ps1).
 # WHY:  Shown in the AddOns list and the AddOns menu instead of the game's blank icon.
 # WHAT: Dependencies makes the game refuse to load the Codex without ATT and GAH, and load it after them.

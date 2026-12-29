@@ -240,7 +240,7 @@ The `.toc` lists Forever's and Retail's interface numbers only. Classic, TBC, Wr
 
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
-| ⬜ | 001 | [#39](https://github.com/Grinamdord/collectors-codex/issues/39) | Check Retail and Forever facts in game, and set the .toc Interface line | — |
+| ✅ | 001 | [#39](https://github.com/Grinamdord/collectors-codex/issues/39) | Check Retail and Forever facts in game, and set the .toc Interface line | — |
 | ✅ | 002 | [#40](https://github.com/Grinamdord/collectors-codex/issues/40) | Game info, and Retail runs in solo mode | — |
 | ⬜ | 003 | [#41](https://github.com/Grinamdord/collectors-codex/issues/41) | Levels up to the game's max level | [#40](https://github.com/Grinamdord/collectors-codex/issues/40) |
 | ⬜ | 004 | [#42](https://github.com/Grinamdord/collectors-codex/issues/42) | Transmog sets in the set list, merged with scan sets | [#39](https://github.com/Grinamdord/collectors-codex/issues/39), [#40](https://github.com/Grinamdord/collectors-codex/issues/40) |
@@ -311,10 +311,26 @@ None. There are no open issues to group or merge.
 
 ## Further Notes
 
-- **To check in game early, because they change the plan:**
-  - Forever's interface number (the current list's 12.x numbers or another one);
-  - whether Forever's Sets tab has any transmog sets;
-  - the exact transmog-set calls available under 12.x.
+- **Checked in game (#39, 2026-12-29, with `/codex gameinfo`):**
+  - **Interface numbers:** Forever 16001 (client 1.60.1.71619); Retail 120107 (client 12.1.7.71586). The `.toc` lists
+    these two only. Retail's max level is 90.
+  - **Forever has no Sets tab** in Collections. Its transmog-set API is there, but `GetAllSets` lists one set only: a
+    cosmetic set from a later expansion, hidden until collected, with no base sets. So the reader should leave out a set
+    that is hidden until collected and not collected, as the Sets tab does. On Forever that leaves no transmog sets, and
+    the set list stays exactly the scan sets.
+  - **Retail:** `GetAllSets` lists 3,518 sets. `GetBaseSets` gives 167, and `GetVariantSets` on the first set's base
+    gave none: both seem to cover only the logged-in character's class. So the reader should take every set from
+    `GetAllSets` and group variants by their `baseSetID`.
+  - **Calls:** `C_TransmogSets.GetAllSets`, `GetBaseSets`, `GetSetInfo`, `GetVariantSets`,
+    `GetSetPrimaryAppearances`, `GetAllSourceIDs`, `GetSourcesForSlot` and `C_TransmogCollection.GetSourceInfo` all
+    exist and work on both games under 12.x. None returned a secret value.
+  - **What they give:**
+    - A set has `setID`, `baseSetID`, `name`, `label`, `description` (the variant, e.g. "Combatant I"), `expansionID`,
+      `classMask`, `requiredFaction`, `patchID`, `uiOrder`, `collected` and `hiddenUntilCollected`. It has no level, so
+      a set's level comes from its pieces' items.
+    - A piece's source has `sourceID`, `itemID`, `invType` (slot), `visualID` (look), `isCollected` and `sourceType`.
+      No quality was returned, so quality comes from the item.
+    - Primary appearances are `{ appearanceID, collected }`, where `appearanceID` is a source number.
 - **Retail scan size:**
   - On Retail, GAH's item scan reads every item ATT knows, many times Forever's ~11,000.
   - If one set build takes too long in one frame, the build is spread over several frames. The Album shows

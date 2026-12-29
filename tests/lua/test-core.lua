@@ -344,6 +344,53 @@ check("a Forever login prints nothing", (function()
 	handler = h
 	return #printed == n
 end)())
+
+-- WHAT: The game report with no transmog-set API: every call is "missing" and no set is counted.
+-- WHY:  #39: the report must answer in a game that lacks the calls, not error.
+function GetBuildInfo() return "1.60.1", "71619", "Dec 1 2026", 11509 end
+local r = ns.Game.Report()
+check("game report names the game, version, build, interface and max level", r.game == "Forever"
+	and r.version == "1.60.1" and r.build == "71619" and r.interface == 11509 and r.maxLevel == 60)
+check("game report with no transmog API says missing and counts no sets", r.sets == 0
+	and r.calls["C_TransmogSets.GetAllSets"] == "missing" and r.calls["C_TransmogSets.GetBaseSets"] == "missing"
+	and r.calls["C_TransmogSets.GetSetInfo"] == nil)
+
+-- WHAT: A faked Retail transmog API: two sets, one call that errors, one that returns a secret value.
+-- WHY:  The report counts the sets, tries the per-set calls on the first, and survives an error or a secret value.
+function GetBuildInfo() return "12.1.7", "71586", "Dec 1 2026", 120107 end
+function GetMaxLevelForPlayerExpansion() return 90 end
+local SECRET = {}
+function issecretvalue(v) return v == SECRET end
+C_TransmogSets = {
+	GetAllSets = function() return { { setID = 7, baseSetID = 5, name = "Test Set", expansionID = 9 }, { setID = 8 } } end,
+	GetBaseSets = function() return { { setID = 5 } } end,
+	GetSetInfo = function(id) return { setID = id, name = "Test Set" } end,
+	GetVariantSets = function(id) return id == 5 and { { setID = 7 }, { setID = 8 } } or {} end,
+	GetSetPrimaryAppearances = function() return { { appearanceID = 301, collected = false } } end,
+	GetAllSourceIDs = function() error("not on this client") end,
+	GetSourcesForSlot = function(_, slot) return slot == 5 and { { sourceID = 301, itemID = 1001 } } or {} end,
+}
+C_TransmogCollection = { GetSourceInfo = function() return SECRET end }
+r = ns.Game.Report()
+check("game report on Retail counts sets and base sets", r.game == "Retail" and r.interface == 120107
+	and r.maxLevel == 90 and r.sets == 2 and r.baseSets == 1)
+check("game report tries the per-set calls on the first set", r.calls["C_TransmogSets.GetSetInfo"] == "works"
+	and r.variants == 2 and r.primary == 1 and r.firstSet:find("setID=7", 1, true)
+	and r.calls["C_TransmogSets.GetSourcesForSlot"] == "works" and r.slotFields:find("itemID=1001", 1, true))
+check("a call that errors is noted, not raised", (r.calls["C_TransmogSets.GetAllSourceIDs"] or ""):find("^error: ")
+	~= nil, r.calls["C_TransmogSets.GetAllSourceIDs"])
+check("a secret value is noted and not kept", r.calls["C_TransmogCollection.GetSourceInfo"] == "secret value"
+	and (r.sourceFields or "") == "")
+
+-- WHAT: /codex gameinfo prints the report and saves it under the game's name. WHY: Read after logout (#39).
+before = #printed
+SlashCmdList.COLLECTORSCODEX("gameinfo")
+check("/codex gameinfo prints the report", #printed > before + 3
+	and printed[before + 1]:find("gameinfo: Retail 12.1.7 (build 71586), interface 120107", 1, true), printed[before + 1])
+check("/codex gameinfo saves the report under the game", CollectorsCodexDB.gameinfo
+	and CollectorsCodexDB.gameinfo.Retail and CollectorsCodexDB.gameinfo.Retail.sets == 2
+	and CollectorsCodexDB.gameinfo.Retail.at == now)
+C_TransmogSets, C_TransmogCollection, issecretvalue, GetMaxLevelForPlayerExpansion = nil, nil, nil, nil
 GetBuildInfo = nil
 
 Test.Done()
