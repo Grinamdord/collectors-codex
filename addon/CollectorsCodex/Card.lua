@@ -351,6 +351,9 @@ local function Build(frame)
 	frame.records:SetPoint("TOPRIGHT", -6, -40)
 	frame.records:SetWidth(400)
 	frame.records:SetJustifyH("RIGHT")
+	-- WHAT: The records line never wraps. WHY: A second line lay on top of the streak line (#51); Records.HeldText
+	--       already cuts the names to fit, this keeps one line even for one very long set name.
+	frame.records:SetWordWrap(false)
 	-- WHAT: The daily streak and today's goals under the records line (#13). WHY: PRD stories 7, 44, 45.
 	frame.streak = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	frame.streak:SetPoint("TOPRIGHT", -6, -56)

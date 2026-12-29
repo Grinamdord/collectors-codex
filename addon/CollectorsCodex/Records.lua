@@ -103,16 +103,26 @@ function Records.Held(sets, acct)
 	return list
 end
 
--- WHAT: The Card's line: "Realm records held: 3 · Alpha, Beta, Gamma" (names cut to fit), or "none yet".
--- WHY:  The Card has one line of room for records; the count matters more than every name.
+-- WHAT: The Card's line: "Realm records held: 5 · Alpha, Beta, +3 more", at most `maxLen` characters (default
+--       HELD_LEN), or "none yet". The first name always shows; the count is always the full total.
+-- WHY:  The Card has one line of room for records (#51: a longer line wrapped onto the streak line); the count
+--       matters more than every name, and "+N more" says how many were left out.
+Records.HELD_LEN = 70 -- WHAT: About 400 pixels of the Card's small font. WHY: The records line is 400 wide.
 function Records.HeldText(held, maxLen)
 	if #held == 0 then return "Realm records held: none yet" end
-	local line = "Realm records held: " .. #held .. DOT
+	maxLen = maxLen or Records.HELD_LEN
+	local line, shown = "Realm records held: " .. #held .. DOT, 0
 	for i, rec in ipairs(held) do
 		local part = (i > 1 and ", " or "") .. rec.name
-		if #line + #part > (maxLen or 110) then return line .. (i > 1 and ", ..." or "...") end
-		line = line .. part
+		-- WHAT: Room left for this name plus the "+N more" still needed after it. WHY: The tail must fit too, so the
+		--       line never ends up longer than maxLen once it is added.
+		local rest = #held - i
+		local tail = rest > 0 and (", +" .. rest .. " more") or ""
+		if i > 1 and #line + #part + #tail > maxLen then break end
+		line, shown = line .. part, i
 	end
+	-- WHAT: Names that didn't fit, as a count. WHY: The full list stays on the Records page.
+	if shown < #held then line = line .. ", +" .. (#held - shown) .. " more" end
 	return line
 end
 

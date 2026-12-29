@@ -90,8 +90,26 @@ check("held line", R.HeldText(held) == "Realm records held: 2 \194\183 Alpha, Be
 check("held line, none", R.HeldText({}) == "Realm records held: none yet")
 local many = {}
 for i = 1, 30 do many[i] = { name = "Some Long Set Name " .. i } end
-local long = R.HeldText(many, 110)
-check("held line cut to fit", #long <= 115 and long:sub(-3) == "...", long)
+-- WHAT: 30 records on the Card's line (#51). WHY: The line must stay one line long, end "+N more", and still count 30.
+local long = R.HeldText(many)
+local shownNames = select(2, long:gsub("Some Long Set Name", ""))
+local more = tonumber(long:match(", %+(%d+) more$"))
+check("held line cut to fit", #long <= R.HELD_LEN, long)
+check("held line ends +N more", more ~= nil, long)
+check("held line keeps the full count", long:find("held: 30 ", 1, true) ~= nil and shownNames + (more or 0) == 30, long)
+check("held line shows at least one name", shownNames >= 1, long)
+-- WHAT: Every length from 20 to 130 with three names. WHY: The "+N more" tail must always fit, whatever the cut
+--       point; only a line holding just the first name (always shown) may run over.
+local three = { { name = "Alpha Set" }, { name = "Beta Set" }, { name = "Gamma Set" } }
+local fits = true
+for n = 20, 130 do
+	local t = R.HeldText(three, n)
+	local m = tonumber(t:match("%+(%d+) more$")) or 0
+	local names = select(2, t:gsub("%a+ Set", ""))
+	if (#t > n and names > 1) or names + m ~= 3 then fits = false end
+end
+check("held line fits at every length", fits)
+check("held line, all fit", R.HeldText(three) == "Realm records held: 3 \194\183 Alpha Set, Beta Set, Gamma Set")
 
 -- ---------------------------------------------------------------------------------------------
 -- Packing and unpacking
