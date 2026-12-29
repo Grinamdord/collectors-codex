@@ -45,6 +45,17 @@ check("nothing says collected", owned(50) == false)
 check("an ATT group that errors is skipped", owned(60) == false)
 check("ATT's item list fetched once per checker", lookups == 1)
 
+-- WHAT: A transmog-set piece asks about its own source (#42). WHY: Item 10 is owned (source 510), but another look of
+--       the same item (source 7000) isn't.
+AllTheThings.AccountUniqueSources = { [7001] = 1 }
+owned = Att.Checker()
+local own, shared = owned(10, 7000)
+check("a source is checked by itself, not by its item", own == false and shared == false)
+own, shared = owned(10, 7001)
+check("a source ATT counts through a shared look", own == false and shared == true)
+check("a source ATT or the game has", owned(10, 9020) == true and owned(99, 510) == true)
+check("a source ATT stored as 0 isn't collected", owned(10, 9030) == false)
+
 -- WHAT: No ATT and no transmog API at all: never collected, never an error.
 AllTheThings, ATTAccountWideData, C_TransmogCollection = nil, nil, nil
 local bare = Att.Checker()

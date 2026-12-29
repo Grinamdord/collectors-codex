@@ -249,4 +249,21 @@ check("a failing hook doesn't stop the handshake", pcall(C.OnMessage, "CCodex", 
 local report = R.Report()
 check("report counts held and known records", report:find("^you hold 1 of 3 realm records known: Alpha%.$"), report)
 
+-- WHAT: A scan set a transmog set replaced: its record moves to the new key (#42).
+do
+	local tm = { key = "tmog:5", name = "Game Name", pieces = {} }
+	local sets = { ["set:77"] = { key = "set:77", name = "Old", g = 80, holder = "H", acct = "mine", at = 5 } }
+	check("a replaced set's record moves to the transmog set", R.MoveReplaced(sets, { ["set:77"] = tm }) == true
+		and sets["set:77"] == nil and sets["tmog:5"].g == 80 and sets["tmog:5"].name == "Game Name" and sets["tmog:5"].at == 5)
+	check("nothing left to move", R.MoveReplaced(sets, { ["set:77"] = tm }) == false and R.MoveReplaced(sets, nil) == false)
+	sets["set:77"] = { key = "set:77", name = "Old", g = 70, holder = "O", acct = "other", at = 1 }
+	R.MoveReplaced(sets, { ["set:77"] = tm })
+	check("the better record is kept when both exist", sets["tmog:5"].g == 80 and sets["set:77"] == nil)
+	R.DB().sets["set:77"] = { key = "set:77", name = "Old", g = 80, holder = "H", acct = "mine", at = 5 }
+	cat.replaced = { ["set:77"] = tm }
+	R.Update()
+	check("an update moves them", R.DB().sets["set:77"] == nil and R.DB().sets["tmog:5"].g == 80)
+	cat.replaced = nil
+end
+
 Test.Done()

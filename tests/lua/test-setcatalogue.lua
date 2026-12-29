@@ -141,4 +141,51 @@ check("recount asks each item once", not dup)
 scout = find(cat, "Scout's")
 check("recount: newly collected gloves add to the look already owned through another item", scout.collected == 2, scout.collected)
 
+-- ---------------------------------------------------------------------------------------------
+-- The merge with transmog sets (#42)
+-- ---------------------------------------------------------------------------------------------
+do
+	local Cat = ns.SetCatalogue
+	-- WHAT: A set of one piece per look; `ids` gives the item numbers (default: the look's own number).
+	local function mk(key, setID, looks, ids, k)
+		local pieces = {}
+		for i, ap in ipairs(looks) do
+			pieces[i] = { id = ids and ids[i] or ap, n = "P" .. ap, e = "HEAD", c = 4, sc = 1, il = 20, rl = 15, ap = ap, k = k or 0 }
+		end
+		return { key = key, setID = setID, name = key, pieces = pieces, total = #looks, collected = 0 }
+	end
+	local ring = { key = "set:9", name = "set:9", pieces = { { id = 90, n = "Ring", e = "FINGER", c = 4, sc = 0 } } }
+	local function scan(...) return { sets = { ... }, have = {}, mode = "looks", minPieces = 3 } end
+	local function keys(cat) local t = {}; for i, s in ipairs(cat.sets) do t[i] = s.key end; return table.concat(t, ",") end
+	local full, partly = mk("set:1", 1, { 1, 2 }), mk("set:2", 2, { 2, 3, 9 })
+	local a, b = mk("tmog:5", 5, { 1, 2, 3 }), mk("tmog:6", 6, { 1, 2, 4 })
+
+	local cat = scan(full, partly, ring)
+	check("merge: no transmog sets leaves the catalogue as it is", Cat.Merge(cat, {}) == cat and Cat.Merge(cat, nil) == cat)
+	local m = Cat.Merge(cat, { a, b })
+	check("merge: covered set removed, partly overlapping and look-less ones stay", keys(m) == "set:2,set:9,tmog:5,tmog:6", keys(m))
+	local m2 = Cat.Merge(scan(ring, partly, full), { b, a })
+	check("merge: input order doesn't change the result", keys(m2) == keys(m) and m.replaced["set:1"].key == "tmog:5"
+		and m2.replaced["set:1"].key == "tmog:5" and m.replaced["set:2"] == nil)
+	check("merge: the inputs aren't changed", #cat.sets == 3 and a.quality == nil and cat.replaced == nil)
+
+	-- WHAT: Two covered sets with other items for the same looks. WHY: The collected item (the graded one) must win,
+	--       then the lowest number, whichever set comes first.
+	local x, y = mk("set:3", 3, { 1, 2 }, { 301, 302 }, 0), mk("set:4", 4, { 1, 2 }, { 401, 299 }, 0)
+	y.pieces[1].k = 2
+	local function ids(c)
+		local t = {}
+		for _, p in ipairs(c.sets[1].pieces) do t[#t + 1] = p.ap .. "=" .. p.id end
+		table.sort(t)
+		return table.concat(t, ",")
+	end
+	local one, two = ids(Cat.Merge(scan(x, y), { a })), ids(Cat.Merge(scan(y, x), { a }))
+	check("merge: a replaced set's own item stands for its look", one == "1=401,2=299,3=3", one)
+	check("merge: the same items in either order", one == two, two)
+	local owned = mk("tmog:7", 7, { 1, 2 })
+	owned.armor = 4
+	local c = Cat.Merge({ sets = {}, have = { [1] = true }, mode = "looks", minPieces = 3 }, { owned }).sets[1]
+	check("merge: a look owned through another item counts; the class's armour wins", c.collected == 1 and c.armor == 4)
+end
+
 Test.Done()

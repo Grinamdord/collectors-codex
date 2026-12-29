@@ -322,6 +322,14 @@ local function namedSets(stem, members, sets, mode)
 	end
 end
 
+-- WHAT: Sorted by name, case-insensitive, then key. WHY: A stable, readable default order for the Album, the same
+--       for the scan sets alone and after the merge.
+local function byName(a, b)
+	local la, lb = a.name:lower(), b.name:lower()
+	if la ~= lb then return la < lb end
+	return a.key < b.key
+end
+
 -- WHAT: Builds every set from GAH's saved items ({ [itemID] = record }).
 -- `opts` = { mode = "looks" | "items", minPieces = number }.
 -- Returns { sets = list sorted by name, have = { [appearance] = true } (looks collected anywhere, for Recount) }.
@@ -391,25 +399,108 @@ function Catalogue.Build(items, opts)
 	for _, s in ipairs(sets) do
 		if s.bonus or #s.pieces >= minPieces then kept[#kept + 1] = s end
 	end
-	-- WHAT: Sorted by name, case-insensitive, then key. WHY: A stable, readable default order for the Album.
-	table.sort(kept, function(a, b)
-		local la, lb = a.name:lower(), b.name:lower()
-		if la ~= lb then return la < lb end
-		return a.key < b.key
-	end)
+	table.sort(kept, byName)
 	return { sets = kept, have = have, mode = mode, minPieces = minPieces }
 end
 
--- WHAT: Re-checks pieces not yet collected with `isOwned(itemID)` (the live ATT check) and recounts every set.
+-- WHAT: The looks (appearance numbers) of a set's pieces, as { [look] = true }, and how many there are.
+-- WHY:  The merge compares sets by look only; the count tells a set with no looks (rings, trinkets) apart.
+local function looksOf(s)
+	local looks, n = {}, 0
+	for _, p in ipairs(s.pieces) do
+		if hasLook(p) and not looks[p.ap] then looks[p.ap] = true; n = n + 1 end
+	end
+	return looks, n
+end
+
+-- WHAT: True when every look in `looks` is also in `other`. WHY: The one fixed "covers" rule (ADR-021): appearance
+--       numbers only, never names, so every client with the same game data gives the same answer.
+local function within(looks, other)
+	for ap in pairs(looks) do if not other[ap] then return false end end
+	return true
+end
+
+-- WHAT: The better scan piece to stand for a look: the more collected one, then the lowest item number.
+-- WHY:  The collected piece is the one with a grade; the item number makes ties the same in any input order.
+local function betterPiece(a, b)
+	if not b then return true end
+	if (a.k or -1) ~= (b.k or -1) then return (a.k or -1) > (b.k or -1) end
+	return a.id < b.id
+end
+
+-- WHAT: Merges transmog sets (from TransmogSets.Read) into a built catalogue: a scan set whose looks are all in one
+--       transmog set is left out. Returns a new catalogue; its `replaced` maps each left-out set's key to the transmog
+--       set that took its place (the lowest set number when several cover it). The inputs aren't changed; without
+--       transmog sets the catalogue comes back as it is.
+-- WHY:  ADR-021: a set the game lists shows once, under the game's name. Kept apart from Build so the --real check can
+--       still compare the scan sets alone with GAH's web/sets.js.
+function Catalogue.Merge(cat, tmogSets)
+	if not tmogSets or #tmogSets == 0 then return cat end
+	-- WHAT: Each transmog set's looks, and the transmog sets holding each look.
+	-- WHY:  A scan set is then compared only with sets sharing its first look, not with all of Retail's 3,500.
+	local entries, holders = {}, {}
+	for _, t in ipairs(tmogSets) do
+		local e = { set = t, looks = (looksOf(t)), swap = {} }
+		entries[#entries + 1] = e
+		for ap in pairs(e.looks) do
+			holders[ap] = holders[ap] or {}
+			table.insert(holders[ap], e)
+		end
+	end
+	local out, coveredBy = {}, {}
+	for _, s in ipairs(cat.sets) do
+		local looks, n = looksOf(s)
+		local winner
+		-- WHAT: A set with no looks (rings, trinkets) is never covered. WHY: "Every look" of nothing would always be true.
+		for _, e in ipairs(n > 0 and holders[next(looks)] or {}) do
+			if within(looks, e.looks) then
+				if not winner or e.set.setID < winner.set.setID then winner = e end
+				-- WHAT: Remembers the scan set's piece for each look. WHY: See `swap` below.
+				for _, p in ipairs(s.pieces) do
+					if hasLook(p) and betterPiece(p, e.swap[p.ap]) then e.swap[p.ap] = p end
+				end
+			end
+		end
+		if winner then coveredBy[s.key] = winner else out[#out + 1] = s end
+	end
+	for _, e in ipairs(entries) do
+		local set = copy(e.set)
+		set.pieces = {}
+		for i, p in ipairs(e.set.pieces) do
+			-- WHAT: Where the replaced scan set used another item for this look, that item is shown instead.
+			-- WHY:  Grades are kept per item (ADR-006): the piece keeps its grade, and looting it again still counts (#42).
+			local sp = e.swap[p.ap]
+			set.pieces[i] = copy(sp and sp.id ~= p.id and sp or p)
+		end
+		markSharedLooks(set.pieces, cat.have)
+		finish(set, cat.mode)
+		-- WHAT: The class's armour type wins over the pieces' one. WHY: PRD-003 story 13: as the Sets tab sorts them.
+		set.armor = e.set.armor or set.armor
+		e.done = set
+		out[#out + 1] = set
+	end
+	local replaced = {}
+	for key, e in pairs(coveredBy) do replaced[key] = e.done end
+	table.sort(out, byName)
+	return { sets = out, have = cat.have, mode = cat.mode, minPieces = cat.minPieces, replaced = replaced }
+end
+
+-- WHAT: Re-checks pieces not yet collected with `isOwned(itemID, sourceID)` (the live ATT check) and recounts every set.
+--       isOwned returns two answers: this look is collected; ATT counts it through another item with the same look.
 -- WHY:  Looks collected while playing must show without regrouping all items. Only pieces that aren't k = 2 are
---       asked, and each item number once.
+--       asked, and each once: by source number for a transmog-set piece (Normal and Heroic can share an item number but
+--       not a source), by item number for a scan piece.
 function Catalogue.Recount(cat, isOwned)
 	local asked = {}
 	for _, s in ipairs(cat.sets) do
 		for _, p in ipairs(s.pieces) do
 			if p.ap ~= nil and p.k ~= 2 then
-				if asked[p.id] == nil then asked[p.id] = isOwned(p.id) and true or false end
-				if asked[p.id] then p.k = 2 end
+				local who = p.src and ("source:" .. p.src) or p.id
+				if asked[who] == nil then
+					local own, shared = isOwned(p.id, p.src)
+					asked[who] = own and 2 or (shared and 1 or 0)
+				end
+				if asked[who] > 0 then p.k = asked[who] end
 			end
 		end
 	end

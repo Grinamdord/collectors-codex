@@ -126,6 +126,12 @@ One of Blizzard's own appearance sets, as listed in the Collections window's Set
 
 ---
 
+## Variant
+
+One version of a transmog set, such as Normal, Heroic or a PvP rank. Each variant is its own set, with the variant in its name. See also: Transmog set.
+
+---
+
 ## Scan set
 
 A game set or named set, built from Global Alt Helper's item scan. It is left out when a transmog set already covers its looks. See also: Set, Transmog set.

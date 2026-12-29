@@ -287,25 +287,45 @@ end
 
 local cache -- WHAT: { key, cat } for the last build. WHY: Grouping ~10,000 items is done once, not on every open.
 
--- WHAT: The current set catalogue, rebuilt when ATT's mode, the minimum size or GAH's item scan changes; then, unless
+-- WHAT: Says once, on Forever, that some sets now use the game's names; `replaced` is the merge's list of scan sets a
+--       transmog set took the place of. WHY: PRD-003 story 27: a set's new name isn't a surprise. The mark is saved, so
+--       it never prints again; Retail never had the old names, so it isn't told.
+local function TellGameNames(replaced)
+	local sets = ns.InitDB().sets
+	if sets.gameNamesTold or not replaced or next(replaced) == nil or ns.Game.IsRetail() then return end
+	sets.gameNamesTold = true
+	ns.Print("some sets now use the game's own names, from the Collections window. Your pieces keep their grades.")
+end
+
+-- WHAT: The current set catalogue (GAH's scan sets merged with the game's transmog sets), rebuilt when ATT's mode, the
+--       minimum size, GAH's item scan or the number of transmog sets changes; then, unless
 --       `skipCheck`, every piece not yet owned is re-checked with ATT. Returns the catalogue, or nil and the text to
 --       show instead.
 -- WHY:  Looks collected while playing show the next time the Album opens, without regrouping. A filter click only
 --       re-sorts what is already known, so it skips the ATT check (thousands of lookups) and stays instant.
 function Album.Data(skipCheck)
 	local minPieces = ns.InitDB().sets.minPieces
-	-- WHAT: The cache key: counting mode, minimum size, GAH's scan time. WHY: Any of them changes the set list.
+	-- WHAT: How many transmog sets the game lists; a skipCheck call reuses the last count.
+	-- WHY:  A patch adding sets rebuilds the list (#42). Counting walks Retail's 3,500 sets, so filter clicks don't.
+	--       The guard covers a /reload after an update: a new file only loads after a full restart.
+	local T = ns.TransmogSets
+	local tmogCount = skipCheck and cache and cache.tmogCount or (T and T.Count() or 0)
+	-- WHAT: The cache key: counting mode, minimum size, GAH's scan time, transmog-set count. WHY: Any of them changes
+	--       the set list.
 	--       The mode falls back to GAH's saved one (kept from the last build) when ATT can't be asked live.
 	local function KeyFor(saved)
 		return ns.AttBridge.Mode(saved) .. ":" .. minPieces .. ":" .. tostring(ns.GahBridge.ItemsScannedAt())
+			.. ":" .. tmogCount
 	end
 	if not cache or cache.key ~= KeyFor(cache.savedMode) then
 		local items, info = ns.GahBridge.Items()
 		-- WHAT: GAH has no item scan yet. WHY: The sets come from GAH's scan; say how to make one.
 		if not items then return nil, "Global Alt Helper has no item data yet. Type /gah scanitems once, then reopen the Album." end
 		local mode = ns.AttBridge.Mode(info.attCompletionist)
-		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist,
-			cat = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces }) }
+		local scan = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces })
+		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist, tmogCount = tmogCount,
+			cat = ns.SetCatalogue.Merge(scan, T and T.Read(items) or {}) }
+		TellGameNames(cache.cat.replaced)
 	end
 	if not skipCheck then
 		ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker())

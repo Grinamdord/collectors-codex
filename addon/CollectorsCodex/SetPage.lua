@@ -146,7 +146,9 @@ function SetPage.Dress(model, s)
 		-- WHAT: Put the zoom back. WHY: SetUnit resets the camera; browsing sets shouldn't undo the player's zoom.
 		if model.zoom and model.SetPortraitZoom then model:SetPortraitZoom(model.zoom) end
 		model:Undress()
-		for _, p in ipairs(worn) do model:TryOn("item:" .. p.id) end
+		-- WHAT: A transmog-set piece is tried on by its source number, a scan piece by its item.
+		-- WHY:  A Heroic look can share its item number with Normal; the item alone would show the Normal look (#42).
+		for _, p in ipairs(worn) do model:TryOn(p.src or ("item:" .. p.id)) end
 	end)
 	return ok
 end

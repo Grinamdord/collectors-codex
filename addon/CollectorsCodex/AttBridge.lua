@@ -23,7 +23,9 @@ function Att.Mode(savedCompletionist)
 	return "looks"
 end
 
--- WHAT: Makes a checker: function(itemID) -> true when the account has this item's own look.
+-- WHAT: Makes a checker: function(itemID, sourceID) -> true when the account has this item's own look. With a
+--       `sourceID` (a transmog-set piece) only that source is asked about, and a second answer says whether ATT counts it
+--       through another item with the same look (its Unique mode).
 -- WHY:  Two answers, as GAH 0.3.1 does (its ItemScan.lua, copied with the owner's leave):
 --         1. the game: the item's appearance source is collected;
 --         2. ATT: ATT lists the item with a `sourceID` (Forever's own source numbers) that is in ATT's saved account
@@ -43,7 +45,17 @@ function Att.Checker()
 	local sources = type(wide) == "table" and type(wide.Sources) == "table" and wide.Sources or nil
 	-- WHAT: True when the game says this source is collected. WHY: pcall: an odd source number must not error.
 	local function hasSource(sid) return has and select(2, pcall(has, sid)) == true end
-	return function(itemID)
+	-- WHAT: ATT's live list of sources counted through a shared look. WHY: ATT's own "collected" in Unique mode is
+	--       "own source, or in this list" (its Transmog.lua), so asking it gives ATT's answer, not a guess (#42).
+	local okU, unique = pcall(GetField, type(app) == "table" and app or {}, "AccountUniqueSources")
+	if not okU or type(unique) ~= "table" then unique = nil end
+	return function(itemID, sourceID)
+		-- WHAT: A known source is checked by itself, never by its item. WHY: On Retail one item number can have a Normal
+		--       and a Heroic look; the item's answer is only about the first of them.
+		if sourceID then
+			if (sources and sources[sourceID] == 1) or hasSource(sourceID) then return true, false end
+			return false, unique ~= nil and unique[sourceID] ~= nil
+		end
 		-- WHAT: 1. The game's own answer for the item's source.
 		if T and T.GetItemInfo then
 			local ok, _, sourceID = pcall(T.GetItemInfo, itemID)

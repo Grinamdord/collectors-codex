@@ -209,6 +209,24 @@ local function SendTo(name, list)
 	return true
 end
 
+-- WHAT: Moves the records of scan sets a transmog set replaced (`replaced`: old key -> the new set) to the new set,
+--       keeping the better one when it already has a record. Returns true when any moved.
+-- WHY:  ADR-021: the record now belongs to the transmog set. Left under the old key it would still count towards the
+--       Card's score, twice once the new set has its own. Run on every update, since an older client may send the old
+--       key again.
+function Records.MoveReplaced(sets, replaced)
+	local moved = false
+	for oldKey, s in pairs(replaced or {}) do
+		local rec = sets[oldKey]
+		if rec then
+			Records.Merge(sets, { key = s.key, name = s.name, g = rec.g, holder = rec.holder, acct = rec.acct, at = rec.at })
+			sets[oldKey] = nil
+			moved = true
+		end
+	end
+	return moved
+end
+
 -- WHAT: Works out the player's own records from the current sets and grades, merges them, and whispers the new or
 --       better ones to every confirmed Codex user. Returns the records that changed.
 -- WHY:  Called after a real piece is graded and once after login; PRD story 41: records reach others by themselves.
@@ -218,6 +236,8 @@ function Records.Update()
 	local sets, pieces, acct = Records.DB().sets, ns.Grades.DB().pieces, Account()
 	local holder = ns.Comms and ns.Comms.Self() or "?"
 	local changed = {}
+	-- WHAT: Replaced sets' records move first. WHY: An own record then compares with the moved one instead of looking new.
+	local moved = Records.MoveReplaced(sets, cat.replaced)
 	for _, s in ipairs(cat.sets) do
 		local own = Records.Own(s, pieces, cat.mode)
 		if own then
@@ -234,7 +254,7 @@ function Records.Update()
 	if #changed > 0 and ns.Comms and ns.Comms.IsOn() then
 		for _, u in pairs(ns.Comms.users) do SendTo(u.name, changed) end
 	end
-	if #changed > 0 then Redraw() end
+	if #changed > 0 or moved then Redraw() end
 	-- WHAT: Tells the season of the records won (#15), in ns.Safe. WHY: A record taken this month earns season points;
 	--       a season bug mustn't stop the records.
 	if #changed > 0 and ns.Season then ns.Safe("season", ns.Season.OnRecordsWon, changed) end

@@ -19,7 +19,8 @@
 # WHY:  Shown in the AddOns list and the AddOns menu instead of the game's blank icon.
 # WHAT: Dependencies makes the game refuse to load the Codex without ATT and GAH, and load it after them.
 # WHY:  Collected state comes from ATT and the alts from GAH's saved data; neither can be missing.
-# WHAT: Load order: Core first (namespace, saved data), then the GAH and ATT readers, the set catalogue, the grade
+# WHAT: Load order: Core first (namespace, saved data), then the GAH and ATT readers, the set catalogue, the
+#       transmog-set reader (TransmogSets.lua: uses the catalogue's armour types and the GAH reader's classes), the grade
 #       engine (Grades.lua: its set grades use the catalogue's owned rule) and zone list,
 #       the window, its pages (the Card first, so it is the first tab and the page the window opens on; Here after
 #       the Album, whose catalogue and set levels it uses; the Wardrobe after Here, using the Album's filters and the
@@ -42,6 +43,7 @@ Core.lua
 GahBridge.lua
 AttBridge.lua
 SetCatalogue.lua
+TransmogSets.lua
 Grades.lua
 Zones.lua
 Window.lua
