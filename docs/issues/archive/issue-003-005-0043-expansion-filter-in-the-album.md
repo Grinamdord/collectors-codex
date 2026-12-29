@@ -1,6 +1,6 @@
 # Issue #43: PRD-003: Expansion filter in the Album
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 005
@@ -9,10 +9,10 @@
 ## Acceptance Criteria
 - [x] Game info returns an item's expansion, or unknown when the game doesn't say
 - [x] Each set has an expansion as described, with "Other" when unknown
-- [ ] The Album has an expansion chip row that keeps only matching sets, and "Other" is reachable
+- [x] The Album has an expansion chip row that keeps only matching sets, and "Other" is reachable
 - [x] The choice is saved, and the Wardrobe uses the same filter
 - [x] Tests cover the set expansion rule and the filter
-- [ ] The row doesn't show on Forever when every set is from one expansion
+- [x] The row doesn't show on Forever when every set is from one expansion
 
 ## Parallelization
 
