@@ -1,6 +1,6 @@
 # Issue #41: PRD-003: Levels up to the game's max level
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 003
