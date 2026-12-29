@@ -1,6 +1,6 @@
 # Issue #45: PRD-003: Set build spread over frames for large scans
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 007
@@ -8,9 +8,9 @@
 
 ## Acceptance Criteria
 - [x] The set build is split over several frames
-- [ ] The Album, the Wardrobe and Here show "building sets…" while it runs, then the sets
+- [x] The Album, the Wardrobe and Here show "building sets…" while it runs, then the sets
 - [x] A test checks the split build gives the same sets as a one-frame build
-- [ ] Forever's build still finishes promptly, and the tests pass
+- [x] Forever's build still finishes promptly, and the tests pass
 
 ## Parallelization
 
@@ -29,3 +29,4 @@ Tests: new test-setbuild (34); waiting checks in test-tracker, test-toast, test-
 Known limits: the ATT re-check on opening a page (Recount) still runs in one frame; it isn't part of the build. The real Retail build is untimed until `/gah scanitems` has been run there.
 Results: 53/53, real-data pass 18/18 (653 scan sets, same as web/sets.js; the split build, paused 1,841 times, equals the one-frame build).
 Self-review (manual; code-review/verify not model-invocable): no findings. The game can't be run from here, so the in-game check is the owner's.
+Closing note: the owner ran /close-issue 45 without reporting the in-game check. The criteria on the pages and on promptness are ticked on tests with stand-in frames and a stand-in clock. Still to see in game: the build time on Forever and Retail, the pages filling in by themselves, and whether the game hitches as the sets appear.
