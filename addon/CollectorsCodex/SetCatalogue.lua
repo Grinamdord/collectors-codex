@@ -29,6 +29,11 @@ local LEVEL_GAP = 8
 --       3-piece sets (#16) the owner chose to include them all, so the default is 3.
 Catalogue.DEFAULT_MIN = 3
 
+-- WHAT: Stands in for `pause` when none is given. WHY: Build, Merge and FillExpansions call pause() between small steps,
+--       and the caller's pause may wait for the next frame (#45, Album.lua). Without one they run in one go, same result.
+--       Never call pause inside pcall, a sort's compare function or gsub: Lua 5.1 can't wait there.
+local function NoPause() end
+
 -- WHAT: A slot's place in SLOT_ORDER (99 for unknown slots). WHY: Unknown slots sort last instead of erroring.
 local function slotRank(e) return SLOT_RANK[e] or 99 end
 -- WHAT: Body armour = cloth/leather/mail/plate worn on the body, not a cloak (which is "cloth" to the game).
@@ -256,10 +261,15 @@ end
 -- WHAT: Gives items k = 1 ("same look through another item") when another item with their look is collected.
 -- WHY:  The game's own check for this never fires on Forever (GAH found 143 such looks); matching appearance numbers
 --       needs no game call. `have` maps appearance number -> true, and is kept so a recount can extend it.
-local function markSharedLooks(list, have)
-	for _, it in ipairs(list) do if it.ap ~= nil and it.k == 2 then have[it.ap] = true end end
+local function markSharedLooks(list, have, pause)
+	pause = pause or NoPause
+	for _, it in ipairs(list) do
+		if it.ap ~= nil and it.k == 2 then have[it.ap] = true end
+		pause()
+	end
 	for _, it in ipairs(list) do
 		if (it.k == 0 or it.k == 1) and it.ap ~= nil and have[it.ap] then it.k = 1 end
+		pause()
 	end
 end
 
@@ -324,20 +334,45 @@ end
 
 -- WHAT: Sorted by name, case-insensitive, then key. WHY: A stable, readable default order for the Album, the same
 --       for the scan sets alone and after the merge.
-local function byName(a, b)
-	local la, lb = a.name:lower(), b.name:lower()
-	if la ~= lb then return la < lb end
-	return a.key < b.key
+-- WHY (`lower`): Each name is lower-cased once, not on every comparison: this sort can't pause, and Retail has thousands
+--       of sets (#45).
+local function sortByName(sets)
+	local lower = {}
+	for _, s in ipairs(sets) do lower[s] = s.name:lower() end
+	table.sort(sets, function(a, b)
+		if lower[a] ~= lower[b] then return lower[a] < lower[b] end
+		return a.key < b.key
+	end)
+end
+
+-- WHAT: The items in item-number order, as a new list. Sorted in blocks of 1,024 item numbers, with a pause between.
+-- WHY:  One sort of all Retail's items would hold up a frame, and a sort can't pause; many small ones can (#45).
+local BLOCK = 1024
+local function sortedByID(list, pause)
+	local blocks, order, out = {}, {}, {}
+	for _, it in ipairs(list) do
+		local b = math.floor(it.id / BLOCK)
+		if not blocks[b] then blocks[b] = {}; order[#order + 1] = b end
+		table.insert(blocks[b], it)
+		pause()
+	end
+	table.sort(order)
+	for _, b in ipairs(order) do
+		table.sort(blocks[b], function(x, y) return x.id < y.id end)
+		for _, it in ipairs(blocks[b]) do out[#out + 1] = it; pause() end
+	end
+	return out
 end
 
 -- WHAT: Builds every set from GAH's saved items ({ [itemID] = record }).
--- `opts` = { mode = "looks" | "items", minPieces = number }.
+-- `opts` = { mode = "looks" | "items", minPieces = number, pause = function called between steps (optional, #45) }.
 -- Returns { sets = list sorted by name, have = { [appearance] = true } (looks collected anywhere, for Recount) }.
 -- WHY:  The input is copied, so GAH's data (and the caller's copy) is never changed.
 function Catalogue.Build(items, opts)
 	opts = opts or {}
 	local mode = opts.mode == "items" and "items" or "looks"
 	local minPieces = tonumber(opts.minPieces) or Catalogue.DEFAULT_MIN
+	local pause = opts.pause or NoPause
 	-- WHAT: Named records only, as copies with their item number, in item-number order.
 	-- WHY:  sets.js walks items in that order; keeping it makes ties (and so the result) identical.
 	local list = {}
@@ -347,10 +382,11 @@ function Catalogue.Build(items, opts)
 			c.id = tonumber(id)
 			if c.id then list[#list + 1] = c end
 		end
+		pause()
 	end
-	table.sort(list, function(a, b) return a.id < b.id end)
+	list = sortedByID(list, pause)
 	local have = {}
-	markSharedLooks(list, have)
+	markSharedLooks(list, have, pause)
 
 	local sets, bonus, bonusOrder, rest = {}, {}, {}, {}
 	for _, it in ipairs(list) do
@@ -360,6 +396,7 @@ function Catalogue.Build(items, opts)
 		else
 			rest[#rest + 1] = it
 		end
+		pause()
 	end
 	for _, setID in ipairs(bonusOrder) do
 		local pieces = bonus[setID]
@@ -380,6 +417,7 @@ function Catalogue.Build(items, opts)
 		else
 			sets[#sets + 1] = finish({ key = "set:" .. setID, setID = setID, bonus = true, name = name, pieces = pieces }, mode)
 		end
+		pause()
 	end
 	-- WHAT: Families of alike-named items without a game set number.
 	local stems, stemOrder = {}, {}
@@ -389,8 +427,9 @@ function Catalogue.Build(items, opts)
 			if not stems[s] then stems[s] = {}; stemOrder[#stemOrder + 1] = s end
 			table.insert(stems[s], it)
 		end
+		pause()
 	end
-	for _, stem in ipairs(stemOrder) do namedSets(stem, stems[stem], sets, mode) end
+	for _, stem in ipairs(stemOrder) do namedSets(stem, stems[stem], sets, mode); pause() end
 
 	-- WHAT: The minimum size: named sets with fewer pieces are left out; game sets always stay.
 	-- WHY:  PRD-001: named sets of at least the minimum size (3 by default since #16) plus the game's own sets, whatever
@@ -399,7 +438,7 @@ function Catalogue.Build(items, opts)
 	for _, s in ipairs(sets) do
 		if s.bonus or #s.pieces >= minPieces then kept[#kept + 1] = s end
 	end
-	table.sort(kept, byName)
+	sortByName(kept)
 	return { sets = kept, have = have, mode = mode, minPieces = minPieces }
 end
 
@@ -433,8 +472,9 @@ end
 --       set that took its place (the lowest set number when several cover it). The inputs aren't changed; without
 --       transmog sets the catalogue comes back as it is.
 -- WHY:  ADR-021: a set the game lists shows once, under the game's name. Kept apart from Build so the --real check can
---       still compare the scan sets alone with GAH's web/sets.js.
-function Catalogue.Merge(cat, tmogSets)
+--       still compare the scan sets alone with GAH's web/sets.js. `pause` as in Build (#45).
+function Catalogue.Merge(cat, tmogSets, pause)
+	pause = pause or NoPause
 	if not tmogSets or #tmogSets == 0 then return cat end
 	-- WHAT: Each transmog set's looks, and the transmog sets holding each look.
 	-- WHY:  A scan set is then compared only with sets sharing its first look, not with all of Retail's 3,500.
@@ -446,6 +486,7 @@ function Catalogue.Merge(cat, tmogSets)
 			holders[ap] = holders[ap] or {}
 			table.insert(holders[ap], e)
 		end
+		pause()
 	end
 	local out, coveredBy = {}, {}
 	for _, s in ipairs(cat.sets) do
@@ -462,6 +503,7 @@ function Catalogue.Merge(cat, tmogSets)
 			end
 		end
 		if winner then coveredBy[s.key] = winner else out[#out + 1] = s end
+		pause()
 	end
 	for _, e in ipairs(entries) do
 		local set = copy(e.set)
@@ -478,10 +520,11 @@ function Catalogue.Merge(cat, tmogSets)
 		set.armor = e.set.armor or set.armor
 		e.done = set
 		out[#out + 1] = set
+		pause()
 	end
 	local replaced = {}
 	for key, e in pairs(coveredBy) do replaced[key] = e.done end
-	table.sort(out, byName)
+	sortByName(out)
 	return { sets = out, have = cat.have, mode = cat.mode, minPieces = cat.minPieces, replaced = replaced }
 end
 
@@ -503,8 +546,9 @@ end
 -- WHAT: Gives every scan set its `expansion`, asking `expansionOf(itemID)` (ns.Game.ItemExpansion) for each piece not
 --       yet known. Transmog sets ("tmog:" keys) keep the game's. nil means unknown, shown as "Other".
 -- WHY:  The game only knows an item's expansion once it has loaded the item, so this can be called again: known pieces
---       and finished sets (`expDone`) are skipped, and each unknown item is asked once per call.
-function Catalogue.FillExpansions(cat, expansionOf)
+--       and finished sets (`expDone`) are skipped, and each unknown item is asked once per call. `pause` as in Build (#45).
+function Catalogue.FillExpansions(cat, expansionOf, pause)
+	pause = pause or NoPause
 	local asked = {}
 	for _, s in ipairs(cat.sets) do
 		if not s.expDone and s.key:sub(1, 5) ~= "tmog:" then
@@ -517,6 +561,7 @@ function Catalogue.FillExpansions(cat, expansionOf)
 			end
 			s.expansion, s.expDone = Catalogue.ExpansionOf(s)
 		end
+		pause()
 	end
 end
 

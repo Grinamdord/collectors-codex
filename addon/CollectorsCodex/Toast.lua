@@ -243,14 +243,16 @@ local InCombat = ns.InCombat -- (Core.lua; one combat check for every file, #30)
 local function Prime()
 	if InCombat() then afterCombat.prime = true; return end
 	local cat = ns.Album.Data()
-	if cat then snapshot = Toast.Snapshot(cat) end
+	-- WHAT: Sets still being built: try again when they're ready (#45). WHY: Without a snapshot no progress can show.
+	if not cat then ns.Album.WhenReady("popup snapshot", Prime); return end
+	snapshot = Toast.Snapshot(cat)
 end
 
 -- WHAT: Re-checks owned pieces, shows the sets that moved, prints finished ones, and moves the snapshot on.
 local function Check()
 	if InCombat() then afterCombat.check = true; return end
 	local cat = ns.Album.Data()
-	if not cat then return end
+	if not cat then ns.Album.WhenReady("popup check", Check); return end
 	-- WHAT: No snapshot yet (the first one failed): take one now; this burst can't be compared.
 	if not snapshot then snapshot = Toast.Snapshot(cat); return end
 	local changes = Toast.Changes(snapshot, cat)
@@ -262,8 +264,8 @@ end
 -- WHAT: A sample popup from real sets: the most complete unfinished set shown finishing, and two more moving one
 --       piece forward. Nothing is saved or counted. WHY: "/codex testpopup" lets the look be checked at any time.
 function Toast.Preview()
-	local cat = ns.Album.Data(true)
-	if not cat then ns.Print("no set data yet: type /gah scanitems once."); return end
+	local cat, why = ns.Album.Data(true)
+	if not cat then ns.Print(why); return end
 	local list = {}
 	for _, s in ipairs(cat.sets) do if s.total > 1 and s.collected < s.total then list[#list + 1] = s end end
 	table.sort(list, function(a, b) return a.collected / a.total > b.collected / b.total end)

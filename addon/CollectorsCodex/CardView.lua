@@ -158,19 +158,18 @@ local function Redraw()
 	if ns.CurrentPage and ns.CurrentPage() == "viewcard" and ns.RefreshOpenPage then ns.RefreshOpenPage() end
 end
 
--- WHAT: Answers one request ("Q:card" or "Q:set:<key>") from another player.
--- WHY:  A hidden card answers "X:hidden" and nothing else (PRD story 52); without set data, "X:none".
-function View.Answer(sender, fields, key)
-	local what, setKey = fields[1], fields[2]
-	if what ~= "card" and what ~= "set" then return end
-	local id = key .. ":" .. what .. ":" .. tostring(setKey)
-	local now = Now()
-	if lastAnswer[id] and now - lastAnswer[id] < View.ANSWER_GAP then return end
-	lastAnswer[id] = now
+-- WHAT: Sends the answer to one request; while the sets are being built, waits for them. `id` names the request.
+-- WHY:  A hidden card answers "X:hidden" and nothing else (PRD story 52); without set data, "X:none". Answering "none"
+--       during a build would tell the asker there's no card when there is one (#45).
+local function SendAnswer(sender, what, setKey, id)
 	local Comms = ns.Comms
 	if View.IsHidden() then Comms.Send(sender, "X", "hidden"); return end
 	local m, cat = ns.Card.Current()
-	if not m then Comms.Send(sender, "X", "none"); return end
+	if not m then
+		if ns.Album.WhenReady("card request " .. id, function() SendAnswer(sender, what, setKey, id) end) then return end
+		Comms.Send(sender, "X", "none")
+		return
+	end
 	local records = ns.Grades.DB().pieces
 	if what == "card" then
 		local alts = ns.GahBridge.Alts()
@@ -182,6 +181,17 @@ function View.Answer(sender, fields, key)
 		local owned = function(p) return ns.SetCatalogue.IsCollected(p, cat.mode) end
 		Comms.Send(sender, "S", unpack(ns.Card.SetFields(s, records, owned)))
 	end
+end
+
+-- WHAT: Answers one request ("Q:card" or "Q:set:<key>") from another player, at most once per ANSWER_GAP.
+function View.Answer(sender, fields, key)
+	local what, setKey = fields[1], fields[2]
+	if what ~= "card" and what ~= "set" then return end
+	local id = key .. ":" .. what .. ":" .. tostring(setKey)
+	local now = Now()
+	if lastAnswer[id] and now - lastAnswer[id] < View.ANSWER_GAP then return end
+	lastAnswer[id] = now
+	SendAnswer(sender, what, setKey, id)
 end
 
 -- WHAT: Takes a card answer from the player being viewed; saves it. WHY: Answers from anyone else are ignored.

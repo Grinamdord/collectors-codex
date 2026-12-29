@@ -38,6 +38,7 @@ local ns = Test.Namespace {
 	ShowPage = function(id) current = id end,
 	Album = {
 		Data = function() if hasData then return cat end return nil, "no data" end,
+		WhenReady = function() return false end,
 		GradeOf = function(s)
 			if s.key == "set:1" then return { finished = true, grade = 71, edition = "Silver" } end
 			return { finished = true, grade = 40, edition = "Bronze" }
@@ -226,5 +227,17 @@ V.Open("Me Myself")
 Deliver(Queued(), "Me Myself")
 Deliver(Queued(), "Me Myself")
 check("own card through a self-whisper", V.state.status == "card" and V.state.name == "Me Myself" and #V.state.card.best == 2)
+
+-- WHAT: A card request during a set build (#45) is answered with the card when the sets are ready, not with "none".
+local kept
+hasData = false
+ns.Album.WhenReady = function(_, fn) kept = fn; return true end
+clock = 900
+V.Answer("Ann Other", { "card" }, "ann")
+check("a request during a build isn't answered yet", #Queued() == 0 and kept ~= nil)
+hasData = true
+kept()
+local late = Queued()
+check("and gets the card afterwards", late[1] and late[1].text:find("^C:") ~= nil, late[1] and late[1].text)
 
 Test.Done()

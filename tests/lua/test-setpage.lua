@@ -31,7 +31,7 @@ local ns = Test.Namespace {
 }
 -- WHAT: The real catalogue, zones and Album, over stand-in GAH and ATT readers.
 local items = Test.Archer(nil, 1, 11)
-ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return items, {} end, Alts = function() return {}, true end }
+ns.GahBridge = { ItemsScannedAt = function() return 1 end, ItemsSavedMode = function() end, Items = function() return items, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
 for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns) end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)

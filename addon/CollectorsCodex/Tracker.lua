@@ -169,6 +169,8 @@ local RECORD_WAIT = 3 -- WHAT: Seconds after grading before realm records are wo
 local function Flush()
 	if InCombat() or #pending == 0 then return end
 	local set = SetPieces()
+	-- WHAT: Sets still being built: the pieces stay queued until they're ready (#45). WHY: Loot must not go ungraded.
+	if not set and ns.Album.WhenReady("tracker", Flush) then return end
 	local list = pending
 	pending = {}
 	-- WHAT: No set list (no GAH item scan yet): nothing can be a set piece. WHY: The Album says how to make one.

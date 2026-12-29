@@ -35,6 +35,7 @@ local alts = { { level = 14 }, { level = 3 } }
 ns.GahBridge = {
 	Alts = function() return alts, true end,
 	ItemsScannedAt = function() return scannedAt end,
+	ItemsSavedMode = function() return false end,
 	Items = function() copies = copies + 1; if not items then return nil, {} end; return items, { attCompletionist = false } end,
 }
 ns.AttBridge = { Mode = function() return attMode end, Checker = function() return function(id) return owned[id] end end }
@@ -251,7 +252,7 @@ local function PageWith(version)
 	local n = Test.Namespace { InitDB = function() return db end, RegisterPage = function(p) pg = p end, Print = function() end }
 	for _, name in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua" }) do assert(loadfile(ADDON_DIR .. name))("CollectorsCodex", n) end
 	local own = Test.Disciple(Test.Archer(nil, 1, 11), 5, 21)
-	n.GahBridge = { Alts = function() return {}, true end, ItemsScannedAt = function() return 1 end, Items = function() return own, {} end }
+	n.GahBridge = { Alts = function() return {}, true end, ItemsScannedAt = function() return 1 end, ItemsSavedMode = function() end, Items = function() return own, {} end }
 	n.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
 	assert(loadfile(ADDON_FILE))("CollectorsCodex", n)
 	local fr = Test.Frame()

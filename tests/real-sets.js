@@ -205,6 +205,38 @@ for (const mode of ['looks', 'items']) {
 		`${n} graded, ${want} collected, ${missing} missing, ${extra} extra`);
 	check('free roll runs only once', again === 'nil');
 }
+// WHAT: The build paused at every 50th step (#45) against the one-frame build, on the real items: every field of every
+//       set and piece. WHY: Players get the split build, and the comparison with sets.js above only covers the other one.
+//       Every 50th gives well over 1,000 stops; stopping at all 90,000 steps takes fengari minutes and shows no more.
+{
+	const script = `
+		local ns = NS()
+		for _, f in ipairs({ "GahBridge.lua", "SetCatalogue.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
+		local function Dump(v)
+			if type(v) ~= "table" then return tostring(v) end
+			local keys, out = {}, {}
+			for k in pairs(v) do keys[#keys + 1] = k end
+			table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+			for i, k in ipairs(keys) do out[i] = tostring(k) .. "=" .. Dump(v[k]) end
+			return "{" .. table.concat(out, ",") .. "}"
+		end
+		local function Build(pause)
+			return ns.SetCatalogue.Build(ns.GahBridge.Items(nil, pause), { mode = "looks", minPieces = 3, pause = pause })
+		end
+		local calls, stops, split = 0, 0, nil
+		local co = coroutine.create(function()
+			return Build(function() calls = calls + 1; if calls % 50 == 0 then coroutine.yield() end end)
+		end)
+		repeat
+			local ok, res = coroutine.resume(co)
+			assert(ok, res)
+			if coroutine.status(co) == "dead" then split = res else stops = stops + 1 end
+		until split
+		return stops .. "|" .. #split.sets .. "|" .. tostring(Dump(split) == Dump(Build()))`;
+	const [stops, count, same] = runLua(script).split('|');
+	console.log(`split build: ${count} sets, paused ${stops} times`);
+	check('the split build gives the same sets as the one-frame build', same === 'true');
+}
 // WHAT: The minimum size moves the count. WHY: Proves the setting is applied (3 keeps more sets than 4).
 check('minimum 3 keeps more sets than 4', luaSets('looks', 3).length > luaSets('looks', 4).length);
 console.log(`${passes} passed, ${fails} failed`);

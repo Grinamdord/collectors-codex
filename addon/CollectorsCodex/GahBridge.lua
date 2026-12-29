@@ -89,15 +89,29 @@ function Bridge.ItemsScannedAt(data)
 	return idb and type(idb.scannedAt) == "number" and idb.scannedAt or nil
 end
 
+-- WHAT: ATT's mode as GAH last saved it (true = Completionist), or nil. WHY: Fallback when ATT can't be asked live, known
+--       before the items are copied: the Album's cache key needs it when a build starts (#45).
+function Bridge.ItemsSavedMode(data)
+	local idb = ItemDB(data)
+	if idb and type(idb.attCompletionist) == "boolean" then return idb.attCompletionist end
+	return nil
+end
+
 -- WHAT: GAH's saved item database (`/gah scanitems`) as plain copies: { [itemID] = record }, plus a little about it.
 -- Returns: items (or nil when GAH has none), info = { attCompletionist, scannedAt }.
 -- WHY:  The set catalogue is built from GAH's item scan instead of a scan of the Codex's own. Copies, so nothing the
 --       Codex does can change GAH's saved file. `data` is for tests; in game it is GAH's saved table.
-function Bridge.Items(data)
+--       `pause` (optional) is called after each item, and may wait for the next frame (#45).
+function Bridge.Items(data, pause)
 	local idb = ItemDB(data)
 	if not idb then return nil, {} end
 	local items, any = {}, false
-	for id, it in pairs(idb.items) do
+	-- WHAT: The item numbers first, then the records by number. WHY: GAH may add items between two frames, and walking a
+	--       table that gains keys is an error in Lua. The source is kept too, as a full scan starts a new table.
+	local source, ids = idb.items, {}
+	for id in pairs(source) do ids[#ids + 1] = id end
+	for _, id in ipairs(ids) do
+		local it = source[id]
 		if type(it) == "table" and type(it.n) == "string" then
 			local c = {}
 			-- WHAT: Only numbers and strings are copied. WHY: Same guard as ToAlt: plain values only.
@@ -115,11 +129,12 @@ function Bridge.Items(data)
 			items[id] = c
 			any = true
 		end
+		if pause then pause() end
 	end
 	if not any then return nil, {} end
 	local info = {
-		-- WHAT: ATT's mode as GAH last saved it (true = Completionist). WHY: Fallback when ATT can't be asked live.
-		attCompletionist = type(idb.attCompletionist) == "boolean" and idb.attCompletionist or nil,
+		-- WHAT: ATT's mode as GAH last saved it.
+		attCompletionist = Bridge.ItemsSavedMode(data),
 		-- WHAT: When GAH last scanned. WHY: The Album rebuilds its sets when a new scan arrives.
 		scannedAt = type(idb.scannedAt) == "number" and idb.scannedAt or nil,
 	}

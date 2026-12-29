@@ -138,4 +138,30 @@ check("preview shows a panel and prints nothing", ok and panel.shown and #printe
 check("preview leaves the counts alone", cat.sets[1].collected == 7 and cat.sets[2].collected == 1)
 check("preview: two unfinished sets fit without a more line", panel.height == 30 + 2 * 24 + 4, panel.height)
 
+-- WHAT: The popup during a set build (#45): a check waits for the sets, then shows what changed.
+T.Close()
+-- WHAT: The Album while its sets are being built: no sets, and the waiting work kept as in the real one.
+local waiting
+local function Building(on)
+	waiting = {}
+	ns.Album.Data = function() if on then return nil, "Building sets" end return cat end
+	ns.Album.WhenReady = function(_, fn) if on then waiting[#waiting + 1] = fn end return on end
+end
+T._Prime()
+Building(true)
+printed = {}
+cat.sets[1].collected = 8
+T._Check()
+check("a check during a build waits", #waiting == 1 and not panel.shown)
+T.Preview()
+check("the sample popup says the sets are being built", printed[1] == "Building sets", printed[1])
+local go = waiting[1]
+Building(false)
+go()
+check("the progress shows once the sets are ready", panel.shown and panel.changes[1].set.key == "a")
+Building(true)
+T._Prime()
+check("the first snapshot waits too", #waiting == 1)
+Building(false)
+
 Test.Done()

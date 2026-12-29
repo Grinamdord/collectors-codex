@@ -232,7 +232,11 @@ end
 -- WHY:  Called after a real piece is graded and once after login; PRD story 41: records reach others by themselves.
 function Records.Update()
 	local cat = ns.Album and ns.Album.Data()
-	if not cat then return {} end
+	if not cat then
+		-- WHAT: Sets still being built: work the records out when they're ready (#45). WHY: At login nothing asks again.
+		if ns.Album then ns.Album.WhenReady("records", Records.Update) end
+		return {}
+	end
 	local sets, pieces, acct = Records.DB().sets, ns.Grades.DB().pieces, Account()
 	local holder = ns.Comms and ns.Comms.Self() or "?"
 	local changed = {}

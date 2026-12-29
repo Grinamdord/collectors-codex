@@ -27,7 +27,7 @@ local ns = Test.Namespace {
 -- WHAT: Two sets: Archer's (leather, levels 30-33, 2 of 4 owned) and Disciple's (cloth, level 10, 1 of 4 owned).
 local items = Test.Disciple(Test.Archer(nil, 1, 11), 5, 21)
 local gahItems = items
-ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return gahItems, {} end, Alts = function() return {}, true end }
+ns.GahBridge = { ItemsScannedAt = function() return 1 end, ItemsSavedMode = function() end, Items = function() return gahItems, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
 for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "SetPage.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)

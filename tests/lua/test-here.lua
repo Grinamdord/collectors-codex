@@ -39,7 +39,7 @@ local ns = Test.Namespace {
 	ShowPage = function() end, OpenPage = function() end,
 	Print = function(s) printed = s end,
 }
-ns.GahBridge = { ItemsScannedAt = function() return 1 end, Items = function() return nil, {} end, Alts = function() return {}, true end }
+ns.GahBridge = { ItemsScannedAt = function() return 1 end, ItemsSavedMode = function() end, Items = function() return nil, {} end, Alts = function() return {}, true end }
 ns.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
 for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "SetPage.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)

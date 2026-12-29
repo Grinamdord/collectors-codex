@@ -266,4 +266,13 @@ do
 	cat.replaced = nil
 end
 
+-- WHAT: An update during a set build (#45) runs again when the sets are ready.
+do
+	local data, kept = ns.Album.Data, nil
+	ns.Album.Data = function() return nil, "Building sets" end
+	ns.Album.WhenReady = function(_, fn) kept = fn; return true end
+	check("an update during a build changes nothing and waits", #R.Update() == 0 and kept == R.Update)
+	ns.Album.Data = data
+end
+
 Test.Done()

@@ -324,7 +324,17 @@ end
 -- Data: the set catalogue, cached
 -- ---------------------------------------------------------------------------------------------
 
-local cache -- WHAT: { key, cat } for the last build. WHY: Grouping ~10,000 items is done once, not on every open.
+local cache -- WHAT: { key, cat, tmogCount } for the last build. WHY: Grouping ~10,000 items is done once, not on every open.
+local job -- WHAT: The build under way: { key, co, tmogCount, started, async }, or nil. WHY: It may take several frames (#45).
+local failed -- WHAT: { key, text } of the last build that gave no sets. WHY: The page's redraw must not start it again.
+local waiting = {} -- WHAT: Work put off until the sets are ready: { label, fn }, in order (Album.WhenReady).
+
+-- WHAT: Milliseconds of building per frame. WHY: At 60 frames a second a frame lasts about 16, so the game stays smooth
+--       and Forever's ~11,000 items are still done in moments.
+Album.BUILD_MS = 8
+-- WHAT: The pages' text while the sets are being built (the bytes are an ellipsis).
+Album.BUILDING = "Building sets\226\128\166"
+local NO_SCAN = "Global Alt Helper has no item data yet. Type /gah scanitems once, then reopen the Album."
 
 -- WHAT: Says once, on Forever, that some sets now use the game's names; `replaced` is the merge's list of scan sets a
 --       transmog set took the place of. WHY: PRD-003 story 27: a set's new name isn't a surprise. The mark is saved, so
@@ -336,42 +346,133 @@ local function TellGameNames(replaced)
 	ns.Print("some sets now use the game's own names, from the Collections window. Your pieces keep their grades.")
 end
 
+-- WHAT: Milliseconds since the game started, or nil where the game's clock is missing (tests).
+local function Clock() return debugprofilestop and debugprofilestop() or nil end
+
+-- WHAT: The pause function for job `j`: gives up the frame once BUILD_MS are used. Only every 16th call reads the clock.
+-- WHY:  It is called for every item, so it must cost next to nothing. Without a clock it never waits: a one-frame build.
+local function PauseFor(j)
+	local calls = 0
+	return function()
+		calls = calls + 1
+		if calls % 16 ~= 0 then return end
+		local now = Clock()
+		if now and now - j.started >= Album.BUILD_MS then coroutine.yield() end
+	end
+end
+
+-- WHAT: Runs the waiting work, one entry per frame, each in ns.Safe.
+-- WHY:  Each entry re-checks thousands of pieces with ATT; all at once would be the long frame #45 avoids. Work that still
+--       finds no sets (a new build started) puts itself back.
+local function RunWaiting()
+	local w = table.remove(waiting, 1)
+	if not w then return end
+	ns.Safe(w.label, w.fn)
+	if #waiting > 0 and not job then C_Timer.After(0, RunWaiting) end
+end
+
+-- WHAT: Pages that show sets. WHY: Only these are redrawn when a build ends; others have nothing new to show.
+local SET_PAGES = { album = true, here = true, wardrobe = true, card = true, set = true }
+
+-- WHAT: After a build ends: redraws the open page if it was showing "Building sets", then starts the waiting work.
+-- WHY:  A build that ended within the call that asked for it needs no redraw: that page gets its sets right away.
+local function BuildEnded(j)
+	if j.async and ns.CurrentPage and SET_PAGES[ns.CurrentPage() or ""] then ns.RefreshOpenPage() end
+	if #waiting > 0 then C_Timer.After(0, RunWaiting) end
+end
+
+-- WHAT: One frame's share of job `j`; books the next frame while there is more to do.
+local function Step(j)
+	-- WHAT: A build replaced by a newer one (or dropped) stops here.
+	if job ~= j then return end
+	j.started = Clock()
+	local ok, cat = coroutine.resume(j.co)
+	if ok and coroutine.status(j.co) ~= "dead" then
+		j.async = true
+		C_Timer.After(0, function() Step(j) end)
+		return
+	end
+	job = nil
+	if not ok then
+		-- WHAT: A bug in the build: say so once and keep the text for the pages. WHY: Trying again would fail the same way,
+		--       on every redraw; a new scan, a changed setting or /reload does start a new build.
+		failed = { key = j.key, text = "The sets could not be built. Type /reload to try again." }
+		ns.Print("building the sets failed: " .. tostring(cat))
+	elseif cat then
+		cache, failed = { key = j.key, cat = cat, tmogCount = j.tmogCount }, nil
+		TellGameNames(cat.replaced)
+	elseif j.async then
+		failed = { key = j.key, text = NO_SCAN }
+	end
+	BuildEnded(j)
+end
+
+-- WHAT: Starts building the sets for cache key `key` and does the first share at once. Any earlier build is dropped.
+-- WHY:  Copying GAH's items, grouping, the transmog sets, the merge and the expansions all pause, so none of them holds up
+--       a frame. A small build ends within this call.
+local function StartBuild(key, mode, minPieces, tmogCount)
+	local j = { key = key, tmogCount = tmogCount }
+	local pause = PauseFor(j)
+	j.co = coroutine.create(function()
+		local items = ns.GahBridge.Items(nil, pause)
+		if not items then return nil end
+		local scan = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces, pause = pause })
+		-- WHAT: No transmog sets without TransmogSets.lua. WHY: After an update, a new file only loads after a full restart.
+		local T = ns.TransmogSets
+		local cat = ns.SetCatalogue.Merge(scan, T and T.Read(items, pause) or {}, pause)
+		ns.SetCatalogue.FillExpansions(cat, ns.Game.ItemExpansion, pause)
+		return cat
+	end)
+	job = j
+	Step(j)
+end
+
+-- WHAT: While the sets are being built, keeps `fn` to run once they're ready and returns true; else returns false.
+--       A `label` already waiting isn't added again.
+-- WHY:  For work no page redraw repeats (grading loot, the popup's snapshot, realm records, a card request): it must be
+--       late, not lost (#45).
+function Album.WhenReady(label, fn)
+	if not job then return false end
+	for _, w in ipairs(waiting) do if w.label == label then return true end end
+	waiting[#waiting + 1] = { label = label, fn = fn }
+	return true
+end
+
 -- WHAT: The current set catalogue (GAH's scan sets merged with the game's transmog sets), rebuilt when ATT's mode, the
 --       minimum size, GAH's item scan or the number of transmog sets changes; then, unless
 --       `skipCheck`, every piece not yet owned is re-checked with ATT. Returns the catalogue, or nil and the text to
---       show instead.
+--       show instead (also while a build is still running, see Album.WhenReady).
 -- WHY:  Looks collected while playing show the next time the Album opens, without regrouping. A filter click only
 --       re-sorts what is already known, so it skips the ATT check (thousands of lookups) and stays instant.
 function Album.Data(skipCheck)
 	local minPieces = ns.InitDB().sets.minPieces
-	local rebuilt = false
 	-- WHAT: How many transmog sets the game lists; a skipCheck call reuses the last count.
 	-- WHY:  A patch adding sets rebuilds the list (#42). Counting walks Retail's 3,500 sets, so filter clicks don't.
 	--       The guard covers a /reload after an update: a new file only loads after a full restart.
 	local T = ns.TransmogSets
-	local tmogCount = skipCheck and cache and cache.tmogCount or (T and T.Count() or 0)
-	-- WHAT: The cache key: counting mode, minimum size, GAH's scan time, transmog-set count. WHY: Any of them changes
-	--       the set list.
-	--       The mode falls back to GAH's saved one (kept from the last build) when ATT can't be asked live.
-	local function KeyFor(saved)
-		return ns.AttBridge.Mode(saved) .. ":" .. minPieces .. ":" .. tostring(ns.GahBridge.ItemsScannedAt())
-			.. ":" .. tmogCount
+	local last = job or cache
+	local tmogCount = skipCheck and last and last.tmogCount or (T and T.Count() or 0)
+	-- WHAT: The cache key: counting mode (GAH's saved one when ATT can't be asked live), minimum size, GAH's scan time,
+	--       transmog-set count. WHY: Any of them changes the set list, also in the middle of a build.
+	local mode = ns.AttBridge.Mode(ns.GahBridge.ItemsSavedMode())
+	local key = mode .. ":" .. minPieces .. ":" .. tostring(ns.GahBridge.ItemsScannedAt()) .. ":" .. tmogCount
+	if cache and cache.key == key then
+		-- WHAT: A build for other settings is dropped when they change back. WHY: The sets here are the right ones; work
+		--       waiting for that build can run with them.
+		if job then
+			job = nil
+			if #waiting > 0 then C_Timer.After(0, RunWaiting) end
+		end
+	else
+		if failed and failed.key == key then return nil, failed.text end
+		if not (job and job.key == key) then StartBuild(key, mode, minPieces, tmogCount) end
+		if job then return nil, Album.BUILDING end
+		if not cache or cache.key ~= key then return nil, failed and failed.key == key and failed.text or NO_SCAN end
 	end
-	if not cache or cache.key ~= KeyFor(cache.savedMode) then
-		local items, info = ns.GahBridge.Items()
-		-- WHAT: GAH has no item scan yet. WHY: The sets come from GAH's scan; say how to make one.
-		if not items then return nil, "Global Alt Helper has no item data yet. Type /gah scanitems once, then reopen the Album." end
-		local mode = ns.AttBridge.Mode(info.attCompletionist)
-		local scan = ns.SetCatalogue.Build(items, { mode = mode, minPieces = minPieces })
-		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist, tmogCount = tmogCount,
-			cat = ns.SetCatalogue.Merge(scan, T and T.Read(items) or {}) }
-		TellGameNames(cache.cat.replaced)
-		rebuilt = true
-	end
-	-- WHAT: Scan sets' expansions, after a rebuild and on every checked call. WHY: The game loads items in the background,
-	--       so sets first under "Other" find their expansion the next time a page opens (#43); filter clicks stay instant.
-	if rebuilt or not skipCheck then ns.SetCatalogue.FillExpansions(cache.cat, ns.Game.ItemExpansion) end
 	if not skipCheck then
+		-- WHAT: Expansions still unknown are asked again on every checked call. WHY: The game loads items in the background,
+		--       so sets first under "Other" find their expansion the next time a page opens (#43); filter clicks stay instant.
+		ns.SetCatalogue.FillExpansions(cache.cat, ns.Game.ItemExpansion)
 		ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker())
 		-- WHAT: The one-time free roll, right after a fresh ATT check, and a chat line saying how many pieces it graded.
 		-- WHY:  It needs pieces' owned state as ATT sees it now; this runs at login (the popup's snapshot), so the free
@@ -382,8 +483,8 @@ function Album.Data(skipCheck)
 	return cache.cat
 end
 
--- WHAT: Forgets the cached catalogue. WHY: Tests start clean; a later "rescan" button can use it too.
-function Album.ClearCache() cache = nil end
+-- WHAT: Forgets the cached catalogue and any build under way. WHY: Tests start clean; a later "rescan" button can use it.
+function Album.ClearCache() cache, job, failed, waiting = nil, nil, nil, {} end
 
 -- ---------------------------------------------------------------------------------------------
 -- Frames

@@ -261,4 +261,23 @@ check("a season error prints a line, the piece is still graded", printed[1]:find
 	and printed[2]:find("season error", 1, true) ~= nil, printed[2])
 ns.Season = nil
 
+-- WHAT: Loot during a set build (#45) is graded when the sets are ready, not lost.
+-- WHAT: The Album while its sets are being built: no sets, and the waiting work kept as in the real one.
+local waiting
+local function Building(on)
+	waiting = {}
+	ns.Album.Data = function() if on then return nil, "Building sets" end return cat end
+	ns.Album.WhenReady = function(_, fn) if on then waiting[#waiting + 1] = fn end return on end
+end
+Building(true)
+printed = {}
+fire("CHAT_MSG_LOOT", "You create: " .. link(101, "Boots") .. ".")
+fire("CHAT_MSG_LOOT", "You create: " .. link(102, "Gloves") .. ".")
+check("loot during a build waits", #printed == 0 and #waiting > 0)
+local go = waiting[1]
+Building(false)
+go()
+check("and is graded once the sets are ready", #printed == 2 and printed[1]:find("Boots", 1, true) ~= nil
+	and printed[2]:find("Gloves", 1, true) ~= nil, #printed)
+
 Test.Done()

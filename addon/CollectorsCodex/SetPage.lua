@@ -394,7 +394,7 @@ end
 
 -- WHAT: Fills the page for the chosen set (SetPage.key). WHY: Called each time it is shown.
 local function Refresh(frame)
-	local cat = ns.Album.Data(true)
+	local cat, why = ns.Album.Data(true)
 	local s = SetPage.Find(cat, SetPage.key)
 	-- WHAT: The back button names the page it returns to ("< Here"). WHY: Says where it leads before it's clicked.
 	frame.back:SetText("< " .. SetPage.back.title)
@@ -402,8 +402,10 @@ local function Refresh(frame)
 	frame.set = s
 	SetPage.TickHideBoxes(frame)
 	if not s then
-		frame.name:SetText("Set not found")
-		frame.info:SetText("Open it again from the Album.")
+		-- WHAT: Without a set list, the reason ("Building sets..."). WHY: The set isn't gone; the page fills in when
+		--       the build ends (#45).
+		frame.name:SetText(cat and "Set not found" or why)
+		frame.info:SetText(cat and "Open it again from the Album." or "")
 		frame.grade:SetText("")
 		frame.count:SetText("")
 		frame.record:SetText("")

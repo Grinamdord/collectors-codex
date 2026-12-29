@@ -120,8 +120,8 @@ end
 -- WHAT: Every transmog set as { key = "tmog:<set number>", setID, name, expansion, armor, bonus = false, pieces }.
 --       `items` = GAH's items ({ [itemID] = record }). An empty list when the game has no sets or no such calls.
 -- WHY:  The primary appearances are the one look per slot the Sets tab shows; a set's full source list repeats each
---       look for many items.
-function Tmog.Read(items)
+--       look for many items. `pause` (optional) is called after each set, and may wait for the next frame (#45).
+function Tmog.Read(items, pause)
 	local out = {}
 	for _, info in ipairs(Visible()) do
 		local pieces = {}
@@ -138,6 +138,7 @@ function Tmog.Read(items)
 			out[#out + 1] = { key = "tmog:" .. info.setID, setID = info.setID, name = NameOf(info), bonus = false,
 				expansion = Plain(info.expansionID, "number"), armor = Tmog.ArmorOf(info.classMask), pieces = pieces }
 		end
+		if pause then pause() end
 	end
 	return out
 end
