@@ -1,7 +1,8 @@
 -- Collector's Codex: the Here page. The sets worth chasing in the zone the player is standing in.
 -- WHAT: Follows the current zone and lists (1) the unfinished sets with a piece whose source names this zone or
---       subzone, and (2) the unfinished world-drop sets that fit this zone's level range. Each set shows what the
---       account still misses, each missing piece's source (GAH's saved ATT paths), and which alts to bring.
+--       subzone, and (2) the unfinished world-drop sets that fit this zone's level range (on Retail: the character's
+--       level, #44). Each set shows what the account still misses, each missing piece's source (GAH's saved ATT
+--       paths), and which alts to bring.
 -- WHY:  PRD-001 stories 31, 32, 33 and 35 (issue #7). Owner, 2026-12-20: most set pieces are world drops, so a zone
 --       match alone would leave most levelling zones empty; the level part fills that gap. Alts are suggested by
 --       armour type only, since looks are account-wide and level doesn't matter for collecting.
@@ -20,6 +21,9 @@ Here.MAX_LEVEL_SETS = 25
 Here.MAX_ALTS = 4
 -- WHAT: The most missing pieces listed under one set before "and N more". WHY: Keeps one set's block short.
 Here.MAX_PIECES = 8
+-- WHAT: On Retail, how many levels below and above the character's level a world-drop set may be.
+-- WHY:  Owner, 2026-12-29 (#44): 5 either side, about as wide as a Forever zone's range.
+Here.LEVEL_MARGIN = 5
 
 local DASH = ns.C.DASH -- WHAT: An en dash, shared (ns.C in Core.lua, #29). WHY: Lua 5.1 source has no \u escapes.
 local DOT = ns.C.DOT   -- WHAT: A middle dot between spaces, shared.
@@ -131,6 +135,26 @@ function Here.Lookup(sets, zone, subzone, mode, lo, hi)
 	return { named = named, level = level, places = places }
 end
 
+-- WHAT: The Retail level range for world drops: lowest, highest, and the header's level line. `level` is the
+--       character's level; `zoneLo`, `zoneHi` the levels the zone scales between, or nil when the game gives none.
+--       With no known level there is no range, only the line saying so.
+-- WHY:  PRD-003 #44: Retail zones scale to the character, but only within their own range (owner, 2026-12-29), so at
+--       level 90 an old zone still drops old-level items. The character's level is held to the zone's range first, then
+--       LEVEL_MARGIN is added on both sides, up to the game's max level.
+function Here.RetailLevels(level, zoneLo, zoneHi)
+	if type(level) ~= "number" or level <= 0 then
+		return nil, nil, "Your level isn't known yet: only sets with a piece from here are listed."
+	end
+	local at, around = level, "your level " .. level
+	if zoneHi and level > zoneHi then
+		at, around = zoneHi, "level " .. zoneHi .. ", the highest this zone scales to"
+	elseif zoneLo and level < zoneLo then
+		at, around = zoneLo, "level " .. zoneLo .. ", the lowest this zone scales to"
+	end
+	local lo, hi = math.max(1, at - Here.LEVEL_MARGIN), math.min(ns.Game.MaxLevel(), at + Here.LEVEL_MARGIN)
+	return lo, hi, "Levels " .. lo .. DASH .. hi .. " (around " .. around .. "): world-drop sets of these levels are listed after the sets from here."
+end
+
 -- WHAT: The alts to bring for a set: those whose class collects the set's armour type, in the roster's order (highest
 --       level first). Empty for a set with no armour type (cloaks, jewellery, weapons).
 -- WHY:  Owner, 2026-12-20: armour type only. Looks are account-wide, so any alt of the right armour type collects the
@@ -169,16 +193,17 @@ function Here.PieceText(m)
 	return name .. slot .. "  |cff9d9d9d" .. m.source .. "|r"
 end
 
--- WHAT: The header: title "Westfall · Moonbrook", the level line, and the counts line. `r` is Here.Lookup's result.
+-- WHAT: The header: title "Westfall · Moonbrook", the level line, and the counts line. `r` is Here.Lookup's result;
+--       `line` replaces the level line (Retail's, from Here.RetailLevels).
 -- WHY:  Kept apart from the frames so the wording is tested. Zones without a range say why only part of the page fills.
-function Here.Header(zone, subzone, lo, hi, r)
+function Here.Header(zone, subzone, lo, hi, r, line)
 	local z = type(zone) == "string" and Trim(zone) or ""
 	local sub = type(subzone) == "string" and Trim(subzone) or ""
 	if z == "" then
 		return { title = "Here", levels = "The zone isn't known yet. Move a little and it will show.", counts = "" }
 	end
 	local title = (sub ~= "" and sub:lower() ~= z:lower()) and (z .. DOT .. sub) or z
-	local levels = lo and ("Levels " .. lo .. DASH .. hi .. ": world-drop sets of these levels are listed after the sets from here.")
+	local levels = line or lo and ("Levels " .. lo .. DASH .. hi .. ": world-drop sets of these levels are listed after the sets from here.")
 		or "No level range for this zone (a city, dungeon or new zone): only sets with a piece from here are listed."
 	local n, m = #r.named, #r.level
 	local counts = n .. (n == 1 and " set" or " sets") .. " with a piece from here"
@@ -233,6 +258,45 @@ local function CurrentPlace()
 	local zone = (GetRealZoneText and GetRealZoneText()) or ""
 	local sub = (GetSubZoneText and GetSubZoneText()) or ""
 	return zone, sub
+end
+
+-- WHAT: Calls a game function and returns its first two results, or nil when it's missing, fails or gives a secret value.
+-- WHY:  PRD-003 story 40: secret values are never compared, and one failing map call must not empty the page.
+local function Ask(fn, ...)
+	if type(fn) ~= "function" then return nil end
+	local ok, a, b = pcall(fn, ...)
+	if not ok or (issecretvalue and (issecretvalue(a) or issecretvalue(b))) then return nil end
+	return a, b
+end
+
+-- WHAT: The levels the current zone scales between on Retail: lowest, highest; nil when the game gives none. Starts at
+--       the map the player is on and goes up through its parent maps, stopping before the continent.
+-- WHY:  A cave or building has a map of its own, which may have no levels; the zone it lies in has them. mapType is
+--       the game's Enum.UIMapType, where 2 is a continent and lower numbers are the world. A call that gives no
+--       answer (Ask) only means the character's own level is used.
+local CONTINENT = 2
+local function ZoneScaling()
+	if not C_Map then return nil end
+	local id = Ask(C_Map.GetBestMapForUnit, "player")
+	-- WHAT: At most 5 maps up. WHY: Real chains are shorter; a limit means bad map data can't loop forever.
+	for _ = 1, 5 do
+		local info = id and Ask(C_Map.GetMapInfo, id)
+		if not info or (info.mapType or 0) <= CONTINENT then return nil end
+		local lo, hi = Ask(C_Map.GetMapLevels, id)
+		-- WHAT: 0 counts as no answer. WHY: The game gives 0 for maps without levels.
+		if lo and hi and lo > 0 and hi >= lo then return lo, hi end
+		id = info.parentMapID
+	end
+	return nil
+end
+
+-- WHAT: The world-drop level range for the page: lowest, highest (nil for none) and Retail's level line (nil on
+--       Forever). `newLevel` is the level just reached, when a level-up caused the refresh.
+-- WHY:  Forever's zones have fixed levels (ADR-009); Retail's scale with the character (#44). UnitLevel can still give
+--       the old level while the level-up event runs, so the event's own number wins.
+local function CurrentLevels(zone, newLevel)
+	if not ns.Game.IsRetail() then return ns.Zones.Range(zone) end
+	return Here.RetailLevels(newLevel or (Ask(UnitLevel, "player")), ZoneScaling())
 end
 
 -- WHAT: One set block: icon, name, info line, "Bring:" line and piece lines (made as needed); a click opens the set.
@@ -345,13 +409,14 @@ function Here.FillToday(frame)
 	frame.today:SetText(cal.HereLine(cal.Today(), cal.DB(), zone))
 end
 
--- WHAT: Fills the page for the current zone. `skipCheck` skips the ATT re-check (used on zone changes).
+-- WHAT: Fills the page for the current zone. `skipCheck` skips the ATT re-check (used on zone changes and level-ups);
+--       `newLevel` is the level just reached, if any.
 -- WHY:  Opening the tab re-checks owned pieces, as the Album does; walking between areas only re-sorts what's known,
 --       so it stays cheap.
-local function Refresh(frame, skipCheck)
+local function Refresh(frame, skipCheck, newLevel)
 	local zone, sub = CurrentPlace()
 	Here.FillToday(frame)
-	local lo, hi = ns.Zones.Range(zone)
+	local lo, hi, line = CurrentLevels(zone, newLevel)
 	local cat, why = ns.Album.Data(skipCheck)
 	for _, b in ipairs(frame.blocks) do b:Hide() end
 	for _, t in ipairs(frame.texts) do t:Hide() end
@@ -363,7 +428,7 @@ local function Refresh(frame, skipCheck)
 		return
 	end
 	local r = Here.Lookup(cat.sets, zone, sub, cat.mode, lo, hi)
-	local h = Here.Header(zone, sub, lo, hi, r)
+	local h = Here.Header(zone, sub, lo, hi, r, line)
 	frame.title:SetText(h.title)
 	frame.title:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 	frame.levels:SetText(h.levels)
@@ -404,9 +469,11 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 events:RegisterEvent("ZONE_CHANGED")
 events:RegisterEvent("ZONE_CHANGED_INDOORS")
-events:SetScript("OnEvent", function()
+-- WHAT: On Retail, a level-up too. WHY: The world drops there follow the character's level (#44); Forever's don't.
+if ns.Game.IsRetail() then events:RegisterEvent("PLAYER_LEVEL_UP") end
+events:SetScript("OnEvent", function(_, event, level)
 	if not (page.frame and page.frame:IsVisible()) then return end
 	-- WHAT: In pcall, like the window's own refresh. WHY: A page bug prints one line instead of erroring on every step.
-	local ok, err = pcall(Refresh, page.frame, true)
+	local ok, err = pcall(Refresh, page.frame, true, event == "PLAYER_LEVEL_UP" and level or nil)
 	if not ok then ns.Print("page 'Here' failed: " .. tostring(err)) end
 end)

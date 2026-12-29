@@ -1,5 +1,6 @@
 -- Tests for Here.lua: matching a piece's source to the zone, the two lists (from here, world drops at these levels),
--- missing pieces and their sources, the alts to bring, the header and rows, and the page following zone changes.
+-- missing pieces and their sources, the alts to bring, the header and rows, the page following zone changes, and
+-- world drops by the zone's range on Forever and by the character's level on Retail.
 -- Usage: node tests/lua/run.js test-here.lua addon/CollectorsCodex/Here.lua
 -- WHAT: The shared harness: check() and the summary line, the namespace with Core's helpers. WHY: One copy (#26).
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -244,5 +245,107 @@ check("the line redraws on the tick", #asked == before + 1)
 ns.Calendar = nil
 H.FillToday(f)
 check("without Calendar.lua the line is empty", f.today.text == "")
+
+-- ---------------------------------------------------------------------------------------------
+-- World drops by game (#44): the zone's range on Forever, the character's level on Retail
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The names on the shown blocks, in order. WHY: Checks what the page ends up listing, not how.
+local function Shown(frame)
+	local t = {}
+	for _, b in ipairs(frame.blocks) do if b.shown then t[#t + 1] = b.name.text end end
+	return table.concat(t, ",")
+end
+ns.Album.Data = function() return { sets = sets, mode = "looks" } end
+local myLevel = 30
+function UnitLevel() return myLevel end
+zone, sub = "Westfall", ""
+
+-- WHAT: Forever, with a level 30 character and a map that has levels: neither changes the list.
+local maps = { [1] = { lo = 25, hi = 35, mapType = 3, parentMapID = 9 }, [9] = { lo = 1, hi = 90, mapType = 2 } }
+local myMap = 1
+C_Map = {
+	GetBestMapForUnit = function() return myMap end,
+	GetMapInfo = function(id) return maps[id] end,
+	GetMapLevels = function(id) return maps[id].lo, maps[id].hi end,
+}
+pages.here.Refresh(f)
+check("Forever: the zone's range, whatever the character's level", Shown(f) == "Zone Set,Cloak Set,Near Drop,Low Drop"
+	and f.levels.text:find("Levels 10\226\128\14720:", 1, true), Shown(f) .. " / " .. f.levels.text)
+check("Forever: level-ups aren't listened for", not events.events.PLAYER_LEVEL_UP)
+
+-- WHAT: A Retail client with max level 90; Here.lua is loaded again. WHY: It picks its events when it loads.
+function GetBuildInfo() return "12.1.7", "1", "Dec 1 2026", 120107 end
+GetMaxLevelForPlayerExpansion = function() return 90 end
+local at = #made + 1
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+H, events = ns.Here, made[at]
+local g = Frame()
+pages.here.frame = g
+pages.here.Build(g)
+
+pages.here.Refresh(g)
+check("Retail: sets from the zone, then world drops fitting the character's level", Shown(g) == "Zone Set,High Drop", Shown(g))
+check("Retail: the level line names the character's level",
+	g.levels.text:find("Levels 25\226\128\14735 (around your level 30)", 1, true), g.levels.text)
+
+-- WHAT: The range's two ends: a level 30 set fits levels 25 to 35, not 24 or 36. The map has no levels here.
+maps[1].lo, maps[1].hi = 0, 0
+for level, want in pairs({ [24] = false, [25] = true, [35] = true, [36] = false }) do
+	myLevel = level
+	pages.here.Refresh(g)
+	check("Retail: a level 30 set at character level " .. level, (Shown(g):find("High Drop", 1, true) ~= nil) == want, Shown(g))
+end
+
+-- WHAT: An old zone that scales 5-30 at level 90: levels 25-35, not 85-90. Then the same from a cave map inside it.
+myLevel = 90
+maps[1].lo, maps[1].hi = 5, 30
+pages.here.Refresh(g)
+check("Retail: an old zone holds the level to its own highest", Shown(g) == "Zone Set,High Drop"
+	and g.levels.text:find("around level 30, the highest this zone scales to", 1, true), g.levels.text)
+maps[2] = { lo = 0, hi = 0, mapType = 5, parentMapID = 1 }
+myMap = 2
+pages.here.Refresh(g)
+check("Retail: a cave uses the levels of the zone it's in", g.levels.text:find("Levels 25\226\128\14735", 1, true), g.levels.text)
+-- WHAT: No levels up to the continent, no map, or no map calls: the character's own level, ending at the max level.
+maps[1].lo, maps[1].hi = 0, 0
+pages.here.Refresh(g)
+check("Retail: the continent's levels aren't used; the range ends at the max level",
+	g.levels.text:find("Levels 85\226\128\14790 (around your level 90)", 1, true), g.levels.text)
+myMap = nil
+pages.here.Refresh(g)
+check("Retail: no map falls back to the character's level", g.levels.text:find("your level 90", 1, true), g.levels.text)
+-- WHAT: A map call that errors, then one giving a secret value: both count as no answer. WHY: PRD-003 story 40.
+myMap = 1
+local GetLevels = C_Map.GetMapLevels
+C_Map.GetMapLevels = function() error("blocked") end
+pages.here.Refresh(g)
+check("Retail: a failing map call falls back to the character's level", g.levels.text:find("your level 90", 1, true), g.levels.text)
+C_Map.GetMapLevels = GetLevels
+maps[1].lo, maps[1].hi = 5, 30
+function issecretvalue(v) return v == 30 end
+pages.here.Refresh(g)
+check("Retail: secret zone levels are ignored", g.levels.text:find("your level 90", 1, true), g.levels.text)
+issecretvalue = nil
+C_Map = nil
+pages.here.Refresh(g)
+check("Retail: no map calls falls back to the character's level", g.levels.text:find("your level 90", 1, true), g.levels.text)
+local lo, hi, line = H.RetailLevels(3, 10, 30)
+check("Retail: below the zone's lowest level", lo == 5 and hi == 15 and line:find("the lowest this zone scales to", 1, true), line)
+check("Retail: the range starts at level 1", (H.RetailLevels(3)) == 1)
+
+-- WHAT: A level-up while the page is open, with UnitLevel still giving the old level.
+myLevel = 24
+pages.here.Refresh(g)
+check("Retail: level-ups are listened for", events.events.PLAYER_LEVEL_UP)
+events.scripts.OnEvent(events, "PLAYER_LEVEL_UP", 25)
+check("Retail: a level-up refreshes the open page with the new level", Shown(g) == "Zone Set,High Drop"
+	and g.levels.text:find("your level 25", 1, true), g.levels.text)
+
+-- WHAT: No known level: only the sets from the zone, and the page says why.
+myLevel = 0
+pages.here.Refresh(g)
+check("Retail: an unknown level lists only the zone's sets", Shown(g) == "Zone Set"
+	and g.levels.text:find("level isn't known yet", 1, true), g.levels.text)
 
 Test.Done()

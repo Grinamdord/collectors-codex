@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended 2026-12-29 (#44): on Retail, world drops follow the character's level (see the last section).
 
 ## Context
 
@@ -42,3 +42,22 @@ page does.
 - The hot zone in issue #13 can reuse `Here.Lookup` for any zone name.
 - The set page's back button now returns to the page the set was opened from ("< Here", "< Card"). It goes to the
   Album when the set was opened with the window closed. This extends ADR-005.
+
+## Amendment: Retail (#44, 2026-12-29)
+
+Retail zones scale to the character, so the fixed ranges in `Zones.Range` don't fit there. PRD-003 asked for world
+drops by the character's level. As far as we know, though, each zone scales only within its own range: a level 90 in an
+old zone still meets low-level monsters. The owner therefore chose, on Retail:
+
+- The character's level is first held to the zone's own scaling range (`C_Map.GetMapLevels`). A cave or building map
+  with no levels uses the zone it lies in, but never the continent.
+- World-drop sets within 5 levels either side of that level are listed, up to the game's max level.
+- When the game gives no zone range, the character's own level is used. When the level isn't known, only sets with a
+  piece from here are listed.
+
+**Rejected:** always using the character's level. It is simpler and needs no map call, but at max level it would list
+max-level sets in every old zone, which is where players go for old looks.
+
+**Consequences:** Forever is unchanged. On Retail, cities and dungeons list world drops too, since the range no longer
+comes from the zone list. The matching of source paths, the sorting and the limit of 25 are the same in both games.
+What `C_Map.GetMapLevels` returns on a 12.x client had not been confirmed in game when this was written.
