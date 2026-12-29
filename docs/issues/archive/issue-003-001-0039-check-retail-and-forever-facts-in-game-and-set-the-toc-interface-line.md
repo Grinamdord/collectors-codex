@@ -1,6 +1,6 @@
 # Issue #39: PRD-003: Check Retail and Forever facts in game, and set the .toc Interface line
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 001
