@@ -1,6 +1,6 @@
 # Issue #42: PRD-003: Transmog sets in the set list, merged with scan sets
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 004
