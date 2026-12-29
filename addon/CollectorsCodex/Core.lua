@@ -48,6 +48,28 @@ function ns.Game.MaxLevel()
 	return tonumber(max) or ns.Game.FOREVER_MAX
 end
 
+-- WHAT: Expansion names by the game's number (0 = Classic), short enough for the Album's chips.
+-- WHY:  The full names ("Wrath of the Lich King") don't fit a chip; these are what players call them.
+local EXPANSIONS = { [0] = "Classic", "TBC", "Wrath", "Cata", "MoP", "WoD", "Legion", "BfA", "SL", "DF", "TWW", "Midnight" }
+
+-- WHAT: An expansion's short name; one newer than the list reads "Expansion 13". WHY: A set from an expansion this version
+--       doesn't know yet can still be filtered.
+function ns.Game.ExpansionName(id) return EXPANSIONS[id] or ("Expansion " .. (id + 1)) end
+
+-- WHAT: The highest number taken as an expansion. WHY: Classic clients answer 254 for "doesn't say" (warcraft.wiki.gg).
+local MAX_EXPANSION = 99
+
+-- WHAT: The expansion number an item comes from, or nil when the game hasn't loaded the item or doesn't say.
+-- WHY:  PRD-003 #43: the Album's expansion filter. It's the 15th result of the game's item info, so the 16th of pcall's;
+--       pcall and the issecretvalue check keep an error or a 12.x secret value out (PRD-003 story 40).
+function ns.Game.ItemExpansion(itemID)
+	local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+	if not info or not itemID then return nil end
+	local id = (select(16, pcall(info, itemID)))
+	if issecretvalue and issecretvalue(id) then return nil end
+	return type(id) == "number" and id >= 0 and id <= MAX_EXPANSION and id or nil
+end
+
 -- WHAT: Whether the community runs in this game: the channel, cards, records, seasons, the daily Commission.
 -- WHY:  PRD-003 release 1 is solo on Retail; release 2 (#47, #48) keeps the community per realm and turns it on.
 function ns.Game.Community() return not ns.Game.IsRetail() end

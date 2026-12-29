@@ -1,7 +1,8 @@
 -- Collector's Codex: the Album page. One card per set, with pieces owned of total, sorted and filtered.
 -- WHAT: A collection journal for sets: a sidebar of level groups with finished/total counts ("Within reach" of the
---       highest character, all sets, each level range), a search box, Show and Armour chips, a Sort button, and a
---       grid of tiles (framed icon of the main piece, name, owned / total, bar; finished in gold, not started dark).
+--       highest character, all sets, each level range), a search box, Show, Armour and (mostly on Retail) Expansion
+--       chips, a Sort button, and a grid of tiles (framed icon of the main piece, name, owned / total, bar; finished
+--       in gold, not started dark).
 -- WHY:  PRD-001 user stories 25 and 30: an album to fill, and a way to find what to chase. The layout follows the
 --       owner's reference (a collection journal, ideas only, 2026-12-07); level groups replace zones because set
 --       pieces are grouped by level.
@@ -35,7 +36,7 @@ local LABELS = {
 	show = { all = "All", finished = "Finished", started = "Started", none = "Not started" },
 }
 
-local TITLES = { sort = "Sort", armor = "Armour", level = "Level", show = "Show" }
+local TITLES = { sort = "Sort", armor = "Armour", level = "Level", show = "Show", expansion = "Expansion" }
 local DASH = ns.C.DASH -- WHAT: An en dash, shared (ns.C in Core.lua, #29). WHY: Lua 5.1 source has no \u escapes.
 
 -- WHAT: The text "lo–hi" for level range number i. WHY: One format for the button, the zone line and the group names.
@@ -55,10 +56,18 @@ end
 -- WHY:  A few levels of headroom: the next sets to aim for, not only the ones the alts can already wear.
 Album.REACH_MARGIN = 5
 
+-- WHAT: An expansion choice's text: "All", "Other" or the expansion's short name.
+local function ExpansionText(value)
+	if value == "all" then return "All" end
+	if value == "other" then return "Other" end
+	return ns.Game.ExpansionName(value)
+end
+
 -- WHAT: A control's button text, e.g. "Armour: Cloth".
 function Album.Label(key, value)
 	local v
 	if key == "level" then v = value == "all" and "All" or value == "reach" and "Within reach" or RangeText(value)
+	elseif key == "expansion" then v = ExpansionText(value)
 	else v = (LABELS[key] and LABELS[key][value]) or tostring(value) end
 	return TITLES[key] .. ": " .. v
 end
@@ -78,9 +87,10 @@ function Album.ReachLevel(highest)
 	return highest + Album.REACH_MARGIN
 end
 
--- WHAT: The value after (step 1) or before (step -1) `value` in a control's list, wrapping round.
-function Album.Cycle(key, value, step)
-	local list = Album.OPTIONS[key]
+-- WHAT: The value after (step 1) or before (step -1) `value` in a control's list, wrapping round. `list` replaces the
+--       control's own list. WHY: The expansion choices depend on the sets (Album.Expansions), so they aren't in OPTIONS.
+function Album.Cycle(key, value, step, list)
+	list = list or Album.OPTIONS[key]
 	local at = 1
 	for i, v in ipairs(list) do if v == value then at = i end end
 	return list[((at - 1 + step) % #list) + 1]
@@ -112,6 +122,30 @@ function Album.GroupOf(level, ranges)
 	return #ranges
 end
 
+-- WHAT: The expansion choices for these sets: "all", each expansion that has sets (oldest first), "other". nil when the
+--       filter isn't offered: on Forever with fewer than two known expansions.
+-- WHY:  PRD-003 #43. "Other" is always a choice, so sets with no known expansion can be found, but it doesn't count as an
+--       expansion: on Forever, where the game may not say, every set is "other" and the filter would only be clutter.
+function Album.Expansions(sets)
+	local seen, list = {}, {}
+	for _, s in ipairs(sets) do
+		if s.expansion and not seen[s.expansion] then seen[s.expansion] = true; list[#list + 1] = s.expansion end
+	end
+	if #list < 2 and not ns.Game.IsRetail() then return nil end
+	table.sort(list)
+	table.insert(list, 1, "all")
+	list[#list + 1] = "other"
+	return list
+end
+
+-- WHAT: The expansion choice in force: the saved one if it's among `choices` (from Expansions), else "all".
+-- WHY:  A saved choice must not hide sets while its control isn't there. The saved value itself is kept, so it applies
+--       again once the game has loaded that expansion's items.
+function Album.ExpansionChoice(saved, choices)
+	for _, v in ipairs(choices or {}) do if v == saved then return v end end
+	return "all"
+end
+
 -- WHAT: True when the set's name or one of its pieces' names contains `needle` (already lower-case).
 -- WHY:  Searching "bloodmail" should find the set from any piece, not only by the set's name.
 local function Matches(s, needle)
@@ -121,7 +155,7 @@ local function Matches(s, needle)
 end
 
 -- WHAT: The sets passing the filters. `opts` = { armor, level, show } as in OPTIONS, plus `reach` (from ReachLevel)
---       for level "reach" and `search` (any text; empty means none).
+--       for level "reach", `expansion` (from ExpansionChoice; nil means all) and `search` (any text; empty means none).
 -- WHY:  Armour "other" = sets with no armour type (jewellery, weapons, cloaks only). A set matches a level range when
 --       its own level (SetLevel) is in it, so each set is in one range only. A set is within reach when its lowest
 --       piece is: one piece already wearable makes it worth starting.
@@ -138,6 +172,8 @@ function Album.Filter(sets, opts)
 		local ok = opts.armor == "all" or opts.armor == armorName
 		if ok and range then ok = Album.GroupOf(Album.SetLevel(s), ranges) == opts.level end
 		if ok and reach then ok = (s.minLevel or 0) <= reach end
+		-- WHAT: "other" matches a set with no known expansion. WHY: PRD-003 story 12: such a set is never lost.
+		if ok and opts.expansion and opts.expansion ~= "all" then ok = (s.expansion or "other") == opts.expansion end
 		if ok and opts.show == "finished" then ok = Finished(s) end
 		if ok and opts.show == "started" then ok = s.collected > 0 and not Finished(s) end
 		if ok and opts.show == "none" then ok = s.collected == 0 end
@@ -278,6 +314,9 @@ function Album.Settings()
 		for _, v in ipairs(list) do if v == a[key] then valid = true end end
 		if not valid then a[key] = list[1] end
 	end
+	-- WHAT: The saved expansion: a number, "other", or "all" for anything else. WHY: Its choices depend on the sets, so
+	--       only its kind is checked here; ExpansionChoice checks it against the sets.
+	if type(a.expansion) ~= "number" and a.expansion ~= "other" then a.expansion = "all" end
 	return a
 end
 
@@ -305,6 +344,7 @@ end
 --       re-sorts what is already known, so it skips the ATT check (thousands of lookups) and stays instant.
 function Album.Data(skipCheck)
 	local minPieces = ns.InitDB().sets.minPieces
+	local rebuilt = false
 	-- WHAT: How many transmog sets the game lists; a skipCheck call reuses the last count.
 	-- WHY:  A patch adding sets rebuilds the list (#42). Counting walks Retail's 3,500 sets, so filter clicks don't.
 	--       The guard covers a /reload after an update: a new file only loads after a full restart.
@@ -326,7 +366,11 @@ function Album.Data(skipCheck)
 		cache = { key = KeyFor(info.attCompletionist), savedMode = info.attCompletionist, tmogCount = tmogCount,
 			cat = ns.SetCatalogue.Merge(scan, T and T.Read(items) or {}) }
 		TellGameNames(cache.cat.replaced)
+		rebuilt = true
 	end
+	-- WHAT: Scan sets' expansions, after a rebuild and on every checked call. WHY: The game loads items in the background,
+	--       so sets first under "Other" find their expansion the next time a page opens (#43); filter clicks stay instant.
+	if rebuilt or not skipCheck then ns.SetCatalogue.FillExpansions(cache.cat, ns.Game.ItemExpansion) end
 	if not skipCheck then
 		ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker())
 		-- WHAT: The one-time free roll, right after a fresh ATT check, and a chat line saying how many pieces it graded.
@@ -553,13 +597,15 @@ local function Refilter(frame)
 	ns.ShowPage("album")
 end
 
+-- WHAT: A chip's width from its label's length. WHY: Short labels get small chips, as in a tab strip.
+local function ChipWidth(text) return 18 + 7 * #text end
+
 -- WHAT: A row of chips for one control (`key` in OPTIONS), left to right from (x, y); widths by label length.
 local function ChipRow(frame, key, x, y, labels)
 	frame.chips[key] = {}
 	for _, value in ipairs(Album.OPTIONS[key]) do
 		local text = labels[value] or tostring(value)
-		-- WHAT: Width from the label's length. WHY: Short labels get small chips, as in a tab strip.
-		local w = 18 + 7 * #text
+		local w = ChipWidth(text)
 		local b = Chip(frame, w, 22, function()
 			Album.Settings()[key] = value
 			Refilter(frame)
@@ -572,6 +618,67 @@ local function ChipRow(frame, key, x, y, labels)
 		frame.chips[key][#frame.chips[key] + 1] = b
 	end
 	return x
+end
+
+-- WHAT: Layout of the expansion chips: the width they wrap at, and the height of one line of chips.
+local MAIN_W, LINE_H = 596, 28
+
+-- WHAT: Where chips of these widths go, wrapping at `max`: a list of { x, line } (line 0 is the first) and the number of
+--       lines. WHY: Retail's expansions don't fit one line, and each new expansion adds a chip.
+function Album.WrapChips(widths, max)
+	local out, x, line = {}, 0, 0
+	for i, w in ipairs(widths) do
+		if x > 0 and x + w > max then x, line = 0, line + 1 end
+		out[i] = { x, line }
+		x = x + w + 4
+	end
+	return out, #widths > 0 and line + 1 or 0
+end
+
+-- WHAT: Places the summary, zone line and tile grid `shift` below their usual places.
+-- WHY:  They make room for the expansion chips only while those show, so Forever's Album keeps its layout.
+local function PlaceBelow(frame, shift)
+	frame.summary:ClearAllPoints()
+	frame.summary:SetPoint("TOPLEFT", MAIN_X, -58 - shift)
+	frame.zones:ClearAllPoints()
+	frame.zones:SetPoint("TOPLEFT", MAIN_X, -74 - shift)
+	frame.zones:SetPoint("RIGHT", -4, 0)
+	frame.scroll:ClearAllPoints()
+	frame.scroll:SetPoint("TOPLEFT", MAIN_X, -104 - shift)
+	frame.scroll:SetPoint("BOTTOMRIGHT", -26, 0)
+end
+
+-- WHAT: Shows one chip per expansion choice under the Armour row, `choice` selected; no `choices` hides them all.
+-- WHY:  The choices follow the sets, so the chips are filled on each refresh and reused, unlike the fixed rows.
+local function FillExpansionChips(frame, choices, choice)
+	choices = choices or {}
+	local texts, widths = {}, {}
+	for i, value in ipairs(choices) do
+		-- WHAT: "All expansions" on the first chip. WHY: Says what the row filters, as "All armour" does.
+		texts[i] = value == "all" and "All expansions" or ExpansionText(value)
+		widths[i] = ChipWidth(texts[i])
+	end
+	local places, lines = Album.WrapChips(widths, MAIN_W)
+	for i, value in ipairs(choices) do
+		local b = frame.expansionChips[i]
+		if not b then
+			b = Chip(frame, widths[i], 22, function(self)
+				Album.Settings().expansion = self.value
+				Refilter(frame)
+			end)
+			b.label:SetJustifyH("CENTER")
+			frame.expansionChips[i] = b
+		end
+		b.value = value
+		b:SetSize(widths[i], 22)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", MAIN_X + places[i][1], -56 - places[i][2] * LINE_H)
+		b.label:SetText(texts[i])
+		Select(b, value == choice)
+		b:Show()
+	end
+	for i = #choices + 1, #frame.expansionChips do frame.expansionChips[i]:Hide() end
+	PlaceBelow(frame, lines * LINE_H)
 end
 
 -- WHAT: Builds the page's widgets (once): the sidebar of groups, the search box, the Show and Armour chips, the Sort
@@ -628,17 +735,14 @@ local function Build(frame)
 		Refilter(frame)
 	end)
 	frame.sort = sort
+	-- WHAT: The expansion chips, made on refresh (FillExpansionChips). WHY: Which ones exist depends on the sets.
+	frame.expansionChips = {}
 
 	frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	frame.summary:SetPoint("TOPLEFT", MAIN_X, -58)
 	frame.zones = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	frame.zones:SetPoint("TOPLEFT", MAIN_X, -74)
-	frame.zones:SetPoint("RIGHT", -4, 0)
 	frame.zones:SetJustifyH("LEFT")
 
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", MAIN_X, -104)
-	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
 	frame.content = CreateFrame("Frame", nil, scroll)
 	-- WHAT: Exactly the tiles' width (no gap after the last column). WHY: Fits the scroll area without overflowing it.
 	frame.content:SetSize(COLS * TILE_W + (COLS - 1) * GAP, 1)
@@ -646,6 +750,7 @@ local function Build(frame)
 	-- WHAT: Re-place the tiles whenever the view scrolls. WHY: HookScript keeps the template's own scroll handling.
 	scroll:HookScript("OnVerticalScroll", function() Layout(frame) end)
 	frame.scroll = scroll
+	PlaceBelow(frame, 0)
 	frame.tiles = {}
 	for i = 1, POOL_ROWS * COLS do frame.tiles[i] = NewTile(frame.content) end
 end
@@ -669,6 +774,7 @@ local function Refresh(frame)
 		frame.sideCount:SetText("")
 		for _, b in ipairs(frame.groups) do b.right:SetText("") end
 		frame.list = {}
+		FillExpansionChips(frame, nil)
 		frame.content:SetHeight(1)
 		Layout(frame)
 		return
@@ -682,8 +788,11 @@ local function Refresh(frame)
 		b.right:SetText(n[1] .. "/" .. n[2])
 	end
 	frame.sideCount:SetText(counts.all[1] .. " finished")
+	local choices = Album.Expansions(cat.sets)
+	local expansion = Album.ExpansionChoice(a.expansion, choices)
+	FillExpansionChips(frame, choices, expansion)
 	local list = Album.Sort(Album.Filter(cat.sets, { armor = a.armor, level = a.level, show = a.show, reach = reach,
-		search = frame.searchText }), a.sort)
+		expansion = expansion, search = frame.searchText }), a.sort)
 	frame.list = list
 	frame.summary:SetText(Album.Summary(list, cat.sets))
 	frame.content:SetHeight(math.max(1, math.ceil(#list / COLS) * ROW_H))

@@ -188,4 +188,38 @@ do
 	check("merge: a look owned through another item counts; the class's armour wins", c.collected == 1 and c.armor == 4)
 end
 
+-- WHAT: A set's expansion (PRD-003 #43): the most common among its pieces, the newer on a tie, nil when none is known.
+do
+	local function exps(...)
+		local pieces = {}
+		for i, e in ipairs({ ... }) do pieces[i] = { id = i, exp = e or nil } end
+		return { pieces = pieces }
+	end
+	local e, known = C.ExpansionOf(exps(2, 1, 1))
+	check("expansion: the most common one", e == 1 and known)
+	check("expansion: the newer on a tie, in any order", C.ExpansionOf(exps(4, 7)) == 7 and C.ExpansionOf(exps(7, 4)) == 7)
+	e, known = C.ExpansionOf(exps(false, 3, false))
+	check("expansion: unknown pieces don't outvote a known one", e == 3 and not known)
+	check("expansion: nil when none is known", (C.ExpansionOf(exps(false, false))) == nil)
+
+	-- WHAT: Items the game loads later. WHY: A set starts under "Other" and must move once its items are known.
+	local info, calls = { [1] = 2 }, 0
+	local function ask(id) calls = calls + 1; return info[id] end
+	local fill = { sets = {
+		{ key = "set:1", pieces = { { id = 1 }, { id = 2 }, { id = 3 } } },
+		{ key = "stem:X:1:10", pieces = { { id = 3 }, { id = 2 } } },
+		{ key = "tmog:9", expansion = 6, pieces = { { id = 1 } } },
+		{ key = "tmog:10", pieces = { { id = 1 } } },
+	} }
+	C.FillExpansions(fill, ask)
+	check("fill: known pieces decide; none known stays unknown", fill.sets[1].expansion == 2 and fill.sets[2].expansion == nil)
+	check("fill: transmog sets keep the game's answer, also when it's none", fill.sets[3].expansion == 6 and fill.sets[4].expansion == nil)
+	check("fill: each item asked once", calls == 3, calls)
+	info[2], info[3] = 8, 8
+	C.FillExpansions(fill, ask)
+	check("fill: items loaded since are picked up", fill.sets[1].expansion == 8 and fill.sets[2].expansion == 8 and calls == 5, calls)
+	C.FillExpansions(fill, ask)
+	check("fill: complete sets aren't asked again", calls == 5, calls)
+end
+
 Test.Done()

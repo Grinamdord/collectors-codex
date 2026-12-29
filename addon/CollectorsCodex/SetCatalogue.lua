@@ -485,6 +485,41 @@ function Catalogue.Merge(cat, tmogSets)
 	return { sets = out, have = cat.have, mode = cat.mode, minPieces = cat.minPieces, replaced = replaced }
 end
 
+-- WHAT: The most common expansion among a set's pieces (their `exp`), or nil when none is known; and whether every
+--       piece's expansion is known. A tie goes to the newer expansion.
+-- WHY:  PRD-003: a scan set has no expansion of its own. The newer one wins because the set can't be finished before it;
+--       a fixed rule also keeps the answer from depending on table order.
+function Catalogue.ExpansionOf(set)
+	local counts, best, allKnown = {}, nil, true
+	for _, p in ipairs(set.pieces) do
+		if p.exp then counts[p.exp] = (counts[p.exp] or 0) + 1 else allKnown = false end
+	end
+	for exp, n in pairs(counts) do
+		if not best or n > counts[best] or (n == counts[best] and exp > best) then best = exp end
+	end
+	return best, allKnown
+end
+
+-- WHAT: Gives every scan set its `expansion`, asking `expansionOf(itemID)` (ns.Game.ItemExpansion) for each piece not
+--       yet known. Transmog sets ("tmog:" keys) keep the game's. nil means unknown, shown as "Other".
+-- WHY:  The game only knows an item's expansion once it has loaded the item, so this can be called again: known pieces
+--       and finished sets (`expDone`) are skipped, and each unknown item is asked once per call.
+function Catalogue.FillExpansions(cat, expansionOf)
+	local asked = {}
+	for _, s in ipairs(cat.sets) do
+		if not s.expDone and s.key:sub(1, 5) ~= "tmog:" then
+			for _, p in ipairs(s.pieces) do
+				if not p.exp then
+					-- WHAT: false = asked, not known. WHY: nil would ask again for the next set holding the item.
+					if asked[p.id] == nil then asked[p.id] = expansionOf(p.id) or false end
+					p.exp = asked[p.id] or nil
+				end
+			end
+			s.expansion, s.expDone = Catalogue.ExpansionOf(s)
+		end
+	end
+end
+
 -- WHAT: Re-checks pieces not yet collected with `isOwned(itemID, sourceID)` (the live ATT check) and recounts every set.
 --       isOwned returns two answers: this look is collected; ATT counts it through another item with the same look.
 -- WHY:  Looks collected while playing must show without regrouping all items. Only pieces that aren't k = 2 are

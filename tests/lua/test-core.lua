@@ -393,4 +393,23 @@ check("/codex gameinfo saves the report under the game", CollectorsCodexDB.gamei
 C_TransmogSets, C_TransmogCollection, issecretvalue, GetMaxLevelForPlayerExpansion = nil, nil, nil, nil
 GetBuildInfo = nil
 
+-- WHAT: An item's expansion (PRD-003 #43) from a faked item info, whose 15th result it is.
+-- WHY:  Not loaded (no results), "doesn't say" (Classic's 254), a secret value, an error and a missing call are all unknown.
+local G = ns.Game
+check("item expansion: unknown without the game's call", G.ItemExpansion(1) == nil)
+local SECRET_EXP = 5
+C_Item = { GetItemInfo = function(id)
+	if id == 1 then return nil end
+	if id == 6 then error("no") end
+	local exp = ({ [2] = 0, [3] = 11, [4] = 254, [5] = SECRET_EXP })[id]
+	return "Name", "link", 3, 50, 42, "Armor", "Mail", 1, "INVTYPE_LEGS", 1, 1, 4, 3, 1, exp, nil, false
+end }
+issecretvalue = function(v) return v == SECRET_EXP end
+check("item expansion: Classic is 0, Midnight 11", G.ItemExpansion(2) == 0 and G.ItemExpansion(3) == 11)
+check("item expansion: unknown when not loaded, 254, secret, erroring or no item", G.ItemExpansion(1) == nil
+	and G.ItemExpansion(4) == nil and G.ItemExpansion(5) == nil and G.ItemExpansion(6) == nil and G.ItemExpansion(nil) == nil)
+C_Item, issecretvalue = nil, nil
+check("expansion names, and one newer than the list", G.ExpansionName(0) == "Classic" and G.ExpansionName(11) == "Midnight"
+	and G.ExpansionName(12) == "Expansion 13")
+
 Test.Done()

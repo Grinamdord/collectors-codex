@@ -214,6 +214,89 @@ check("Retail: a level-75 set is in 71-80, not lumped into 51-60", RA.GroupOf(75
 	and names(RA.Filter(high, { armor = "all", level = 8, show = "all" })) == "High"
 	and #RA.Filter(high, { armor = "all", level = 6, show = "all" }) == 0)
 check("Retail: no Forever zone line", RA.ZoneLine(3) == "" and RA.ZoneLine("reach", 14) == "")
+
+-- WHAT: The expansion filter (PRD-003 #43): its choices, the filter, the saved choice and the chips.
+local function eset(name, exp) local s = set(name, 3, 6, 1, 10, 20); s.expansion = exp; return s end
+local mixed = { eset("Wrath1", 2), eset("Classic1", 0), eset("Wrath2", 2), eset("Lost", nil) }
+local function joined(list) local t = {}; for i, v in ipairs(list or {}) do t[i] = tostring(v) end; return table.concat(t, ",") end
+check("expansion choices: those with sets, oldest first, then other", joined(RA.Expansions(mixed)) == "all,0,2,other", joined(RA.Expansions(mixed)))
+check("Retail: the filter is offered even with one expansion", joined(RA.Expansions({ mixed[1] })) == "all,2,other")
+local function by(exp) return names(RA.Filter(mixed, { armor = "all", level = "all", show = "all", expansion = exp })) end
+check("expansion filter keeps only matching sets", by(2) == "Wrath1,Wrath2" and by(0) == "Classic1")
+check("'other' = no known expansion; all keeps everything", by("other") == "Lost" and by("all") == "Wrath1,Classic1,Wrath2,Lost")
+check("a saved choice with no sets counts as all", RA.ExpansionChoice(7, { "all", 0, 2, "other" }) == "all"
+	and RA.ExpansionChoice(2, { "all", 0, 2, "other" }) == 2 and RA.ExpansionChoice(2, nil) == "all")
+check("expansion labels", RA.Label("expansion", 2) == "Expansion: Wrath" and RA.Label("expansion", "all") == "Expansion: All"
+	and RA.Label("expansion", "other") == "Expansion: Other")
+db.album = { v = 2, expansion = 2 }
+check("the saved expansion is kept", RA.Settings().expansion == 2)
+db.album.expansion = "bogus"
+check("a bad saved expansion becomes all", RA.Settings().expansion == "all")
+local places, lines = RA.WrapChips({ 50, 50, 50 }, 110)
+check("chips wrap when the line is full", lines == 2 and places[2][1] == 54 and places[2][2] == 0 and places[3][1] == 0 and places[3][2] == 1)
+check("no chips take no lines", select(2, RA.WrapChips({}, 110)) == 0)
+
+-- WHAT: The page itself on frames that keep text and scripts: two scan sets, each from one expansion.
+-- WHY:  The whole path: item info -> set -> chips -> a click -> the list and the saved choice.
+local loaded = { [1] = 0, [2] = 0, [3] = 0, [4] = 0, [5] = 2, [6] = 2, [7] = 2, [8] = 2 }
+local function PageWith(version)
+	GetBuildInfo = function() return version end
+	CreateFrame = function() return Test.Frame() end
+	C_Item = { GetItemInfo = function(id)
+		if not loaded[id] then return nil end
+		return "N", "l", 1, 1, 1, "", "", 1, "", 1, 1, 4, 1, 1, loaded[id]
+	end }
+	db.album, db.sets.minPieces = { v = 2, level = "all" }, 4
+	local pg
+	local n = Test.Namespace { InitDB = function() return db end, RegisterPage = function(p) pg = p end, Print = function() end }
+	for _, name in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua" }) do assert(loadfile(ADDON_DIR .. name))("CollectorsCodex", n) end
+	local own = Test.Disciple(Test.Archer(nil, 1, 11), 5, 21)
+	n.GahBridge = { Alts = function() return {}, true end, ItemsScannedAt = function() return 1 end, Items = function() return own, {} end }
+	n.AttBridge = { Mode = function() return "looks" end, Checker = function() return function() return false end end }
+	assert(loadfile(ADDON_FILE))("CollectorsCodex", n)
+	local fr = Test.Frame()
+	n.ShowPage = function() pg.Refresh(fr) end
+	pg.Build(fr)
+	pg.Refresh(fr)
+	local function shown()
+		local t = {}
+		for _, b in ipairs(fr.expansionChips) do if b.shown then t[#t + 1] = b.label.text .. (b.selected and "*" or "") end end
+		return table.concat(t, ",")
+	end
+	return fr, shown, n.ShowPage
+end
+local fr, shown, refresh = PageWith("12.1.7")
+check("Retail: a chip per expansion with sets", shown() == "All expansions*,Classic,Wrath,Other", shown())
+fr.expansionChips[3].scripts.OnClick(fr.expansionChips[3])
+check("a chip click filters, saves and marks the chip", names(fr.list) == "Disciple's" and db.album.expansion == 2
+	and shown() == "All expansions,Classic,Wrath*,Other", shown())
+fr.expansionChips[4].scripts.OnClick(fr.expansionChips[4])
+check("Other can be chosen, empty here", #fr.list == 0 and db.album.expansion == "other")
+
+-- WHAT: The game hasn't loaded the second set's items yet, then has.
+for id = 5, 8 do loaded[id] = nil end
+fr, shown, refresh = PageWith("12.1.7")
+db.album.expansion = "other"
+refresh()
+check("a set whose items aren't loaded is under Other", names(fr.list) == "Disciple's", names(fr.list))
+for id = 5, 8 do loaded[id] = 2 end
+db.album.expansion = 2
+refresh()
+check("reopening after they load finds its expansion", names(fr.list) == "Disciple's" and shown() == "All expansions,Classic,Wrath*,Other", shown())
+
+-- WHAT: Forever: two known expansions show the row; one, or none known (254), hides it and ignores a saved choice.
+fr, shown = PageWith("1.60.1")
+check("Forever: the row shows with two expansions", shown() == "All expansions*,Classic,Wrath,Other", shown())
+for id = 5, 8 do loaded[id] = 0 end
+fr, shown, refresh = PageWith("1.60.1")
+check("Forever: no row when every set is from one expansion", shown() == "")
+db.album.expansion = "other"
+refresh()
+check("a hidden row's saved choice hides no sets, and is kept", #fr.list == 2 and db.album.expansion == "other")
+for id = 1, 8 do loaded[id] = 254 end
+fr, shown = PageWith("1.60.1")
+check("Forever: no row when the game doesn't say", shown() == "" and #fr.list == 2)
+C_Item = nil
 GetBuildInfo, GetMaxLevelForPlayerExpansion = nil, nil
 
 Test.Done()

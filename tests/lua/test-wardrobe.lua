@@ -127,6 +127,24 @@ check("no set listed: says so, model hidden", f.name.text == "No set chosen" and
 	and not models[1].shown and not f.open.shown and not f.pieces[1].shown)
 A.Settings().show = "all"
 
+-- WHAT: The expansion filter (PRD-003 #43): hidden here (Forever, nothing known), then shown for two expansions.
+check("no expansion button without two expansions", not f.expansion.shown)
+local known = A.Data(true)
+for _, set in ipairs(known.sets) do set.expansion = set.name == "Archer's" and 0 or 2 end
+A.Settings().expansion = 2
+f.filterOnly = true
+pages.wardrobe.Refresh(f)
+check("an expansion chosen in the Album applies here", f.expansion.shown and f.expansion.text == "Expansion: Wrath"
+	and names(f.list) == "Disciple's", f.expansion.text)
+f.expansion.scripts.OnClick(f.expansion, "LeftButton")
+check("left-click goes to Other, saved for the Album", A.Settings().expansion == "other" and #f.list == 0
+	and f.expansion.text == "Expansion: Other")
+f.expansion.scripts.OnClick(f.expansion, "RightButton")
+f.expansion.scripts.OnClick(f.expansion, "RightButton")
+check("right-click goes back", A.Settings().expansion == 0 and names(f.list) == "Archer's")
+A.Settings().expansion = "all"
+for _, set in ipairs(known.sets) do set.expansion = nil end
+
 -- WHAT: The search box is this page's own and filters as you type.
 f.searchText = "jerkin"
 pages.wardrobe.Refresh(f)

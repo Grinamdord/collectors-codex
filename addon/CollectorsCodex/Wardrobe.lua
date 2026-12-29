@@ -13,10 +13,11 @@ ns.Wardrobe = Wardrobe
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: The sets to list: the Album's filter and sort with its saved choices `a` (armor, level, show, sort), `reach`
---       (Album.ReachLevel) and this page's search text.
+--       (Album.ReachLevel), this page's search text and the expansion in force (Album.ExpansionChoice; nil means all).
 -- WHY:  The same function and the same saved choices as the Album, so "same filters as the Album" holds exactly.
-function Wardrobe.List(sets, a, reach, search)
-	local list = ns.Album.Filter(sets or {}, { armor = a.armor, level = a.level, show = a.show, reach = reach, search = search })
+function Wardrobe.List(sets, a, reach, search, expansion)
+	local list = ns.Album.Filter(sets or {}, { armor = a.armor, level = a.level, show = a.show, reach = reach, search = search,
+		expansion = expansion })
 	return ns.Album.Sort(list, a.sort)
 end
 
@@ -174,7 +175,36 @@ local function FillPiece(r, row)
 	r:Show()
 end
 
--- WHAT: The list column: search box, the four control buttons, the summary line and the scrolling set list.
+-- WHAT: A small control button at (x, y), `w` wide; `onStep(step)` gets 1 on a left click and -1 on a right click.
+-- WHY:  The four fixed controls and the expansion button (#43) look and click the same.
+local function NewControl(frame, x, y, w, onStep)
+	local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	b:SetSize(w, 22)
+	b:SetPoint("TOPLEFT", x, y)
+	-- WHAT: The small font. WHY: "Sort: Fewest missing" must fit half the column.
+	b:SetNormalFontObject(GameFontNormalSmall)
+	b:SetHighlightFontObject(GameFontHighlightSmall)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:SetScript("OnClick", function(_, mouse) onStep(mouse == "RightButton" and -1 or 1) end)
+	return b
+end
+
+-- WHAT: Shows the expansion button for these `choices` (Album.Expansions), or hides it without them, and places the
+--       summary and list under the buttons.
+-- WHY:  The button is there exactly when the Album's chips are (ADR-010); without it the list keeps its old place.
+local function FillExpansion(frame, choices, choice)
+	frame.expansions = choices
+	frame.expansion:SetShown(choices ~= nil)
+	if choices then frame.expansion:SetText(ns.Album.Label("expansion", choice)) end
+	local shift = choices and 24 or 0
+	frame.summary:ClearAllPoints()
+	frame.summary:SetPoint("TOPLEFT", 4, -80 - shift)
+	frame.scroll:ClearAllPoints()
+	frame.scroll:SetPoint("TOPLEFT", 0, -LIST_TOP - shift)
+	frame.scroll:SetPoint("BOTTOMLEFT", 0, 0)
+end
+
+-- WHAT: The list column: search box, the control buttons, the summary line and the scrolling set list.
 local function BuildList(frame)
 	local search = CreateFrame("EditBox", nil, frame, "SearchBoxTemplate")
 	search:SetSize(LIST_W - 10, 22)
@@ -189,31 +219,28 @@ local function BuildList(frame)
 	frame.controls = {}
 	for r, pair in ipairs(CONTROLS) do
 		for c, key in ipairs(pair) do
-			local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-			b:SetSize(LIST_W / 2 - 3, 22)
-			b:SetPoint("TOPLEFT", (c - 1) * (LIST_W / 2 + 1), -4 - r * 24)
-			-- WHAT: The small font. WHY: "Sort: Fewest missing" must fit half the column.
-			b:SetNormalFontObject(GameFontNormalSmall)
-			b:SetHighlightFontObject(GameFontHighlightSmall)
-			b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			-- WHAT: Left-click the next value, right-click the one before; saved in the Album's choices.
 			-- WHY:  Shared with the Album (owner, 2026-12-21), and the same click-to-cycle the Album's Sort uses.
-			b:SetScript("OnClick", function(_, mouse)
+			local b = NewControl(frame, (c - 1) * (LIST_W / 2 + 1), -4 - r * 24, LIST_W / 2 - 3, function(step)
 				local a = ns.Album.Settings()
-				a[key] = ns.Album.Cycle(key, a[key], mouse == "RightButton" and -1 or 1)
+				a[key] = ns.Album.Cycle(key, a[key], step)
 				Redraw(frame, true)
 			end)
 			b.key = key
 			frame.controls[#frame.controls + 1] = b
 		end
 	end
+	-- WHAT: The expansion button, full width under the four; it steps from the choice in force through the choices the
+	--       Album's chips show. WHY: Same saved choice as the Album (ADR-010), and only expansions that have sets (#43).
+	frame.expansion = NewControl(frame, 0, -76, LIST_W - 2, function(step)
+		local a, A = ns.Album.Settings(), ns.Album
+		a.expansion = A.Cycle("expansion", A.ExpansionChoice(a.expansion, frame.expansions), step, frame.expansions)
+		Redraw(frame, true)
+	end)
 	frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	frame.summary:SetPoint("TOPLEFT", 4, -80)
 	frame.summary:SetWidth(LIST_W - 4)
 	frame.summary:SetJustifyH("LEFT")
 	local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", 0, -LIST_TOP)
-	scroll:SetPoint("BOTTOMLEFT", 0, 0)
 	scroll:SetWidth(LIST_W - 24)
 	frame.content = CreateFrame("Frame", nil, scroll)
 	frame.content:SetSize(LIST_W - 24, 1)
@@ -221,6 +248,7 @@ local function BuildList(frame)
 	-- WHAT: Re-place the rows as the list scrolls. WHY: HookScript keeps the template's own scroll handling.
 	scroll:HookScript("OnVerticalScroll", function() Layout(frame) end)
 	frame.scroll = scroll
+	FillExpansion(frame, nil)
 	frame.rows = {}
 	for i = 1, POOL do frame.rows[i] = NewRow(frame) end
 end
@@ -335,6 +363,7 @@ local function Refresh(frame)
 	if not cat then
 		frame.summary:SetText(why or "")
 		frame.list, frame.set = {}, nil
+		FillExpansion(frame, nil)
 		frame.content:SetHeight(1)
 		Layout(frame)
 		FillDetails(frame, nil, nil, "")
@@ -343,7 +372,10 @@ local function Refresh(frame)
 	end
 	frame.mode = cat.mode
 	local highest = ns.Album.HighestLevel(ns.GahBridge.Alts(), UnitLevel and UnitLevel("player") or nil)
-	local list = Wardrobe.List(cat.sets, a, ns.Album.ReachLevel(highest), frame.searchText)
+	local choices = ns.Album.Expansions(cat.sets)
+	local expansion = ns.Album.ExpansionChoice(a.expansion, choices)
+	FillExpansion(frame, choices, expansion)
+	local list = Wardrobe.List(cat.sets, a, ns.Album.ReachLevel(highest), frame.searchText, expansion)
 	frame.list = list
 	frame.summary:SetText(ns.Album.Summary(list, cat.sets))
 	frame.content:SetHeight(math.max(1, #list * ROW_H))
