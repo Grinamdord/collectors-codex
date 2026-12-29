@@ -1,6 +1,6 @@
 # Issue #0051: Fix: Card's realm-records line overlaps the daily streak line
 
-**Status:** open
+**Status:** closed
 **PRD:** N/A
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/51
 
