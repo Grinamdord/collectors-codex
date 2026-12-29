@@ -123,12 +123,14 @@ local function stemName(pieces)
 	return ""
 end
 
--- WHAT: The level a piece is for: its required level, or item level - 5 (kept between 1 and 60) when it has none.
---       Returns level, guessed.
--- WHY:  Tier 0.5 and some quest rewards have no required level; item level is a close stand-in on Forever.
+-- WHAT: The level a piece is for: its required level, or item level - 5 (kept between 1 and the game's max level)
+--       when it has none. Returns level, guessed.
+-- WHY:  Tier 0.5 and some quest rewards have no required level; item level is a close stand-in on Forever. The cap is
+--       the game's max level (PRD-003 #41): 60 on Forever, exactly as GAH's web/sets.js, so the --real check still
+--       matches; only on Retail, where GAH's Sets page doesn't run, can it go higher. A required level is never changed.
 function Catalogue.PieceLevel(p)
 	if (p.rl or 0) > 0 then return p.rl, false end
-	return math.max(1, math.min(60, (p.il or 1) - 5)), true
+	return math.max(1, math.min(ns.Game.MaxLevel(), (p.il or 1) - 5)), true
 end
 
 -- WHAT: A shallow copy of a piece. WHY: Style splits change pieces per style; the input must stay untouched.

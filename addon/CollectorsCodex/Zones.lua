@@ -26,8 +26,16 @@ local LIST = {
 	{ "Winterspring", 53, 60 }, { "Silithus", 55, 60 }, { "Deadwind Pass", 55, 60 },
 }
 
--- WHAT: The Album's level ranges, ten levels each. WHY: Narrow enough that each range names a handful of zones.
-Zones.RANGES = { { 1, 10 }, { 11, 20 }, { 21, 30 }, { 31, 40 }, { 41, 50 }, { 51, 60 } }
+-- WHAT: The Album's level ranges, ten levels each, from 1 up to the game's max level: { {1, 10}, {11, 20}, ... }. The
+--       last range ends at the max level, so it can be shorter (81-85 for a max of 85). Forever: 1-10 ... 51-60.
+-- WHY:  Ten levels is narrow enough that each range names a handful of zones. Asked each time instead of fixed,
+--       because Retail's max level (90 today) is the game's own and rises with an expansion (PRD-003 #41).
+function Zones.Ranges()
+	local max = ns.Game.MaxLevel()
+	local out = {}
+	for lo = 1, max, 10 do out[#out + 1] = { lo, math.min(lo + 9, max) } end
+	return out
+end
 
 -- WHAT: A zone's level range by name (case ignored): lowest, highest; nil when the zone isn't in the list.
 -- WHY:  The Here page (#7) lists world-drop sets that fit the current zone's levels. Cities, dungeons and Forever-only

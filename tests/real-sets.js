@@ -91,7 +91,7 @@ for (const mode of ['looks', 'items']) {
 		end
 		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
 		local sizes, sum = {}, 0
-		for i = 1, #ns.Zones.RANGES do
+		for i = 1, #ns.Zones.Ranges() do
 			local n = #ns.Album.Filter(cat.sets, { armor = "all", level = i, show = "all" })
 			sizes[i] = n; sum = sum + n
 		end

@@ -22,9 +22,13 @@ ns.Album = Album
 Album.OPTIONS = {
 	sort = { "name", "complete", "missing", "level" },
 	armor = { "all", "Cloth", "Leather", "Mail", "Plate", "other" },
-	level = { "reach", "all", 1, 2, 3, 4, 5, 6 },
+	level = { "reach", "all" },
 	show = { "all", "finished", "started", "none" },
 }
+-- WHAT: One level choice per 10-level range, after "reach" and "all": 1-6 on Forever, up to the max level on Retail.
+-- WHY:  PRD-003 #41: the ranges follow the game's max level. Built once at load: the max only changes with an
+--       expansion, which comes with a restart.
+for i = 1, #ns.Zones.Ranges() do Album.OPTIONS.level[#Album.OPTIONS.level + 1] = i end
 local LABELS = {
 	sort = { name = "Name", complete = "Most complete", missing = "Fewest missing", level = "Level" },
 	armor = { all = "All", other = "Other" },
@@ -36,7 +40,7 @@ local DASH = ns.C.DASH -- WHAT: An en dash, shared (ns.C in Core.lua, #29). WHY:
 
 -- WHAT: The text "lo–hi" for level range number i. WHY: One format for the button, the zone line and the group names.
 local function RangeText(i)
-	local r = ns.Zones.RANGES[i]
+	local r = ns.Zones.Ranges()[i]
 	return r[1] .. DASH .. r[2]
 end
 
@@ -99,10 +103,11 @@ function Album.SetLevel(s)
 	return s.level
 end
 
--- WHAT: The level group number (index into Zones.RANGES) a level falls in; below the first or above the last range
---       goes to that end. WHY: Level 60+ sets join the last range instead of vanishing.
-function Album.GroupOf(level)
-	local ranges = ns.Zones.RANGES
+-- WHAT: The level group number (index into Zones.Ranges()) a level falls in; below the first or above the last range
+--       goes to that end. `ranges` may be passed in. WHY: Sets above the max level join the last range instead of
+--       vanishing; Filter passes the ranges it already has, so they aren't rebuilt for every set.
+function Album.GroupOf(level, ranges)
+	ranges = ranges or ns.Zones.Ranges()
 	for i, r in ipairs(ranges) do if level <= r[2] then return i end end
 	return #ranges
 end
@@ -122,7 +127,8 @@ end
 --       piece is: one piece already wearable makes it worth starting.
 function Album.Filter(sets, opts)
 	local out = {}
-	local range = type(opts.level) == "number" and ns.Zones.RANGES[opts.level] or nil
+	local ranges = ns.Zones.Ranges()
+	local range = type(opts.level) == "number" and ranges[opts.level] or nil
 	local reach = opts.level == "reach" and opts.reach or nil
 	-- WHAT: The search text, trimmed and lower-case, or nil. WHY: Case doesn't matter; spaces alone mean no search.
 	local needle = type(opts.search) == "string" and opts.search:match("^%s*(.-)%s*$"):lower() or ""
@@ -130,7 +136,7 @@ function Album.Filter(sets, opts)
 	for _, s in ipairs(sets) do
 		local armorName = s.armor and ns.SetCatalogue.ARMOR[s.armor] or "other"
 		local ok = opts.armor == "all" or opts.armor == armorName
-		if ok and range then ok = Album.GroupOf(Album.SetLevel(s)) == opts.level end
+		if ok and range then ok = Album.GroupOf(Album.SetLevel(s), ranges) == opts.level end
 		if ok and reach then ok = (s.minLevel or 0) <= reach end
 		if ok and opts.show == "finished" then ok = Finished(s) end
 		if ok and opts.show == "started" then ok = s.collected > 0 and not Finished(s) end
@@ -243,7 +249,9 @@ end
 -- WHY:  "Levelling zones", not "zones for the sets": most set pieces are world drops from any monster of about the
 --       right level, so the zones say where to level, not where a set drops (owner, 2026-12-07).
 function Album.ZoneLine(level, highest)
-	if level == "all" then return "" end
+	-- WHAT: No zone line on Retail. WHY: The zone list is Forever's levelling zones, and Retail zones scale with the
+	--       player (owner's choice, PRD-003 #41).
+	if level == "all" or ns.Game.IsRetail() then return "" end
 	if level == "reach" then
 		local reach = Album.ReachLevel(highest)
 		if not reach then return "No character levels known yet: showing every set." end
@@ -251,8 +259,8 @@ function Album.ZoneLine(level, highest)
 		return "Sets up to level " .. reach .. " (highest character " .. highest .. "). Levelling zones for "
 			.. lo .. DASH .. reach .. ": " .. table.concat(ns.Zones.ForRange(lo, reach), ", ")
 	end
-	return "Levelling zones for " .. RangeText(level) .. ": "
-		.. table.concat(ns.Zones.ForRange(ns.Zones.RANGES[level][1], ns.Zones.RANGES[level][2]), ", ")
+	local r = ns.Zones.Ranges()[level]
+	return "Levelling zones for " .. RangeText(level) .. ": " .. table.concat(ns.Zones.ForRange(r[1], r[2]), ", ")
 end
 
 -- WHAT: The Album's saved control choices, created with defaults. WHY: The Album reopens filtered as it was left.

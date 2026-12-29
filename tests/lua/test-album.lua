@@ -81,6 +81,8 @@ check("within reach keeps sets starting at or below the reach level",
 	names(A.Sort(A.Filter(sets, { armor = "all", level = "reach", show = "all", reach = 25 }), "name")) == "Alpha,Zeta")
 check("within reach with no known level keeps everything", #A.Filter(sets, { armor = "all", level = "reach", show = "all" }) == 4)
 check("within reach is first, so it's the default", A.OPTIONS.level[1] == "reach" and A.Label("level", "reach") == "Level: Within reach")
+check("Forever: the level choices are reach, all and six ranges", #A.OPTIONS.level == 8 and A.OPTIONS.level[8] == 6
+	and A.GroupName(6) == "Levels 51\226\128\14760")
 
 local card = A.Card(sets[2])
 check("card text", card.name == "Alpha" and card.armor == "Mail" and card.count == "2 / 8" and card.fill == 0.25
@@ -195,5 +197,23 @@ ok, err = pcall(page.Refresh, f)
 check("page refreshes", ok, err)
 check("page summary shown", f.summary and f.summary.text == "1 set, 0 finished", f.summary and f.summary.text)
 check("one card in the list", f.list and #f.list == 1)
+
+-- WHAT: The Album on Retail (PRD-003 #41): a fresh Album loaded with Retail's max level of 90.
+-- WHY:  Its level ranges run past 60, a set of level 75 sits in 71-80, and the Forever zone line is hidden.
+function GetBuildInfo() return "12.1.7" end
+function GetMaxLevelForPlayerExpansion() return 90 end
+local rns = Test.Namespace { InitDB = function() return db end, RegisterPage = function() end, ShowPage = function() end }
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua" }) do
+	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", rns)
+end
+local RA = rns.Album
+check("Retail: the level choices run to nine ranges", #RA.OPTIONS.level == 11 and RA.OPTIONS.level[11] == 9
+	and RA.GroupName(9) == "Levels 81\226\128\14790" and RA.GroupName(7) == "Levels 61\226\128\14770")
+local high = { set("High", 3, 6, 1, 74, 76), set("Low", 3, 6, 1, 25, 27) }
+check("Retail: a level-75 set is in 71-80, not lumped into 51-60", RA.GroupOf(75) == 8
+	and names(RA.Filter(high, { armor = "all", level = 8, show = "all" })) == "High"
+	and #RA.Filter(high, { armor = "all", level = 6, show = "all" }) == 0)
+check("Retail: no Forever zone line", RA.ZoneLine(3) == "" and RA.ZoneLine("reach", 14) == "")
+GetBuildInfo, GetMaxLevelForPlayerExpansion = nil, nil
 
 Test.Done()

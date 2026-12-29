@@ -27,6 +27,18 @@ local lvl, guessed = C.PieceLevel({ rl = 0, il = 63 })
 check("level guessed from item level when none is required", lvl == 58 and guessed == true)
 lvl, guessed = C.PieceLevel({ rl = 20, il = 63 })
 check("required level used when there is one", lvl == 20 and guessed == false)
+lvl = C.PieceLevel({ rl = 0, il = 120 })
+check("Forever: a guessed level stops at 60", lvl == 60)
+-- WHAT: On Retail the cap is the game's max level (PRD-003 #41). WHY: Retail pieces go past 60.
+function GetBuildInfo() return "12.1.7" end
+function GetMaxLevelForPlayerExpansion() return 90 end
+lvl = C.PieceLevel({ rl = 0, il = 120 })
+check("Retail: a guessed level stops at the max level, 90", lvl == 90)
+lvl = C.PieceLevel({ rl = 0, il = 70 })
+check("Retail: a guessed level under the max isn't cut to 60", lvl == 65)
+lvl, guessed = C.PieceLevel({ rl = 80, il = 300 })
+check("Retail: a level-80 piece stays at 80", lvl == 80 and guessed == false)
+GetBuildInfo, GetMaxLevelForPlayerExpansion = nil, nil
 
 -- WHAT: A fixture with one example of each rule.
 local items = {
