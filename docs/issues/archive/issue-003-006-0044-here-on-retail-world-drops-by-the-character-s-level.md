@@ -1,6 +1,6 @@
 # Issue #44: PRD-003: Here on Retail: world drops by the character's level
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 006
