@@ -251,7 +251,7 @@ The `.toc` lists Forever's and Retail's interface numbers only. Classic, TBC, Wr
 | ✅ | 009 | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) | Community data kept per realm on Retail | [#46](https://github.com/Grinamdord/collectors-codex/issues/46) |
 | ✅ | 010 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48) | Community on in Retail, with realm-qualified names | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) |
 | ✅ | 011 | [#49](https://github.com/Grinamdord/collectors-codex/issues/49) | Retail daily Commission and hot zone | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) |
-| ⬜ | 012 | [#50](https://github.com/Grinamdord/collectors-codex/issues/50) | Ship Retail release 2 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48), [#49](https://github.com/Grinamdord/collectors-codex/issues/49) |
+| ✅ | 012 | [#50](https://github.com/Grinamdord/collectors-codex/issues/50) | Ship Retail release 2 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48), [#49](https://github.com/Grinamdord/collectors-codex/issues/49) |
 
 ---
 
