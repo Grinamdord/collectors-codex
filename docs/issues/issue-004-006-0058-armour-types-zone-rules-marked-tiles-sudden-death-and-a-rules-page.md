@@ -10,12 +10,12 @@
 The full rules of the PRD: cloth chains, leather wins ties, mail is stronger beside another of your cards, and plate shrugs off the first flip. Each zone has one rule and three marked tiles. A 5-5 result goes to sudden death. A short page explains the rules.
 
 ## Acceptance Criteria
-- [ ] Each armour type's rule works, and each has a test
-- [ ] A card gets +1 on a tile of its own armour type and -1 on another marked tile
+- [x] Each armour type's rule works, and each has a test (done in #57)
+- [x] A card gets +1 on a tile of its own armour type and -1 on another marked tile (done in #57)
 - [ ] Each zone's rule works, and each has a test
-- [ ] All flips in one step use the numbers from before any of them
+- [x] All flips in one step use the numbers from before any of them (done in #57)
 - [ ] At 5-5 there is sudden death; after two of those, the cheaper hand wins
-- [ ] Tile and neighbour effects show in the numbers, and the hover explains them
+- [x] Tile and neighbour effects show in the numbers, and the hover explains them (done in #57)
 - [ ] A rules page can be opened from the Cards tab and from a match
 - [ ] `node tests/run-all.js` passes, with new tests for this behaviour
 

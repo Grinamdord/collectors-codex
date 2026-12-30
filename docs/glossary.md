@@ -78,6 +78,24 @@ What a set card does in a match because of its armour type: Chain (cloth), Cunni
 
 ---
 
+## Match
+
+One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever owns the most cards at the end wins, counting the one left in hand. See also: Set card, Opponent, Marked tile.
+
+---
+
+## Opponent
+
+An NPC who plays card matches. An opponent's cards never become the player's set cards. See also: Match.
+
+---
+
+## Marked tile
+
+A tile of the board that carries an armour type: +1 on every side for a card of that type, -1 for any other. See also: Match, Armour rule.
+
+---
+
 ## Person
 
 Who a set card shows: a role ("The Pig Herder"), a short line and a painting. A person belongs to one set and never has a personal name. See also: Set card.

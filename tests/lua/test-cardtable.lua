@@ -1,0 +1,168 @@
+-- Tests for CardTable.lua (#57): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- the opponent moves, and a whole match played by clicking through the window.
+-- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
+
+-- WHAT: Stand-in frames that keep pictures and colours. WHY: Owner, preview and raised numbers are shown by colour.
+local function Frame()
+	local f = Test.Frame()
+	rawset(f, "SetTexture", function(self, t) self.texture = t end)
+	rawset(f, "SetColorTexture", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
+	rawset(f, "SetTextColor", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
+	rawset(f, "CreateTexture", function() return Frame() end)
+	rawset(f, "CreateFontString", function() return Frame() end)
+	return f
+end
+function CreateFrame() return Frame() end
+-- WHAT: Timers wait until the test runs them. WHY: The pause before the opponent's move is checked.
+local timers = {}
+C_Timer = { After = function(wait, fn) timers[#timers + 1] = { wait, fn } end }
+local function RunTimers() local t = timers; timers = {}; for _, x in ipairs(t) do x[2]() end end
+
+local function Set(key, name, armor, level, have)
+	local s = { key = key, name = name, total = 5, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
+	for i = 1, 5 do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
+	return s
+end
+-- WHAT: Five finished leather and mail sets for the player, and six unfinished cloth sets for William Pestle.
+local mineSets, sets = {}, {}
+for i, k in ipairs({ { "Burnt Leather:2:8", 2, 8 }, { "Dirty Leather:2:5", 2, 5 }, { "Light Mail:3:10", 3, 10 }, { "Rusted Chain:3:5", 3, 5 }, { "Worn Leather:2:6", 2, 6 } }) do
+	mineSets[i] = Set("stem:" .. k[1], k[1]:match("^[^:]+"), k[2], k[3], 5)
+	sets[#sets + 1] = mineSets[i]
+end
+for _, k in ipairs({ { "Flax:1:5", 5 }, { "Frayed:1:2", 2 }, { "Knitted:1:10", 10 }, { "Tattered Cloth:1:5", 5 }, { "Thin Cloth:1:5", 5 }, { "Patchwork:1:7", 7 } }) do
+	sets[#sets + 1] = Set("stem:" .. k[1], k[1]:match("^[^:]+"), 1, k[2], 0)
+end
+
+local db, pages, shown, frames, printed = {}, {}, nil, {}, {}
+local cat = { sets = sets, mode = "looks" }
+local ns = Test.Namespace {
+	InitDB = function() return db end,
+	RegisterPage = function(p) pages[p.id] = p end,
+	Print = function(t) printed[#printed + 1] = t end,
+	Need = function(x) return x ~= nil end,
+}
+ns.ShowPage = function(id)
+	shown = id
+	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
+	pages[id].Refresh(frames[id])
+end
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua" }) do
+	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
+end
+assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+ns.Album.Data = function() return cat end
+ns.Album.GradeOf = function() return { grade = 60, edition = "Silver" } end
+ns.Album.ItemIcon = function(id) return "icon" .. tostring(id) end
+local T, M = ns.CardTable, ns.CardMatch
+check("the match page has no tab", pages.match and pages.match.noTab)
+
+-- WHAT: The way in from the Cards tab.
+ns.ShowPage("cards")
+local cards = frames.cards
+check("the Cards tab offers a match", cards.play.shown and cards.play.text == "Play cards with William Pestle" and not cards.play.disabled, cards.play.text)
+mineSets[1].collected, mineSets[2].collected = 4, 4
+ns.ShowPage("cards")
+check("with three cards it says two are missing", cards.play.text == "2 more cards needed to play" and cards.play.disabled, cards.play.text)
+local ok, reason = T.Play()
+check("and no match can start", not ok and reason == "2 more cards needed to play" and T.Current() == nil and shown == "cards", reason)
+mineSets[1].collected, mineSets[2].collected = 5, 5
+cat = nil
+check("sets not ready: no match", not T.Play())
+cat = { sets = mineSets, mode = "looks" }
+ok, reason = T.Play()
+check("no cards for him: says so", not ok and reason:match("^William Pestle has no cards"), reason)
+cat = { sets = sets, mode = "looks" }
+
+-- WHAT: A match that the player starts. `first` is fixed by trying until the wanted side starts.
+local function StartWith(first)
+	repeat timers = {}; cards.play.scripts.OnClick(cards.play); local m = T.Current(); if m.turn ~= first then m.over = 0 end until m.turn == first and not m.over
+	return T.Current(), frames.match
+end
+local m, f = StartWith(1)
+check("the button opens the match with two hands of five", shown == "match" and #m.hands[1] == 5 and #m.hands[2] == 5 and f.mine[5].shown and f.theirs[5].shown)
+check("the first card is shown whole, with printed numbers", f.whole.title.text == ns.Cards.Title(m.hands[1][1]) and f.explain.text:match("^In hand"), f.explain.text)
+check("your turn, 5-5, nothing to play again", f.status.text:match("^Your turn") and f.scoreMine.text == "You 5" and f.scoreTheirs.text == "He 5" and not f.again.shown, f.status.text)
+check("no opponent's card is the player's", (function() for _, c in ipairs(m.hands[2]) do if ns.People.GivesCard(c.set) then return false end end return true end)())
+local n = 0; for _, t in pairs(m.tiles) do n = n + 1 end
+check("three marked tiles", n == 3)
+f.theirs[2].scripts.OnEnter(f.theirs[2])
+check("his card is shown whole too, without a grade", f.whole.title.text == ns.Cards.Title(m.hands[2][2]) and f.whole.grade.text == "Bronze: adds nothing", f.whole.grade.text)
+
+-- WHAT: A board set up by hand for the preview: a weak enemy above the middle, and a leather tile in the middle.
+local BLUE, REDC, GOLD = "0.2,0.5,1", "0.95,0.25,0.2", "1,0.85,0.2"
+m.tiles = { [5] = 2, [1] = 1 }
+m.board[2] = { card = m.hands[2][1], owner = 2 }
+m.board[2].card = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, armor = 1, set = m.hands[2][1].set, person = m.hands[2][1].person, edition = "Bronze" }
+local li; for i, c in ipairs(m.hands[1]) do if c.armor == 2 then li = i end end
+local leather = m.hands[1][li]
+f.board[5].scripts.OnClick(f.board[5])
+check("a tile without a picked card does nothing", not m.board[5])
+f.mine[li].scripts.OnClick(f.mine[li])
+check("a click picks a card and marks it", f.mine[li].edge.colour == GOLD and f.status.text == "Now click a tile", f.status.text)
+f.board[5].scripts.OnEnter(f.board[5])
+check("pointing at a tile shows what would flip", f.board[2].edge.colour == GOLD and f.board[5].edge.colour == BLUE and f.explain.text:match("it flips 1 card%.") and not m.board[5] and m.board[2].owner == 2, f.explain.text)
+check("with the numbers it would have, raised ones gold", f.board[5].sides[1].text == leather.sides[1] + 1 and f.board[5].sides[1].colour == GOLD)
+f.board[5].scripts.OnLeave(f.board[5])
+check("leaving the tile ends the preview", f.board[2].edge.colour == REDC and not f.board[5].sides[1].shown)
+f.mine[li].scripts.OnClick(f.mine[li])
+check("a second click puts the card back", f.mine[li].edge.colour == BLUE)
+f.mine[li].scripts.OnClick(f.mine[li])
+f.board[5].scripts.OnClick(f.board[5])
+check("card, then tile: placed and flipped", m.board[5].card == leather and m.board[2].owner == 1 and f.board[5].new.shown and #m.hands[1] == 4 and not f.mine[5].shown)
+f.board[5].scripts.OnEnter(f.board[5])
+check("pointing at a card on the board: whole card, numbers now and why", f.whole.title.text == ns.Cards.Title(leather)
+	and f.whole.sides[1].text == leather.sides[1] and f.explain.text:match("top " .. (leather.sides[1] + 1) .. ",") and f.explain.text:match("Leather tile"), f.explain.text)
+m.tiles[2] = 4
+f.board[2].scripts.OnEnter(f.board[2])
+check("a lowered number is red", f.board[2].sides[1].text == 0 and f.board[2].sides[1].colour == "1,0.4,0.35" and f.explain.text:match("%-1 on every side"), f.board[2].sides[1].colour)
+check("the log says what happened", f.log.text:match("^You placed .*: 1 flipped"), f.log.text)
+
+-- WHAT: The pause.
+check("he thinks first, and the page says so", f.status.text == "William Pestle is thinking..." and #timers == 1 and timers[1][1] == T.WAIT and m.turn == 2, f.status.text)
+f.mine[1].scripts.OnClick(f.mine[1])
+check("no card can be picked meanwhile", f.mine[1].edge.colour == BLUE)
+RunTimers()
+check("then his card lands", m.turn == 1 and #m.hands[2] == 4 and f.log.text:match("^He placed"), f.log.text)
+f.back.scripts.OnClick(f.back)
+check("back on the Cards tab the match can be continued", shown == "cards" and cards.play.text == "Continue your match")
+cards.play.scripts.OnClick(cards.play)
+check("and is the same one", shown == "match" and T.Current() == m)
+
+-- WHAT: Whole matches through the window, from both starting sides.
+for first = 1, 2 do
+	T.Current().over = 0
+	m, f = StartWith(first)
+	for _ = 1, 9 do
+		if m.turn == 2 then RunTimers()
+		elseif not m.over then
+			local tile; for i = 1, 9 do if not m.board[i] then tile = i end end
+			f.mine[1].scripts.OnClick(f.mine[1]); f.board[tile].scripts.OnClick(f.board[tile])
+		end
+	end
+	local a, b = M.Score(m, 1), M.Score(m, 2)
+	check("a whole match by clicks, side " .. first .. " first", m.over and #m.log == 9 and a + b == 10 and #timers == 0 and f.scoreMine.text == "You " .. a
+		and f.status.text == (a > b and "You win!" or a < b and "You lose" or "A draw") and f.again.shown, f.status.text)
+end
+f.again.scripts.OnClick(f.again)
+check("Play again starts a new match", T.Current() ~= m and not T.Current().over and #T.Current().log == 0)
+timers = {}
+m = T.Current(); m.turn = 1; f.mine[1].scripts.OnClick(f.mine[1]); f.board[1].scripts.OnClick(f.board[1])
+T.Play()
+local new, placed = T.Current(), T.Current().placed
+new.turn = 1
+RunTimers()
+check("an answer meant for the old match doesn't touch the new one", new.placed == placed and new ~= m)
+check("no errors were printed", #printed == 0, printed[1])
+local saved = {}; for k in pairs(db) do saved[#saved + 1] = k end
+table.sort(saved)
+check("nothing about the match is saved", table.concat(saved, " "):match("match") == nil and db.setCards.match == nil, table.concat(saved, " "))
+
+-- WHAT: On Retail the file adds nothing.
+local page
+local retail = Test.Namespace { RegisterPage = function(p) page = p end }
+retail.Game.IsRetail = function() return true end
+assert(loadfile(ADDON_FILE))("CollectorsCodex", retail)
+check("Retail: no match page", page == nil and retail.CardTable == nil)
+Test.Done()

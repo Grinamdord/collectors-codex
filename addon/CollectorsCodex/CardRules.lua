@@ -99,9 +99,9 @@ function Rules.Raise(base, edition)
 	return sides, up
 end
 
--- WHAT: Everything a set's card is worth: { cost, sides, up, trait }. `trait` is nil without an armour type.
+-- WHAT: Everything a set's card is worth: { cost, sides, up, trait, armor }. `trait` is nil without an armour type.
 function Rules.Of(key, level, armor, edition)
 	local cost = Rules.Cost(level)
 	local sides, up = Rules.Raise(Rules.Base(key, cost, armor), edition)
-	return { cost = cost, sides = sides, up = up, trait = Rules.TRAITS[armor] }
+	return { cost = cost, sides = sides, up = up, trait = Rules.TRAITS[armor], armor = armor }
 end

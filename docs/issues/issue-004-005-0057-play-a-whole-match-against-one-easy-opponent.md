@@ -12,16 +12,16 @@ From the Cards tab, start a match against William Pestle and play it to the end.
 **Needs the owner:** Play a match in Forever and approve the board, the hover and the pace.
 
 ## Acceptance Criteria
-- [ ] A match can be played from the first card to a result, against an opponent who makes legal moves
-- [ ] A card is placed by clicking it and then a tile
-- [ ] Before placing, the player sees which cards would flip
-- [ ] Pointing at any card on the board shows the whole card, its printed and current numbers, and why they differ
-- [ ] Raised numbers are gold and lowered ones red
-- [ ] A short log says what happened in each turn
-- [ ] The most cards wins, counting the one left in hand
-- [ ] The rules are tested without the game, and a test plays a match to its end through the window
-- [ ] `node tests/run-all.js` passes, with new tests for this behaviour
-- [ ] The owner has played a match in the game and approved it
+- [x] A match can be played from the first card to a result, against an opponent who makes legal moves
+- [x] A card is placed by clicking it and then a tile
+- [x] Before placing, the player sees which cards would flip
+- [x] Pointing at any card on the board shows the whole card, its printed and current numbers, and why they differ
+- [x] Raised numbers are gold and lowered ones red
+- [x] A short log says what happened in each turn
+- [x] The most cards wins, counting the one left in hand
+- [x] The rules are tested without the game, and a test plays a match to its end through the window
+- [x] `node tests/run-all.js` passes, with new tests for this behaviour
+- [x] The owner has played a match in the game and approved it
 
 ## Parallelization
 None — every criterion touches an overlapping file, depends on another criterion's output, or there is only one. Work this issue sequentially.
@@ -31,3 +31,11 @@ None — every criterion touches an overlapping file, depends on another criteri
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-30 — Session start
+Files explored: Cards.lua, CardRules.lua, Window.lua (pages, noTab), the prototype's grid-engine.js, npcs.js and grid.js; the scope of #58 to #63.
+Decisions made: the four armour rules and the marked tiles moved here from #58 (owner agreed), as cards already print the rules and nothing else would change a number. 5-5 is a draw until #58. CardMatch.lua (rules), CardOpponent.lua (easy opponent, hand picking), CardTable.lua (page `match`, no tab); a button on the Cards tab starts or continues a match. William Pestle plays five Bronze level 1-10 cloth cards with a painted person. A match lives in memory until /reload; giving up, combat and saving are #61. Not delegated to Cortex: this project isn't in its allowed folders.
+Blockers: none
+Tuning: he first beat a player who only counts flips; now such a player wins about 46% and loses 35%, and one who thinks an answer ahead wins about 9 in 10.
+Self-review (by hand): fixed a doubled word in the message for a missing file. Pages drawn in a browser from the addon's own calls: everything fits. Still to do: the owner plays a match.
+The owner approved it by asking to close the issue after the in-game steps, 2026-12-30; no details were given. Plate's rule is covered by tests only.

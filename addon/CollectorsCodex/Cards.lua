@@ -25,6 +25,7 @@ local EDITION_RANK = { Masterwork = 1, Gold = 2, Silver = 3, Bronze = 4 }
 
 -- WHAT: The name a card goes by: its person's role, or the set's name without one.
 local function Title(card) return card.person and card.person.role or card.set.name end
+Cards.Title = Title -- WHAT: Shared with the match page, whose log names cards.
 
 -- WHAT: Sorts the cards in place: "cost" (cheapest first), "edition" (best first, then the higher grade, not graded last)
 --       or "name" (the name on the card). Equal cards go by set level, set name and key.
@@ -89,6 +90,9 @@ function Cards.Settings()
 	return s
 end
 
+-- WHAT: The badge picture of an armour type (a number). WHY: The match's marked tiles show it too.
+function Cards.Badge(armor) return MEDIA .. "badge-" .. ns.SetCatalogue.ARMOR[armor]:lower() .. ".png" end
+
 -- WHAT: A card's pictures: body, badge, the two frames, the cost's coin, the stones under a plain and a raised number,
 --       and the painting (nil without a person).
 -- WHY:  The body's colour tells the armour type and the metal the edition. A finished set without a graded piece has no
@@ -111,7 +115,7 @@ end
 local ADDS = { [0] = "adds nothing", "+1 on one side", "+1 on two sides", [4] = "+1 on every side" }
 
 -- WHAT: A card's texts: title, the set's name with armour type and level, the armour rule's name and text, the edition
---       with its grade and what it adds, the line.
+--       with its grade (an opponent's card has none) and what it adds, the line.
 -- WHY:  A set without a person shows its own name as the title, so the card still says what it is.
 function Cards.Texts(card)
 	local s, p = card.set, card.person
@@ -121,7 +125,7 @@ function Cards.Texts(card)
 		set = (p and s.name .. DOT or "") .. a.armor .. DOT .. a.level,
 		rule = card.trait and card.trait[1] or "No armour rule",
 		ruleText = card.trait and card.trait[2] or "This set has no armour type of its own.",
-		grade = card.edition and (card.edition .. ", grade " .. card.grade .. ": " .. ADDS[ns.CardRules.RAISED[card.edition]]) or "Not graded yet",
+		grade = card.edition and (card.edition .. (card.grade and ", grade " .. card.grade or "") .. ": " .. ADDS[ns.CardRules.RAISED[card.edition]]) or "Not graded yet",
 		line = p and p.line or "Nobody has been painted for this set yet.",
 	}
 end
@@ -361,6 +365,31 @@ local function BuildControls(frame)
 		Reorder(frame)
 	end)
 	frame.sort = sort
+	-- WHAT: The way into a match. While one is going it leads back to it. WHY: The match page has no tab of its own.
+	frame.play = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.play:SetSize(CARD_W, 22)
+	frame.play:SetPoint("TOPRIGHT", -4, 0)
+	frame.play:SetScript("OnClick", function()
+		-- WHAT: The match files are new: without a full restart they aren't loaded, and the button says so (ADR-019).
+		if not ns.Need(ns.CardTable, "card match") then return end
+		if Cards.MatchGoing() then ns.ShowPage("match"); return end
+		local ok, reason = ns.CardTable.Play()
+		if not ok then ns.Print(reason) end
+	end)
+end
+
+-- WHAT: True while a match has been started and isn't finished.
+function Cards.MatchGoing()
+	local m = ns.CardTable and ns.CardTable.Current()
+	return m ~= nil and not m.over
+end
+
+-- WHAT: The match button's text for `n` cards, and whether it can be clicked. WHY: PRD story 51: with fewer than five
+--       cards it says how many are missing.
+function Cards.PlayText(n)
+	if Cards.MatchGoing() then return "Continue your match", true end
+	if n < 5 then return (5 - n) .. " more card" .. (n == 4 and "" or "s") .. " needed to play", false end
+	return "Play cards with William Pestle", true
 end
 
 -- WHAT: Builds the page's widgets (once).
@@ -398,6 +427,8 @@ local function Refresh(frame)
 	-- WHAT: The filter row stays while a filter hides every card. WHY: It's the way back.
 	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
 	frame.sort:SetShown(all > 0)
+	local text, can = Cards.PlayText(all)
+	frame.play:SetText(text); frame.play:SetEnabled(can); frame.play:SetShown(all > 0)
 	frame.sort:SetText("Sort: " .. SORT_TEXT[choice.sort])
 	-- WHAT: Why there are no cards. WHY: An empty tab must say how to get one, or that the sets are still being built.
 	frame.message:SetText(n > 0 and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS

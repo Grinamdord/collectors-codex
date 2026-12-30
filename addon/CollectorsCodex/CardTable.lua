@@ -1,0 +1,359 @@
+-- Collector's Codex: the match page (PRD-004 #57).
+-- WHAT: Both hands, the board, the score and the log at the left; at the right the whole card pointed at, with its numbers
+--       now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
+--       opened from the Cards tab.
+-- WHY:  PRD-004: the match is played inside the Codex window. A match lasts until /reload for now (#61 saves it).
+local _, ns = ...
+
+-- WHAT: Nothing here on Retail. WHY: No Cards tab there, so nothing could open this page.
+if ns.Game.IsRetail() then return end
+
+local Table = {}
+ns.CardTable = Table
+
+-- WHAT: Seconds before the opponent's card lands. WHY: An instant answer is hard to follow.
+Table.WAIT = 1.2
+
+local MINE, THEIRS = { 0.2, 0.5, 1 }, { 0.95, 0.25, 0.2 }
+local PALE, GOLD, RED, GREEN = { 1, 1, 1 }, { 1, 0.85, 0.2 }, { 1, 0.4, 0.35 }, { 0.77, 1, 0.85 }
+local DARK = { 0.25, 0.23, 0.2 }
+
+-- WHAT: The match on the page, the hand card picked (its number), and the tile pointed at.
+local match, foe, picked, over
+
+-- ---------------------------------------------------------------------------------------------
+-- Starting a match (no frames)
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The player's cards from the finished sets, as the Cards tab has them, and all sets.
+local function MyCards()
+	local cat = ns.Album.Data(true)
+	if not cat then return {}, {} end
+	return ns.Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end), cat.sets
+end
+
+-- WHAT: Sets up a match against William Pestle. Returns true, or nil and the reason there can't be one.
+-- WHY:  The hand is picked for the player until #60. A match that is still going is replaced only by asking for a new one.
+function Table.Start()
+	local cards, sets = MyCards()
+	local size = ns.CardMatch.HAND
+	if #cards < size then return nil, (size - #cards) .. " more card" .. (size - #cards == 1 and "" or "s") .. " needed to play" end
+	local O = ns.CardOpponent
+	local mine = O.Hand(cards, O.BUDGET, 40, math.random)
+	if not mine then return nil, "Your five cheapest cards cost more than " .. O.BUDGET .. " points" end
+	local theirs = O.Hand(O.Cards(sets, O.PESTLE), O.PESTLE.budget, O.PESTLE.tries, math.random)
+	if not theirs then return nil, O.PESTLE.name .. " has no cards: scan your items with Global Alt Helper" end
+	foe, picked, over = O.PESTLE, nil, nil
+	match = ns.CardMatch.New(mine, theirs, ns.CardMatch.Tiles(foe.armor, math.random), math.random(2))
+	return true
+end
+
+-- WHAT: The match now, or nil. WHY: The Cards tab's button says "Continue" while one is going.
+function Table.Current() return match end
+
+-- WHAT: What the page says about the match: whose turn, or the result.
+function Table.Status()
+	if match.over == 1 then return "You win!" end
+	if match.over == 2 then return "You lose" end
+	if match.over then return "A draw" end
+	if match.turn == 2 then return foe.name .. " is thinking..." end
+	return picked and "Now click a tile" or "Your turn: click one of your cards"
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Drawing
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The sizes: board tiles, your hand, the opponent's hand, and the gaps. WHY: Together they fill the page's 512
+--       height; your own cards are larger than the opponent's because you choose from them.
+local TILE, HAND_SIZE, FOE_SIZE, GAP = 108, 88, 76, 4
+local BOARD_Y = FOE_SIZE + 6
+local HAND_Y = BOARD_Y + 3 * TILE + 2 * GAP + 6
+local SIDE_X = 3 * TILE + 2 * GAP + 8
+
+-- WHAT: Where the four numbers sit on a small card, as shares of its size: top, right, bottom, left.
+local PLACES = { { 0.5, 0.14 }, { 0.86, 0.5 }, { 0.5, 0.86 }, { 0.14, 0.5 } }
+
+-- WHAT: A square card: owner's colour as its edge, the painting, the armour badge and four numbers on stones. Also used
+--       for an empty tile, which shows its mark. WHY: One widget for hands and board, so a card looks the same everywhere.
+local function NewSquare(parent, size)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size, size)
+	b.edge = b:CreateTexture(nil, "BACKGROUND")
+	b.edge:SetAllPoints()
+	b.painting = b:CreateTexture(nil, "BORDER")
+	b.painting:SetPoint("TOPLEFT", 4, -4)
+	b.painting:SetPoint("BOTTOMRIGHT", -4, 4)
+	b.badge = b:CreateTexture(nil, "ARTWORK")
+	b.stones, b.sides = {}, {}
+	for i, at in ipairs(PLACES) do
+		local stone = b:CreateTexture(nil, "ARTWORK", nil, 1)
+		stone:SetSize(size * 0.29, size * 0.29)
+		stone:SetPoint("CENTER", b, "TOPLEFT", at[1] * size, -at[2] * size)
+		local number = b:CreateFontString(nil, "OVERLAY", size >= TILE and "GameFontHighlightLarge" or "GameFontHighlight")
+		number:SetPoint("CENTER", b, "TOPLEFT", at[1] * size, -at[2] * size)
+		b.stones[i], b.sides[i] = stone, number
+	end
+	b.mark = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.mark:SetPoint("CENTER", 0, -30)
+	-- WHAT: "new" in the corner of the card that landed last. WHY: Shows at a glance what the opponent did.
+	b.new = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.new:SetPoint("TOPLEFT", 7, -7)
+	b.new:SetText("new")
+	b.new:Hide()
+	b.size = size
+	return b
+end
+
+-- WHAT: Colours a square's edge: its owner, or gold and white for picked, would flip and would hold.
+local function Edge(b, c) b.edge:SetColorTexture(c[1], c[2], c[3], 1) end
+
+-- WHAT: Shows or hides everything that belongs to a card on a square.
+local function ShowNumbers(b, on)
+	for i = 1, 4 do b.stones[i]:SetShown(on); b.sides[i]:SetShown(on) end
+end
+
+-- WHAT: Puts a card on a square. `plus` is what the board adds to every side now.
+-- WHY:  Gold and red numbers are the board's doing; a green stone is the edition's, as on the whole card.
+local function FillSquare(b, card, owner, plus)
+	local art = ns.Cards.Art(card)
+	b.card = card
+	Edge(b, owner == 1 and MINE or THEIRS)
+	if art.painting then
+		b.painting:SetTexture(art.painting)
+		-- WHAT: The middle square of a 3 to 2 painting, as on the Cards tab.
+		b.painting:SetTexCoord(1 / 6, 5 / 6, 0, 1)
+	else
+		local p = ns.Album.MainPiece(card.set)
+		b.painting:SetTexture(ns.Album.ItemIcon(p and p.id))
+		b.painting:SetTexCoord(0, 1, 0, 1)
+	end
+	b.badge:SetTexture(art.badge)
+	b.badge:ClearAllPoints()
+	b.badge:SetPoint("TOPRIGHT", -5, -5)
+	b.badge:SetSize(b.size * 0.2, b.size * 0.2)
+	b.badge:Show()
+	b.mark:SetText("")
+	ShowNumbers(b, true)
+	for i = 1, 4 do
+		b.stones[i]:SetTexture(card.up[i] and art.raised or art.stone)
+		b.sides[i]:SetText(card.sides[i] + plus)
+		local c = plus > 0 and GOLD or plus < 0 and RED or card.up[i] and GREEN or PALE
+		b.sides[i]:SetTextColor(c[1], c[2], c[3])
+	end
+end
+
+-- WHAT: An empty tile; a marked one shows its armour type's badge and what it does.
+local function EmptySquare(b, armor)
+	b.card = nil
+	Edge(b, DARK)
+	b.painting:SetTexCoord(0, 1, 0, 1)
+	b.painting:SetColorTexture(0.1, 0.095, 0.09, 1)
+	ShowNumbers(b, false)
+	b.badge:SetShown(armor ~= nil)
+	b.mark:SetText(armor and "+1, others -1" or "")
+	if armor then
+		b.badge:SetTexture(ns.Cards.Badge(armor))
+		b.badge:ClearAllPoints()
+		b.badge:SetPoint("CENTER", 0, 4)
+		b.badge:SetSize(40, 40)
+	end
+end
+
+-- WHAT: The text under the whole card for a card on `tile` of match `m`, or in a hand (no tile).
+function Table.Explain(m, card, tile)
+	if not tile then return "In hand: the printed numbers. The board can change them." end
+	local M, owner = ns.CardMatch, m.board[tile].owner
+	local now = {}
+	for s = 1, 4 do now[s] = M.Value(m, tile, s) end
+	local why = M.Reasons(m, card, tile, owner)
+	return "On the board now: top " .. now[1] .. ", right " .. now[2] .. ", bottom " .. now[3] .. ", left " .. now[4] .. ".\n"
+		.. (#why > 0 and table.concat(why, "\n") or "Nothing on the board changes its numbers.")
+end
+
+-- WHAT: Shows a card whole at the right, with the explanation under it.
+local function ShowWhole(frame, card, text)
+	ns.Cards.Fill(frame.whole, card)
+	frame.explain:SetText(text)
+end
+
+-- WHAT: Draws the nine tiles. With a card picked and a tile pointed at, it draws the board as it would be then, with the
+--       cards that would flip in gold and those that would hold in white. WHY: PRD story 27: see it before placing.
+local function DrawBoard(frame)
+	local M, shown, event = ns.CardMatch, match, nil
+	if picked and over and not match.board[over] then
+		local e, after = M.Preview(match, 1, picked, over)
+		if e then shown, event = after, e end
+	end
+	local last = match.log[#match.log]
+	for i = 1, 9 do
+		local b, at = frame.board[i], shown.board[i]
+		if at then
+			local fromTile, linked = M.Effects(shown, at.card, i, at.owner)
+			FillSquare(b, at.card, at.owner, fromTile + linked)
+		else
+			EmptySquare(b, match.tiles[i])
+		end
+		b.new:SetShown(not event and last ~= nil and last.tile == i)
+	end
+	if event then
+		for _, list in ipairs({ event.flips, event.chain }) do for _, i in ipairs(list) do Edge(frame.board[i], GOLD) end end
+		for _, i in ipairs(event.held) do Edge(frame.board[i], PALE) end
+		local n = #event.flips + #event.chain
+		local text = n == 0 and "Placed here, it flips nothing." or n == 1 and "Placed here, it flips 1 card." or "Placed here, it flips " .. n .. " cards."
+		ShowWhole(frame, shown.board[over].card, text .. "\n" .. Table.Explain(shown, shown.board[over].card, over))
+	end
+end
+
+-- WHAT: The newest log lines, newest first, "He" for the opponent. WHY: The column has room for about five.
+local LOG_LINES = 5
+function Table.LogText()
+	local out = {}
+	for i = #match.log, math.max(1, #match.log - LOG_LINES + 1), -1 do
+		local e = match.log[i]
+		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "He", ns.Cards.Title(e.card))
+	end
+	return table.concat(out, "\n\n")
+end
+
+-- WHAT: Redraws everything from the match.
+local function Draw(frame)
+	if not match then return end
+	for side, squares in ipairs({ frame.mine, frame.theirs }) do
+		for i, b in ipairs(squares) do
+			local card = match.hands[side][i]
+			b:SetShown(card ~= nil)
+			if card then FillSquare(b, card, side, 0) end
+			if card and side == 1 and picked == i then Edge(b, GOLD) end
+		end
+	end
+	DrawBoard(frame)
+	local M = ns.CardMatch
+	frame.scoreMine:SetText("You " .. M.Score(match, 1))
+	frame.scoreTheirs:SetText("He " .. M.Score(match, 2))
+	frame.status:SetText(Table.Status())
+	frame.log:SetText(Table.LogText())
+	frame.again:SetShown(match.over ~= nil)
+end
+
+-- WHAT: The opponent's move, after a pause. WHY: A match replaced or finished in the meantime is left alone.
+local function Answer(frame)
+	if match.over or match.turn ~= 2 then return end
+	local m = match
+	C_Timer.After(Table.WAIT, function()
+		ns.Safe("card match", function()
+			if match ~= m or m.over or m.turn ~= 2 then return end
+			ns.CardMatch.Place(m, 2, ns.CardOpponent.Move(m, 2, math.random))
+			Draw(frame)
+		end)
+	end)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Clicks
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Picks a hand card, or puts it back when it was picked already. Only on the player's turn.
+local function Pick(frame, i)
+	if match.over or match.turn ~= 1 or not match.hands[1][i] then return end
+	picked = picked ~= i and i or nil
+	Draw(frame)
+end
+
+-- WHAT: Places the picked card, then lets the opponent answer. A click on a taken tile does nothing.
+local function PlaceOn(frame, tile)
+	if not picked or not ns.CardMatch.Place(match, 1, picked, tile) then return end
+	picked, over = nil, nil
+	Draw(frame)
+	Answer(frame)
+end
+
+-- WHAT: Pointing at a tile: previews the picked card there, or shows the card that lies on it.
+local function PointAt(frame, tile)
+	over = tile
+	Draw(frame)
+	local at = match.board[tile]
+	if at then ShowWhole(frame, at.card, Table.Explain(match, at.card, tile)) end
+end
+
+-- WHAT: Starts a match and shows it. Returns what Table.Start does.
+function Table.Play()
+	local ok, why = Table.Start()
+	if not ok then return nil, why end
+	Table.fresh = true
+	ns.ShowPage("match")
+	return true
+end
+
+-- WHAT: Builds the page's widgets (once).
+local function Build(frame)
+	-- WHAT: `n` squares from (x, y), `cols` in a row. Pointing at one calls enter(i), a click calls click(i).
+	local function Squares(n, cols, x, y, size, enter, click)
+		local out = {}
+		for i = 1, n do
+			local b = NewSquare(frame, size)
+			b:SetPoint("TOPLEFT", x + ((i - 1) % cols) * (size + GAP), -y - math.floor((i - 1) / cols) * (size + GAP))
+			b:SetScript("OnEnter", function() if match then enter(i) end end)
+			if click then b:SetScript("OnClick", function() if match then click(i) end end) end
+			out[i] = b
+		end
+		return out
+	end
+	local function Hand(side) return function(i)
+		local card = match.hands[side][i]
+		if card then ShowWhole(frame, card, Table.Explain(match, card)) end
+	end end
+	local size = ns.CardMatch.HAND
+	frame.theirs = Squares(size, size, 0, 0, FOE_SIZE, Hand(2))
+	frame.board = Squares(9, 3, 0, BOARD_Y, TILE, function(i) PointAt(frame, i) end, function(i) PlaceOn(frame, i) end)
+	frame.mine = Squares(size, size, 0, HAND_Y, HAND_SIZE, Hand(1), function(i) Pick(frame, i) end)
+	-- WHAT: Leaving a tile ends its preview.
+	for i, b in ipairs(frame.board) do
+		b:SetScript("OnLeave", function() if match and over == i then over = nil; Draw(frame) end end)
+	end
+
+	-- WHAT: A text in the column beside the board, `y` below the page's top.
+	local function Side(font, y, colour)
+		local t = frame:CreateFontString(nil, "OVERLAY", font)
+		t:SetPoint("TOPLEFT", SIDE_X, -y)
+		t:SetWidth(118)
+		t:SetJustifyH("LEFT")
+		if colour then t:SetTextColor(colour[1], colour[2], colour[3]) end
+		return t
+	end
+	frame.scoreTheirs = Side("GameFontNormalLarge", BOARD_Y + 2, THEIRS)
+	frame.scoreMine = Side("GameFontNormalLarge", BOARD_Y + 24, MINE)
+	frame.status = Side("GameFontNormal", BOARD_Y + 52)
+	frame.log = Side("GameFontHighlightSmall", BOARD_Y + 100)
+	-- WHAT: The buttons at the column's foot.
+	local function Button(text, y, click)
+		local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+		b:SetSize(118, 22)
+		b:SetPoint("TOPLEFT", SIDE_X, -y)
+		b:SetText(text)
+		b:SetScript("OnClick", click)
+		return b
+	end
+	frame.again = Button("Play again", HAND_Y - 58, Table.Play)
+	frame.back = Button("Back to cards", HAND_Y - 32, function() ns.ShowPage("cards") end)
+
+	frame.whole = ns.Cards.New(frame, 330)
+	frame.whole:SetPoint("TOPRIGHT", -4, 0)
+	frame.explain = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	frame.explain:SetPoint("TOP", frame.whole, "BOTTOM", 0, -3)
+	frame.explain:SetWidth(326)
+	frame.explain:SetJustifyH("LEFT")
+end
+
+-- WHAT: Shows the page. A new match shows the first card of the hand, and the opponent moves if it's his turn to start.
+local function Refresh(frame)
+	if not match then return end
+	Draw(frame)
+	if Table.fresh then
+		Table.fresh = nil
+		ShowWhole(frame, match.hands[1][1], Table.Explain(match, match.hands[1][1]))
+		Answer(frame)
+	end
+end
+
+ns.RegisterPage({ id = "match", title = "Match", noTab = true, Build = Build, Refresh = Refresh })

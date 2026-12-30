@@ -199,7 +199,8 @@ These go into the glossary when the first issue that uses them is done.
   - Mail: +1 to every side next to another of your cards.
   - Plate: shrugs off the first flip.
 - **Board:** a zone with one rule and three marked tiles. A card gets +1 to every side on a tile of its own armour type
-  and -1 on another marked tile. Character cards aren't affected.
+  and -1 on another marked tile. Character cards aren't affected. The armour rules and marked tiles were built with the
+  first match (#57, owner, 2026-12-30), because every card already prints its armour rule.
 - **End:** most cards wins, counting the one left in hand. At 5-5 there is sudden death: a new board, each side playing
   the cards it holds. After two of those, the cheaper hand wins.
 - All flips in one step compare numbers from before any of them, so the order never matters.
@@ -279,8 +280,8 @@ These go into the glossary when the first issue that uses them is done.
 | ✅ | 002 | [#0054](https://github.com/Grinamdord/collectors-codex/issues/54) | Card numbers from level, armour and edition, with sorting and filters | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 003 | [#0055](https://github.com/Grinamdord/collectors-codex/issues/55) | Shared people and paintings for all other sets | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 004 | [#0056](https://github.com/Grinamdord/collectors-codex/issues/56) | New card message, closest sets, and a setting to silence it | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
-| ⬜ | 005 | [#0057](https://github.com/Grinamdord/collectors-codex/issues/57) | Play a whole match against one easy opponent | [#54](https://github.com/Grinamdord/collectors-codex/issues/54) |
-| ⬜ | 006 | [#0058](https://github.com/Grinamdord/collectors-codex/issues/58) | Armour types, zone rules, marked tiles, sudden death and a rules page | [#57](https://github.com/Grinamdord/collectors-codex/issues/57) |
+| ✅ | 005 | [#0057](https://github.com/Grinamdord/collectors-codex/issues/57) | Play a whole match against one easy opponent | [#54](https://github.com/Grinamdord/collectors-codex/issues/54) |
+| ⬜ | 006 | [#0058](https://github.com/Grinamdord/collectors-codex/issues/58) | Zone rules, sudden death and a rules page (the armour rules and marked tiles came with #57) | [#57](https://github.com/Grinamdord/collectors-codex/issues/57) |
 | ⬜ | 007 | [#0059](https://github.com/Grinamdord/collectors-codex/issues/59) | Harder opponents that don't slow the game, and a win-rate check | [#58](https://github.com/Grinamdord/collectors-codex/issues/58) |
 | ⬜ | 008 | [#0060](https://github.com/Grinamdord/collectors-codex/issues/60) | Choose a hand within the budget | [#58](https://github.com/Grinamdord/collectors-codex/issues/58) |
 | ⬜ | 009 | [#0061](https://github.com/Grinamdord/collectors-codex/issues/61) | Matches survive combat and reloads, and wins are kept | [#57](https://github.com/Grinamdord/collectors-codex/issues/57) |
