@@ -182,6 +182,82 @@ A.ClearCache(); A.Data()
 check("Retail isn't told about names", told() == n and db.sets.gameNamesTold == nil)
 GetBuildInfo = nil
 
+-- ---------------------------------------------------------------------------------------------
+-- Items the game loads after the sets are built (#52)
+-- ---------------------------------------------------------------------------------------------
+-- WHAT: Three sets on Retail: 30 has one loaded item (61) and one late (62); 31 covers a scan set whose items (51, 52)
+--       stand for two of its looks, and its third item (43) is late; 32 is late as a whole. `info` is what the game has
+--       loaded; `asked` counts how often each item was asked for.
+-- WHY:  A late item was named "Item 62" and kept that, and a set of late items stayed in levels 1-10, until a rebuild.
+do
+	local savedSets, savedCollection, savedItem, savedDB = C_TransmogSets, C_TransmogCollection, C_Item, GlobalAltHelper
+	function GetBuildInfo() return "12.1.7" end
+	function GetMaxLevelForPlayerExpansion() return 90 end
+	local bySource = { [411] = 61, [412] = 62, [401] = 41, [402] = 42, [403] = 43, [421] = 71, [422] = 72 }
+	local ofSet = { [30] = { 411, 412 }, [31] = { 401, 402, 403 }, [32] = { 421, 422 } }
+	C_TransmogSets = {
+		GetAllSets = function() return { { setID = 30, name = "Half" }, { setID = 31, name = "Cover" }, { setID = 32, name = "Late" } } end,
+		GetSetPrimaryAppearances = function(id)
+			local out = {}
+			for i, s in ipairs(ofSet[id]) do out[i] = { appearanceID = s } end
+			return out
+		end,
+	}
+	C_TransmogCollection = { GetSourceInfo = function(s) return { itemID = bySource[s], visualID = s } end }
+	local info, asked = { [61] = { 600, 80, 3 } }, {}
+	C_Item = {
+		GetItemInfoInstant = function(id) return id, "Armor", "Mail", "INVTYPE_LEGS", 1, 4, 3 end,
+		GetItemInfo = function(id)
+			asked[id] = (asked[id] or 0) + 1
+			local i = info[id]
+			if i then return "Real " .. id, "link", i[3], i[1], i[2] end
+		end,
+	}
+	GlobalAltHelper = { characters = {}, itemDB = { scannedAt = 520, items = {
+		[51] = { n = "Scan Helm", q = 4, e = "HEAD", c = 4, sc = 3, il = 500, rl = 75, ap = 401, set = 77 },
+		[52] = { n = "Scan Chest", q = 4, e = "CHEST", c = 4, sc = 3, il = 500, rl = 75, ap = 402, set = 77 } } } }
+	A.ClearCache()
+	local function set(id) return ns.SetPage.Find(A.Data(true), "tmog:" .. id) end
+	local function piece(id, item) for _, q in ipairs(set(id).pieces) do if q.id == item then return q end end end
+	A.Data()
+	check("late items: placeholder names while the game hasn't loaded them", piece(32, 71).n == "Item 71"
+		and piece(30, 62).n == "Item 62" and piece(30, 62).rl == 80 and A.SetLevel(set(32)) == 1)
+	check("late items: a scan piece standing for a look is in the set", piece(31, 51) and piece(31, 43).rl == 75)
+
+	-- WHAT: The game has them all now. WHY: A filter click must stay instant; the next page opened shows the real ones.
+	info[62], info[71], info[72], info[43] = { 550, 70, 4 }, { 610, 80, 4 }, { 600, 78, 4 }, { 640, 85, 5 }
+	asked = {}
+	A.Data(true)
+	check("late items: a filter click asks nothing", next(asked) == nil and piece(32, 71).n == "Item 71")
+	A.Data()
+	check("late items: real names on the next page opened", piece(32, 71).n == "Real 71" and piece(30, 62).n == "Real 62"
+		and piece(31, 43).n == "Real 43", piece(32, 71).n)
+	check("late items: the set moves to its real level group", set(32).minLevel == 78 and set(32).maxLevel == 80
+		and A.SetLevel(set(32)) == 78 and set(32).quality == 4 and not set(32).levelGuessed, A.SetLevel(set(32)))
+	check("late items: a borrowed level gives way to the real one", piece(30, 62).rl == 70 and set(30).minLevel == 70
+		and set(30).maxLevel == 80, piece(30, 62).rl)
+	check("late items: the scan's pieces are left alone", piece(31, 51).n == "Scan Helm" and piece(31, 51).rl == 75
+		and set(31).maxLevel == 85 and asked[51] == nil and asked[61] == nil)
+	check("late items: each is asked once", asked[62] == 1 and asked[71] == 1 and asked[72] == 1 and asked[43] == 1, asked[71])
+	asked = {}
+	A.Data()
+	check("late items: known ones aren't asked again", next(asked) == nil)
+
+	-- WHAT: One of two late items loads, then the other. WHY: The one still missing borrows from the first and must not keep it.
+	info[71], info[72] = nil, nil
+	A.ClearCache(); A.Data()
+	info[71] = { 610, 80, 4 }
+	A.Data()
+	check("late items: one still missing borrows the loaded one's level", piece(32, 72).n == "Item 72" and piece(32, 72).rl == 80
+		and set(32).minLevel == 80, piece(32, 72).rl)
+	info[72] = { 600, 78, 4 }
+	A.Data()
+	check("late items: until it loads too", piece(32, 72).n == "Real 72" and set(32).minLevel == 78, set(32).minLevel)
+
+	C_TransmogSets, C_TransmogCollection, C_Item, GlobalAltHelper = savedSets, savedCollection, savedItem, savedDB
+	GetBuildInfo, GetMaxLevelForPlayerExpansion = nil, nil
+end
+
 -- WHAT: The Album still works when the new file isn't loaded (a /reload without a restart).
 ns.TransmogSets = nil
 A.ClearCache()

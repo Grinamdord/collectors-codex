@@ -97,24 +97,58 @@ end
 -- WHAT: One piece from a source number, or nil when the source has no item or look. `src` is the source number and `k`
 --       starts at 0 (not collected). WHY: The item comes from GAH's scan when it's there (loaded, and with its drop
 --       paths). The slot is the item's own: the source's invType is one higher than the real slot number (#42). `k` is
---       filled in by the ATT check, since GAH's answer is about the item, not this source.
+--       filled in by the ATT check, since GAH's answer is about the item, not this source. `late` marks an item the game
+--       hasn't loaded yet, whose name and levels FillLate asks for again (#52).
 local function PieceOf(sourceID, items)
 	local info = Ask(C_TransmogCollection, "GetSourceInfo", sourceID)
 	local id = info and Plain(info.itemID, "number")
 	local look = info and Plain(info.visualID, "number")
 	if not id or not look then return nil end
-	local it = items[id] or FromGame(id)
+	local known = items[id]
+	local it = known or FromGame(id)
+	local late = not known and not (it.n and it.il) or nil
 	return { id = id, src = sourceID, ap = look, k = 0, n = it.n or ("Item " .. id), q = it.q, e = it.e, c = it.c,
-		sc = it.sc, il = it.il, rl = it.rl, from = it.from }
+		sc = it.sc, il = it.il, rl = it.rl, from = it.from, late = late }
 end
 
--- WHAT: Gives pieces with no level the levels of the set's highest known piece.
+-- WHAT: Gives pieces with no level the levels of the set's highest known piece, marked `lent` so FillLate can take them back.
 -- WHY:  An item the game hasn't loaded has none, and would count as level 1 and move the whole set to levels 1-10.
 local function FillLevels(pieces)
 	local best
 	for _, p in ipairs(pieces) do if p.il and (not best or p.il > best.il) then best = p end end
 	if not best then return end
-	for _, p in ipairs(pieces) do if not p.il then p.il, p.rl = best.il, best.rl end end
+	for _, p in ipairs(pieces) do if not p.il then p.il, p.rl, p.lent = best.il, best.rl, true end end
+end
+
+-- WHAT: Asks the game again for every late piece in the catalogue's transmog sets, and gives those it now knows their real
+--       name, quality and levels. Such a set's lent levels, its quality and its level range are then worked out again.
+-- WHY:  #52: the game loads items in the background, after the sets are built. Without this a piece stays "Item 12345" and
+--       a set of late items stays in levels 1-10 until the next build. Called after each build and on each checked
+--       Album.Data call, like FillExpansions; an item is asked once per call. `pause` as in Read.
+function Tmog.FillLate(cat, pause)
+	local asked = {}
+	for _, s in ipairs(cat.sets) do
+		local again = false
+		for _, p in ipairs(s.pieces) do
+			if p.late then
+				asked[p.id] = asked[p.id] or FromGame(p.id)
+				local it = asked[p.id]
+				if it.n and it.il then
+					p.n, p.q, p.il, p.rl, p.late, p.lent = it.n, it.q, it.il, it.rl, nil, nil
+					again = true
+				elseif not p.il then
+					-- WHAT: Still no level, not even a lent one. WHY: The merge may have brought in a scan piece to borrow from.
+					again = true
+				end
+			end
+		end
+		if again then
+			for _, p in ipairs(s.pieces) do if p.lent then p.il, p.rl, p.lent = nil, nil, nil end end
+			FillLevels(s.pieces)
+			ns.SetCatalogue.SetLevels(s)
+		end
+		if pause then pause() end
+	end
 end
 
 -- WHAT: Every transmog set as { key = "tmog:<set number>", setID, name, expansion, armor, bonus = false, pieces }.

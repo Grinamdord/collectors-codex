@@ -19,15 +19,23 @@ Ask the game again for these pieces on every checked `Album.Data` call, as `Fill
 Fixes wrong piece names, and sets listed in the wrong level group or wrongly shown as "Within reach".
 
 ## Checklist
-- [ ] Add a failing test: a set built before its items load shows its real names and level group on the next checked call
-- [ ] Mark pieces whose name or levels are placeholders, including levels copied by `FillLevels`
-- [ ] Ask again for marked pieces on a checked call, then recompute the set's levels; ask each item once per call and stop once it is known
-- [ ] Check that a filter click asks nothing, and that pieces changed by the merge (`SetCatalogue.Merge`) are updated too
-- [ ] Run this project's test commands (`node tests/run-all.js`, also with `--real`) after changes
-- [ ] Verify no regressions
+- [x] Add a failing test: a set built before its items load shows its real names and level group on the next checked call
+- [x] Mark pieces whose name or levels are placeholders, including levels copied by `FillLevels`
+- [x] Ask again for marked pieces on a checked call, then recompute the set's levels; ask each item once per call and stop once it is known
+- [x] Check that a filter click asks nothing, and that pieces changed by the merge (`SetCatalogue.Merge`) are updated too
+- [x] Run this project's test commands (`node tests/run-all.js`, also with `--real`) after changes
+- [x] Verify no regressions
 
 ## Parallelization
 None — every substantive checklist item touches an overlapping file, or there is only one. Work this issue sequentially.
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-29 — Session start
+Branch: `master`, the owner's standing choice for PRD-003.
+Files explored: TransmogSets.lua (PieceOf, FillLevels, Read), SetCatalogue.lua (finish, Merge, FillExpansions, Recount), Album.lua (SetLevel cache, StartBuild, Data), and every use of a piece's name and levels. SetLevel caches the level on the set, so it must be cleared; the merge copies pieces, so a mark on the piece survives it, and a swapped-in scan piece has no mark.
+Decisions made: `PieceOf` marks a piece `late` when its name or level is missing, and `FillLevels` marks a borrowed level `lent`. The new `TransmogSets.FillLate` asks the game again at the end of a build and on each checked `Album.Data` call, once per item per call, then works out the set's quality and levels again (`SetCatalogue.SetLevels`, taken out of `finish`). A late piece in a set that took over scan pieces can now borrow their level too.
+Self-review (by hand): no findings. Tests: 8 checks failed before the fix; now 56 of 56 groups pass with `--real`, the same 653 sets as before.
+Checked in the game by the owner, 2026-12-29: ✅ all steps passed, including real names after a page is reopened.
+Blockers: none

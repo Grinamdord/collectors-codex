@@ -106,7 +106,8 @@ Shared helpers, and where they live:
   (Here page) and the size of a mob's loot list (luck's expected kills).
 - **The game's transmog sets** (`C_TransmogSets`, `C_TransmogCollection`), read for the set list only in
   `TransmogSets.lua` (ADR-021). Each variant is its own set. Its pieces are checked with ATT and tried on by appearance
-  source, because Retail variants can share an item number (ADR-023). Forever's API lists no usable sets yet.
+  source, because Retail variants can share an item number (ADR-023). An item the game hasn't loaded yet has no name or level;
+  it is asked again after the build and each time a page opens. Forever's API lists no usable sets yet.
 - **The game's levels and expansions**: the max level (60 on Forever, the game's cap on Retail), an item's expansion for
   the filter, and on Retail a zone's scaling range (`C_Map.GetMapLevels`) for the Here page.
 - **The game's signals**: loot, quest, vendor and craft signals for the piece tracker (no combat log); realm date and time

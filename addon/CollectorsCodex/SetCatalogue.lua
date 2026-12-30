@@ -190,6 +190,20 @@ local function splitStyles(pieces)
 	return styles
 end
 
+-- WHAT: A set's quality (its best piece's) and level range from its pieces; `levelGuessed` when any level is an estimate.
+-- WHY:  Used when a set is made and again when late items get their real levels (#52). `level` is Album.SetLevel's saved
+--       answer; it's cleared so it is worked out from the new levels.
+function Catalogue.SetLevels(set)
+	set.quality, set.minLevel, set.maxLevel, set.levelGuessed, set.level = 0, nil, nil, false, nil
+	for _, p in ipairs(set.pieces) do
+		set.quality = math.max(set.quality, p.q or 0)
+		local lvl, guessed = Catalogue.PieceLevel(p)
+		set.minLevel = math.min(set.minLevel or lvl, lvl)
+		set.maxLevel = math.max(set.maxLevel or lvl, lvl)
+		set.levelGuessed = set.levelGuessed or guessed
+	end
+end
+
 -- WHAT: Fills a set's summary fields from its pieces: armour type, quality, level range, total and collected.
 -- WHY:  Counting looks, items sharing one look count once (the collected one kept); counting items, every item stays,
 --       so totals match ATT's own in either mode (same as sets.js's finish()).
@@ -217,14 +231,7 @@ local function finish(set, mode)
 	local top, topN = nil, 0
 	for sc = 1, 4 do if (counts[sc] or 0) > topN then top, topN = sc, counts[sc] end end
 	set.armor = top
-	set.quality, set.minLevel, set.maxLevel, set.levelGuessed = 0, nil, nil, false
-	for _, p in ipairs(out) do
-		set.quality = math.max(set.quality, p.q or 0)
-		local lvl, guessed = Catalogue.PieceLevel(p)
-		set.minLevel = math.min(set.minLevel or lvl, lvl)
-		set.maxLevel = math.max(set.maxLevel or lvl, lvl)
-		set.levelGuessed = set.levelGuessed or guessed
-	end
+	Catalogue.SetLevels(set)
 	Catalogue.Count(set, mode)
 	return set
 end

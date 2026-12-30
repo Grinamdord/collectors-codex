@@ -431,6 +431,8 @@ local function StartBuild(key, mode, minPieces, tmogCount)
 		-- WHAT: Sets with nothing to collect go here. WHY: Every page reads its sets from this one list (#46).
 		ns.SetCatalogue.DropEmpty(cat, pause)
 		ns.SetCatalogue.FillExpansions(cat, ns.Game.ItemExpansion, pause)
+		-- WHAT: Items that loaded during the build. WHY: Reading a set asks for its items, and many arrive before the end (#52).
+		if T then T.FillLate(cat, pause) end
 		return cat
 	end)
 	job = j
@@ -483,6 +485,8 @@ function Album.Data(skipCheck)
 		-- WHAT: Expansions still unknown are asked again on every checked call. WHY: The game loads items in the background,
 		--       so sets first under "Other" find their expansion the next time a page opens (#43); filter clicks stay instant.
 		ns.SetCatalogue.FillExpansions(cache.cat, ns.Game.ItemExpansion)
+		-- WHAT: The same for names and levels of items the game hadn't loaded (#52).
+		if T then T.FillLate(cache.cat) end
 		ns.SetCatalogue.Recount(cache.cat, ns.AttBridge.Checker())
 		-- WHAT: The one-time free roll, right after a fresh ATT check, and a chat line saying how many pieces it graded.
 		-- WHY:  It needs pieces' owned state as ATT sees it now; this runs at login (the popup's snapshot), so the free
