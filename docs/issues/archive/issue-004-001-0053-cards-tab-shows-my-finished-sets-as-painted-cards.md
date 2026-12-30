@@ -1,6 +1,6 @@
 # Issue #53: Cards tab shows my finished sets as painted cards
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 001
