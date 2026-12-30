@@ -68,16 +68,19 @@ Useful commands:
 ## Current capabilities
 
 <!-- README:current-capabilities:START -->
+- Works on WoW: Forever and Retail.
 - Sets built from your items, matching Global Alt Helper's Sets page.
+- Blizzard's own transmog sets, on Retail.
 - A grade from Battered to Pristine on every set piece, with rare Masterworks.
 - A one-time free roll for everything you'd already collected.
 - An album of set cards with Bronze to Masterwork editions.
+- Filters for armour, level and progress, plus expansion on Retail.
 - A set page and Wardrobe showing your character wearing the set.
 - A popup when a new look moves a set forward.
 - A Collector's Card with your rank, title, best sets and alts.
 - A Here page listing what to chase in your current zone.
 - Luck verdicts for rare and boss drops, shown in item tooltips.
-- Find other Codex users on your realm and view their cards.
+- Find other Codex users on your realm or connected realms and view their cards.
 - Realm records for every set, shared between users.
 - A shared Daily Commission, a two-hour hot zone and a daily streak.
 - A hunt noticeboard for finding farming company.

@@ -21,10 +21,12 @@ and any module when called later. Arrows show "uses".
 
 ```mermaid
 flowchart LR
-  Album --> SetCatalogue & AttBridge & GahBridge & Grades & Zones & Records
+  Grades --> SetCatalogue
+  TransmogSets --> SetCatalogue & GahBridge
+  Album --> SetCatalogue & TransmogSets & AttBridge & GahBridge & Grades & Zones & Records
   Card --> Album & GahBridge & Grades & Records & Calendar & Season
   Roster --> GahBridge
-  Here --> Album & SetCatalogue & GahBridge & Zones & Records & Calendar
+  Here --> Album & SetPage & SetCatalogue & GahBridge & Zones & Records & Calendar
   Wardrobe --> Album & SetPage & GahBridge & Grades
   SetPage --> Album & SetCatalogue & Grades & Luck & Records
   Toast --> Album
@@ -33,15 +35,17 @@ flowchart LR
   CardView --> Comms & Card & Album & SetCatalogue & GahBridge & Grades
   Records --> Comms & Album & SetCatalogue & Grades & Season
   Community --> Comms & Records
-  Season --> Comms & Records & Calendar & Grades & Community
+  Season --> Comms & Records & Grades & Community
   Minimap --> Comms
 ```
 
-Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua and Zones.lua
-uses Core.lua's saved data, printing and shared helpers (ADR-019); Core's `/codex` command calls into most modules.
+Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua, TransmogSets.lua and
+Zones.lua uses Core.lua's saved data, printing and shared helpers (ADR-019). SetCatalogue.lua and Zones.lua take only
+the game's max level from Core.lua; Core's `/codex` command calls into most modules.
 Besides Core, Calendar.lua, SetCatalogue.lua and Zones.lua use no other module, and Settings.lua uses only Core and
-Window. SetCatalogue.lua stays free of Core so
-the real-data pass can load it alone, beside GAH's `web/sets.js`.
+Window.
+
+Two games, one addon: `ns.Game` in Core.lua is the only place that tells Forever from Retail (ADR-022).
 
 Shared helpers, and where they live:
 
@@ -49,23 +53,28 @@ Shared helpers, and where they live:
   from other players), `Safe` (pcall that prints "<label> error"), `InCombat`, `ServerNow`, `Count`, `ClassName`,
   `Every` (a timer that runs while a frame shows), `UI.Border`/`UI.Paint`, `Need` (the "restart the game" check for a
   module that didn't load) and the settings list (ADR-020): `RegisterSetting`, `Setting`, `Settings` and
-  `ChangeSetting`. Core, Comms, CardView and Minimap each register their own settings, and the Settings page and the
-  slash commands both change them through `ChangeSetting`.
-- **Comms.lua:** `SendAll`, one message to every other Codex user.
+  `ChangeSetting`. It also has `ns.Game` (game, max level, an item's expansion, the realm key and the
+  `/codex gameinfo` report), `RealmDB` (where the community's data is kept, ADR-026) and `RealmNow` (the realm clock).
+  Core, Comms, CardView and Minimap each register their own settings, and the Settings page and the slash commands both
+  change them through `ChangeSetting`.
+- **Comms.lua:** `SendAll`, one message to every other Codex user, and `Qualify`, which makes a Retail name
+  "Name-Realm" (ADR-027).
+- **Album.lua:** `WhenReady`, which keeps work until the set list is built (ADR-024).
 - **SetPage.lua:** `FillHeader` and `FillPieceIcon`, shared with the Wardrobe.
 
 | File | Role |
 |---|---|
-| Core.lua | Saved-data setup (`InitDB`), printing, the shared helpers, the `/codex` command, AddOns-menu hooks. |
+| Core.lua | Saved-data setup (`InitDB`, `RealmDB`), game info (`ns.Game`), printing, the shared helpers, the `/codex` command, AddOns-menu hooks. |
 | GahBridge.lua | The only reader of Global Alt Helper's saved data (alts, item scan, kills). |
 | AttBridge.lua | The only caller of AllTheThings: counting mode and "is this look collected?". |
-| SetCatalogue.lua | Builds the set list from GAH's items; a Lua copy of GAH's `web/sets.js` grouping. |
+| SetCatalogue.lua | Builds the set list from GAH's items; a Lua copy of GAH's `web/sets.js` grouping. `Merge` adds the transmog sets. |
+| TransmogSets.lua | The only reader of the game's transmog sets, for the set list; gives them scan-shaped pieces. |
 | Grades.lua | Grade rolls (hash), bands, Masterwork, free roll, set grade and edition; the account's saved grades. |
-| Zones.lua | Zone level ranges. |
+| Zones.lua | Forever's zone level ranges, and the 10-level groups up to the game's max level. |
 | Window.lua | The Codex window, its page/tab registry (`RegisterPage`, `ShowPage`, `RefreshOpenPage`) and the title bar's Settings gear. |
 | Card.lua | The Collector's Card: score, rank and title, best sets, streak and season lines, chat summary. |
 | Roster.lua | The alts list. |
-| Album.lua | The set cards, filters, sorting and level groups; the set list cache. |
+| Album.lua | The set cards, filters, sorting and level groups; builds the set list over several frames and keeps it. |
 | Here.lua | Sets with pieces in the current zone, and which alts to bring. |
 | Wardrobe.lua | Browse sets on the character's model. |
 | SetPage.lua | One set's pieces with the character wearing it (tabless page). |
@@ -75,7 +84,7 @@ Shared helpers, and where they live:
 | Comms.lua | Channel roster, whisper handshake, message encoding and the send queue. |
 | CardView.lua | Viewing another user's card; answering card requests. |
 | Records.lua | Realm records, merging and the sync for newcomers. |
-| Calendar.lua | Daily Commission, hot zone and streak. |
+| Calendar.lua | Daily Commission, hot zone and streak; each game's frozen zone list. |
 | Community.lua | The Community tab: noticeboard and the view switcher. |
 | Season.lua | Monthly seasons, standings, Masterwork finds and the Hall of Fame. |
 | Settings.lua | The Settings page: every registered setting under its group heading (tabless page). |
@@ -95,9 +104,14 @@ Shared helpers, and where they live:
   item), and whether a look is collected, including Forever's own appearance source numbers. Asked live, so a look
   learned while playing counts at once. The ATT source paths that GAH saves with each item give a piece's sources
   (Here page) and the size of a mob's loot list (luck's expected kills).
-- **The game**: loot, quest, vendor and craft signals for the piece tracker (no combat log); realm date and time
+- **The game's transmog sets** (`C_TransmogSets`, `C_TransmogCollection`), read for the set list only in
+  `TransmogSets.lua` (ADR-021). Each variant is its own set. Its pieces are checked with ATT and tried on by appearance
+  source, because Retail variants can share an item number (ADR-023). Forever's API lists no usable sets yet.
+- **The game's levels and expansions**: the max level (60 on Forever, the game's cap on Retail), an item's expansion for
+  the filter, and on Retail a zone's scaling range (`C_Map.GetMapLevels`) for the Here page.
+- **The game's signals**: loot, quest, vendor and craft signals for the piece tracker (no combat log); realm date and time
   (`C_DateAndTime.GetCurrentCalendarTime`) for daily picks and seasons; server time (`GetServerTime`) for message
-  dates; the public channel roster and addon whispers for the community; `DressUpModel` for try-on.
+  dates; on Retail the connected-realm list for the realm key; the public channel roster and addon whispers for the community; `DressUpModel` for try-on.
 <!-- ARCH:data-sources:END -->
 
 ---
@@ -106,26 +120,30 @@ Shared helpers, and where they live:
 
 <!-- ARCH:saved-data:START -->
 One account-wide saved variable, `CollectorsCodexDB`, created by `Core.InitDB`; each module adds its own table on
-first use.
+first use. On Retail, the tables marked "per realm" sit in `realms[key]` instead of the top level, one set for each
+connected-realm group; `ns.RealmDB()` picks the right place (ADR-026). The key is the group's lowest realm name.
+Everything else is per account in both games.
 
 | Table | Owner | Holds |
 |---|---|---|
 | `created`, `version` | Core | When the Codex first ran; the version that last wrote the data. |
 | `window` | Core | Window settings. |
-| `sets` | Core | `minPieces` (default 3) and `threeReviewed` (the one-time move of a saved 4 to 3, ADR-018). |
+| `sets` | Core, Album | `minPieces` (default 3), `threeReviewed` (the one-time move of a saved 4 to 3, ADR-018) and `gameNamesTold` (the one-time line about the game's set names). |
+| `gameinfo` | Core | The last `/codex gameinfo` report, under the game's name. |
+| `realms` | Core | Retail only: the per-realm tables below, under each realm key. |
 | `community` | Core, Comms | `on`: the community switch. |
-| `grades` | Grades | `account` (random 12-hex ID), `freeRollAt`, `pieces[itemID]` = best roll, best real roll, source, first and best dates. |
+| `grades` | Grades | `account` (random 12-hex ID), `freeRollAt`, `freeRollScan` (the scan time the free roll used, ADR-025), `pieces[itemID]` = best roll, best real roll, source, first and best dates. |
 | `luck` | Luck | Per-item luck results. |
-| `album` | Album | Saved filters and sort (shared with the Wardrobe). |
+| `album` | Album | Saved filters (including the expansion) and sort, shared with the Wardrobe. |
 | `setPage` | SetPage | Set page settings. |
 | `card` | CardView | `hidden` (card hidden from others). |
-| `cards` | CardView | Saved copies of other users' cards. |
-| `records` | Records | The realm records known, per set. |
-| `streak` | Calendar | Daily streak count, best and last day. |
-| `board` | Community | Hunt notices and removal marks. |
-| `season` | Season | This month's own points, pieces, Masterworks, records counted and per-item points. |
-| `standings` | Season | This month's standings heard (per account). |
-| `hall` | Season | Past season winners (24 kept) and Masterwork finds (50 kept). |
+| `cards` | CardView | Saved copies of other users' cards. Per realm. |
+| `records` | Records | The realm records known, per set. Per realm. |
+| `streak` | Calendar | Daily streak count, best and last day. Per realm. |
+| `board` | Community | Hunt notices and removal marks. Per realm. |
+| `season` | Season | This month's own points, pieces, Masterworks, records counted and per-item points. Per realm. |
+| `standings` | Season | This month's standings heard (per account). Per realm. |
+| `hall` | Season | Past season winners (24 kept) and Masterwork finds (50 kept). Per realm. |
 | `minimap` | Minimap | Button position and shown state. |
 
 The Settings page keeps nothing of its own: each setting's getter and setter read and write its owner's table above
@@ -137,6 +155,12 @@ The Settings page keeps nothing of its own: each setting's getter and setter rea
 ## Piece Pipeline
 
 <!-- ARCH:piece-pipeline:START -->
+**Building the set list.** The tracker, the popup and every page need the set list first. The Album builds it as a
+coroutine, about 8 ms per frame: GAH's items are grouped, the game's transmog sets are read, and a scan set whose looks
+are all in one transmog set is left out (ADR-021, ADR-023). Sets with nothing to collect are dropped. Until it's done the
+pages show "Building sets…", and other work waits in `Album.WhenReady` (ADR-024). A changed setting, item scan, ATT mode
+or number of transmog sets starts a new build.
+
 ```mermaid
 flowchart TD
   L["CHAT_MSG_LOOT line<br/>('You receive loot / item', 'You create')"] --> T[Tracker]
@@ -157,7 +181,7 @@ flowchart TD
   (ADR-007). The combat log is never used.
 - **Grade:** a fixed hash of the account ID, item, source and time (ADR-006); a later copy keeps the better roll.
   Vendor rolls are capped. The one-time free roll grades everything already collected, once GAH has finished its
-  first item scan, and counts for the card and set grades but not records or seasons.
+  first item scan (ADR-025), and counts for the card and set grades but not records or seasons.
 - **Work after combat:** pieces queue while in combat and are handled when it ends. Each follow-on step runs in
   `pcall`, so an error in one never stops the grade being saved.
 <!-- ARCH:piece-pipeline:END -->
@@ -177,6 +201,8 @@ flowchart TD
 - **Encoding:** a kind letter and `:`-separated, percent-escaped fields.
 - **Sync for newcomers:** a new user asks two users for a sync (`W`). The answer is their records, and hooks then add
   live notices and season standings and finds.
+- **On Retail:** every name is shown, sent and saved as "Name-Realm", made in one place (`Comms.Qualify`, ADR-027), so
+  namesakes in a connected-realm group stay apart. What is heard is kept per realm group (ADR-026).
 
 | Kind | Meaning | Module |
 |---|---|---|
@@ -196,7 +222,8 @@ flowchart TD
 - **Merging:** records merge by higher grade, then earlier date (ADR-014). Notices are one per poster, newest wins
   (ADR-016). Standings are one per account per month, newest wins (ADR-017).
 - **No messages needed:** the Daily Commission and hot zone are hashed from the realm date over a frozen zone list,
-  so every client agrees without sending anything (ADR-015).
+  so every client agrees without sending anything (ADR-015). Forever's list has 33 zones. Retail's has 92 from all
+  expansions, and its hash also takes the realm key, so each connected-realm group has its own picks (ADR-028).
 <!-- ARCH:community:END -->
 
 ---
@@ -205,15 +232,15 @@ flowchart TD
 
 <!-- ARCH:pages:START -->
 The window opens on the Card. Pages register with `ns.RegisterPage` and get tabs in load order; only the open page's
-frame is shown, so a page's timers run only while it's open.
+frame is shown, so a page's timers run only while it's open. The tabs are the same in both games.
 
 | Tab | Page | Notes |
 |---|---|---|
 | Card | Card.lua | The account's Collector's Card. |
 | Roster | Roster.lua | The alts. |
-| Album | Album.lua | Set cards by level group; click opens the set page. |
-| Here | Here.lua | Follows the current zone. |
-| Wardrobe | Wardrobe.lua | Shares the Album's filters (ADR-010). |
+| Album | Album.lua | Set cards by level group, up to the game's max level; expansion chips on Retail; click opens the set page. |
+| Here | Here.lua | Follows the current zone; on Retail also the character's level. |
+| Wardrobe | Wardrobe.lua | Shares the Album's filters, with one button for the expansion (ADR-010). |
 | Community | Community.lua | Views: Noticeboard, Season, Hall of Fame (`Community.AddView`). |
 
 Tabless pages (`noTab`): the **set page** (SetPage.lua, from the Album, Wardrobe, Here or the popup; ADR-005) and
@@ -229,6 +256,8 @@ Tabless pages (`noTab`): the **set page** (SetPage.lua, from the Album, Wardrobe
 
 Outside the window: the set-progress popup (Toast.lua), the item tooltip line (Luck.lua), the minimap button and the
 AddOns menu entry.
+
+The expansion filter shows on Retail, and on Forever only when sets come from more than one known expansion.
 <!-- ARCH:pages:END -->
 
 ---
@@ -246,11 +275,17 @@ AddOns menu entry.
     stand-ins over it. Pages read Core's helpers when they load, so a namespace built by hand fails.
 - Each setting's owner test checks it is registered and that its setter works; `test-core` checks each slash
   command ends in the same setter, and `test-settings` checks the page's rows, limits and back button.
-- The same run loads every file the `.toc` lists and fails on any accidental global.
+- **Both games:** the tests run as Forever unless they fake Retail. `test-retail` covers Retail's own behaviour,
+  `test-realmdata` the data kept per realm, `test-transmogsets` the transmog-set reader, and `test-setbuild` that a
+  build spread over frames gives the same sets as one in a single frame.
+- **Two players:** `test-twoplayers` loads whole copies of the Codex as players on two connected realms, plus a newcomer,
+  and passes their messages between them. Only the game is simulated. `run.js` gives it the addon's files as `TOC_FILES`.
+- The same run loads every file the `.toc` lists and fails on any accidental global. It also fails if the version in
+  Core.lua and the `.toc` differ.
 - `--real` adds `tests/real-sets.js`: SetCatalogue.lua on this computer's saved Global Alt Helper data, compared set
-  by set with GAH's own `web/sets.js` at sizes 3 and 4 in both counting modes, plus the Album level groups, Here
+  by set with GAH's own `web/sets.js` at sizes 3 and 4 in both counting modes (before transmog sets are merged in), plus the Album level groups, Here
   lookups and card numbers. One `runLua` runner loads the saved file and a namespace with Core.lua for each part.
-- Pages, the piece tracker and two-player messaging are checked in game (HITL).
+- Pages and the piece tracker are checked in game (HITL). Two-player messaging has no in-game check yet.
 <!-- ARCH:testing:END -->
 
 ---
@@ -259,14 +294,24 @@ AddOns menu entry.
 
 <!-- ARCH:limitations:START -->
 - **Two-player paths unverified in game:** the second-player side of #10–#15 (hello and answer between two players,
-  viewing a card, records sync, notices, standings and finds) has only been tested with fakes. So has another player
+  viewing a card, records sync, notices, standings and finds) has only been tested with simulated players (`test-twoplayers`), on Forever and Retail. So has another player
   being told a card is hidden after the box is ticked on the Settings page (#37).
+- **Not yet seen in game on Retail:** a newly obtained piece being graded with the real progress popup, Here's level range
+  in an old zone and after a level-up, and how long the set build takes on a full scan (#44–#46). The check of owned
+  pieces with ATT still runs in one frame, so it could cause a hitch.
+- **A full Retail scan needs a Global Alt Helper release newer than 0.5.3.** With 0.5.3 the scan can make GAH's saved
+  file too big to load, which loses its data. The fix isn't released yet.
+- **The Daily Commission needs an English client:** zones are matched by their English names.
+- **Retail's zone list leaves some zones out** (ADR-028): starting zones, cities, PvP zones, zones that may need a
+  questline, and zones whose name is shared or uncertain.
+- **A changed realm group can start fresh community data:** if Blizzard's connections change a group's lowest realm name,
+  its key changes, and data under the old key is no longer shown.
 - **Relayed data isn't signed:** a relayed notice, record, standing or find could be forged. Grades prove only
   consistency (the same inputs give the same grade), not that a drop happened. A removal applies only to the
   sender's own notice.
 - **Each client keeps its own view:** past season winners come from the standings each client heard and aren't
   sent to newcomers, so two clients can list different winners.
-- **Only online players, same realm and faction:** a WoW limit.
+- **Only online players, same realm (or connected realms on Retail) and faction:** a WoW limit.
 - **Luck's expected number** is one item from the mob's loot list per kill (ADR-011), an estimate.
 - **Season points count going forward:** loot from before an update isn't scored; a record's month is read from the
   computer's own clock.
@@ -282,12 +327,16 @@ AddOns menu entry.
 <!-- ARCH:feature-inventory:START -->
 | Feature | Files | ADRs |
 |---|---|---|
-| Set list (named sets of 3+, game sets) | SetCatalogue.lua, GahBridge.lua | ADR-001, ADR-018 |
+| Set list (transmog sets, named sets of 3+, game sets) | SetCatalogue.lua, TransmogSets.lua, GahBridge.lua | ADR-001, ADR-018, ADR-021, ADR-023 |
+| Set build over several frames | Album.lua, SetCatalogue.lua, TransmogSets.lua | ADR-024 |
+| Forever and Retail support, `/codex gameinfo` | Core.lua (`ns.Game`) | ADR-022 |
+| Community data per realm, realm-qualified names (Retail) | Core.lua, Comms.lua | ADR-026, ADR-027 |
 | Collected check and counting mode | AttBridge.lua | ADR-002 |
 | Album | Album.lua, Zones.lua | ADR-003 |
+| Expansion filter | Album.lua, Wardrobe.lua, Core.lua | ADR-010 |
 | Set-progress popup | Toast.lua | ADR-004 |
 | Set page with try-on | SetPage.lua | ADR-005 |
-| Grades, free roll, editions | Grades.lua | ADR-006 |
+| Grades, free roll, editions | Grades.lua, Album.lua | ADR-006, ADR-025 |
 | Grading new pieces | Tracker.lua | ADR-007 |
 | Collector's Card | Card.lua | ADR-008 |
 | Here page | Here.lua, Zones.lua | ADR-009 |
@@ -296,7 +345,7 @@ AddOns menu entry.
 | Finding Codex users | Comms.lua | ADR-012 |
 | Viewing another player's card | CardView.lua | ADR-013 |
 | Realm records and sync | Records.lua | ADR-014 |
-| Daily Commission, hot zone, streak | Calendar.lua | ADR-015 |
+| Daily Commission, hot zone, streak | Calendar.lua | ADR-015, ADR-028 |
 | Hunt noticeboard | Community.lua | ADR-016 |
 | Monthly seasons and Hall of Fame | Season.lua, Community.lua | ADR-017 |
 | Roster | Roster.lua | — |
@@ -332,4 +381,12 @@ AddOns menu entry.
 | [ADR-018](adr/ADR-018-named-3-piece-sets-included-default-minimum-3.md) | Named 3-piece sets are included: the default minimum is 3, and saved data is moved once. |
 | [ADR-019](adr/ADR-019-shared-helpers-in-core-and-tests-load-core.md) | Shared helpers live in Core.lua, and every test namespace loads Core. |
 | [ADR-020](adr/ADR-020-settings-registered-by-their-owners-one-setter.md) | Settings are registered by their owners in Core, with one setter shared by the page and chat. |
+| [ADR-021](adr/ADR-021-sets-from-transmog-sets-and-gah-scan.md) | Sets come from Blizzard's transmog sets and GAH's item scan; a transmog set replaces a scan set it covers. |
+| [ADR-022](adr/ADR-022-game-info-in-core-community-files-stop-on-retail.md) | Game info lives in Core. Its other half, the community files stopping at load on Retail, no longer applies (ADR-027, ADR-028). |
+| [ADR-023](adr/ADR-023-covers-compares-looks-and-transmog-pieces-go-by-source.md) | "Covers" compares looks only, and transmog-set pieces are checked by source. |
+| [ADR-024](adr/ADR-024-set-build-pauses-by-time-and-callers-wait.md) | The set build pauses by time spent, and work that needs the sets waits for it. |
+| [ADR-025](adr/ADR-025-free-roll-waits-for-a-finished-scan.md) | The free roll waits for a finished item scan and records which one it used. |
+| [ADR-026](adr/ADR-026-community-data-per-realm-under-the-lowest-connected-realm-name.md) | On Retail the community's data is kept per realm, under the group's lowest realm name. |
+| [ADR-027](adr/ADR-027-retail-names-carry-their-realm-everywhere.md) | On Retail every community name is "Name-Realm", made in one place. |
+| [ADR-028](adr/ADR-028-retail-daily-picks-from-a-frozen-named-zone-list-by-realm-key.md) | Retail's daily picks come from a frozen list of 92 zones, hashed with the realm key. |
 <!-- ARCH:adr-index:END -->

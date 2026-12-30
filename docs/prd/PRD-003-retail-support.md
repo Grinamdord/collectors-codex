@@ -1,7 +1,7 @@
 # PRD-003: Retail support
 
 **Status:** In Progress
-**Docs Updated:** false
+**Docs Updated:** 2026-12-29
 **Date:** 2026-12-26
 **Author:** Synthesized from design session with the project owner
 
