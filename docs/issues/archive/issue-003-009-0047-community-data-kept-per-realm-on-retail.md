@@ -1,6 +1,6 @@
 # Issue #47: PRD-003: Community data kept per realm on Retail
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 009
@@ -37,3 +37,6 @@ Decisions made:
 Self-review: removed a GetRealmName fallback that could give the wrong key before login. Tests: test-realmdata.lua
 (new). CORTEX delegation skipped (project not in its allowed folders); every file written directly.
 Blockers: none
+
+### 2026-12-29 — Closed
+Still open: the in-game check of the "Realm key" line in /codex gameinfo on a real Retail client, before #48.
