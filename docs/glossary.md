@@ -38,7 +38,7 @@ A rare special roll (about 1 in 100) on a set piece, never from a vendor. Also t
 
 ## Free roll
 
-The one-time grade given at install to every set piece already collected. It counts for the card and set grades, but not for realm records or seasons. See also: Real grade.
+The one-time grade given to every set piece already collected, once Global Alt Helper has finished its first item scan. It counts for the card and set grades, but not for realm records or seasons. See also: Real grade.
 
 ---
 

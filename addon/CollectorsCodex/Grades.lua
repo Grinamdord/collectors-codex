@@ -192,8 +192,9 @@ end
 -- Saved data and the free roll
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The account's grades in the saved data: { account = ID, freeRollAt = time or nil, pieces = { [itemID] =
---       record } }, created on first use. The account ID is a random 12-hex-digit code made once.
+-- WHAT: The account's grades in the saved data: { account = ID, freeRollAt = time or nil, freeRollScan = time of
+--       the GAH scan it used, or nil, pieces = { [itemID] = record } }, created on first use.
+--       The account ID is a random 12-hex-digit code made once.
 -- WHY:  Grades are account-wide (PRD story 53), per item (a piece in two sets has one grade). A random ID identifies
 --       the account's rolls without revealing anything about the player (owner, 2026-12-15).
 function Grades.DB()
@@ -224,16 +225,31 @@ function Grades.Obtain(itemID, source, at)
 	return roll, rec, old
 end
 
+-- WHAT: True while the free roll still has to run: it never ran, or it ran in 0.1.0 and graded nothing.
+-- WHY:  0.1.0 marked the roll done even when there was no finished GAH scan to grade from, so those collections would
+--       stay ungraded for good (#46). A roll that recorded its scan is always done, also at 0 pieces. An older one worked
+--       if any piece was first graded at the install time: `first` stays when a later copy beats the free grade.
+function Grades.FreeRollDue()
+	local d = Grades.DB()
+	if not d.freeRollAt then return true end
+	if d.freeRollScan then return false end
+	local created = ns.InitDB().created
+	for _, r in pairs(d.pieces) do if r.first == created then return false end end
+	return true
+end
+
 -- WHAT: The one-time free roll: every set piece with a look that is collected (its own look, or the same look through
 --       another item) and has no grade yet gets one, source "free", timed at the Codex's install time. Returns how many
---       pieces were graded, or nil when it had already run or there is no catalogue yet.
+--       pieces were graded, or nil when it had already run, or there is no catalogue or finished GAH scan yet.
+--       `scannedAt` is when GAH finished the scan the catalogue was built from (nil while its first scan runs).
 -- WHY:  PRD story 18: past collecting isn't wasted. The install time (CollectorsCodexDB.created) is the fixed "when"
 --       input, so the free roll is reproducible. Shared looks count because the Album counts them as collected in
---       "looks" mode. `freeRollAt` is set at the end, so it never runs again; without a catalogue (no GAH scan yet) it
---       waits for the next chance instead of marking itself done.
-function Grades.FreeRoll(cat)
+--       "looks" mode. `freeRollAt` and `freeRollScan` are set at the end, so it never runs again; without a catalogue or a
+--       finished scan it waits for the next chance instead of marking itself done, since pieces the scan hasn't reached
+--       yet would never get their roll (#46).
+function Grades.FreeRoll(cat, scannedAt)
+	if not cat or not scannedAt or not Grades.FreeRollDue() then return nil end
 	local d = Grades.DB()
-	if d.freeRollAt or not cat then return nil end
 	local at, n = ns.InitDB().created, 0
 	for _, s in ipairs(cat.sets or {}) do
 		for _, p in ipairs(s.pieces or {}) do
@@ -243,6 +259,6 @@ function Grades.FreeRoll(cat)
 			end
 		end
 	end
-	d.freeRollAt = time()
+	d.freeRollAt, d.freeRollScan = time(), scannedAt
 	return n
 end

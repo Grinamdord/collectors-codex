@@ -188,6 +188,24 @@ do
 	check("merge: a look owned through another item counts; the class's armour wins", c.collected == 1 and c.armor == 4)
 end
 
+-- WHAT: Sets with nothing to collect are dropped after the merge (#46). WHY: Retail's scan has whole families of armour
+--       with no look; they showed as "0 / 0" tiles that can't be finished (incident-008).
+do
+	local items = {}
+	for i, e in ipairs({ "ROBE", "WAIST", "HAND" }) do
+		items[i] = { n = "Mind-Seeker P" .. i, q = 4, e = e, c = 4, sc = 1, il = 10, rl = 1, k = 0 }
+		items[10 + i] = { n = "Seen P" .. i, q = 4, e = e, c = 4, sc = 1, il = 10, rl = 1, ap = i == 1 and 5 or nil, k = 0 }
+	end
+	items[20] = { n = "Band of Kings", q = 4, e = "FINGER", c = 4, sc = 0, il = 10, rl = 1, set = 9 }
+	local cat = C.Build(items, { mode = "looks", minPieces = 3 })
+	check("build still lists look-less sets, as GAH's sets.js does", #cat.sets == 3, #cat.sets)
+	local paused = 0
+	local out = C.DropEmpty(cat, function() paused = paused + 1 end)
+	check("look-less named and game sets are dropped; one piece with a look is enough", #out.sets == 1
+		and out.sets[1].name == "Seen" and out.sets[1].total == 1, #out.sets)
+	check("it pauses once a set and keeps the rest of the catalogue", paused == 3 and out.have == cat.have and out.mode == "looks")
+end
+
 -- WHAT: A set's expansion (PRD-003 #43): the most common among its pieces, the newer on a tie, nil when none is known.
 do
 	local function exps(...)

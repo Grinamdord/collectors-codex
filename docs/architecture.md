@@ -156,8 +156,8 @@ flowchart TD
 - **Source:** drop, quest, craft or vendor, from the game's own loot lines paired with quest and vendor signals
   (ADR-007). The combat log is never used.
 - **Grade:** a fixed hash of the account ID, item, source and time (ADR-006); a later copy keeps the better roll.
-  Vendor rolls are capped. The one-time free roll at install grades everything already collected and counts for the
-  card and set grades but not records or seasons.
+  Vendor rolls are capped. The one-time free roll grades everything already collected, once GAH has finished its
+  first item scan, and counts for the card and set grades but not records or seasons.
 - **Work after combat:** pieces queue while in combat and are handled when it ends. Each follow-on step runs in
   `pcall`, so an error in one never stops the grade being saved.
 <!-- ARCH:piece-pipeline:END -->

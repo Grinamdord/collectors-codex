@@ -6,7 +6,7 @@ local ADDON_NAME, ns = ...
 local unpack = unpack or table.unpack
 
 -- WHAT: The addon's version. WHY: Must match the .toc's "## Version" line; shown in the window title.
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.2.0"
 
 -- WHAT: Prints one chat line with the addon's coloured prefix.
 -- WHY:  Every message from the Codex is recognisable at a glance in a busy chat frame.
@@ -76,9 +76,6 @@ function ns.Game.Community() return not ns.Game.IsRetail() end
 
 -- WHAT: The line shown wherever a community feature would be on Retail. WHY: One wording everywhere (story 22).
 ns.Game.NOT_YET = "Not on Retail yet."
-
--- WHAT: The login line on Retail. WHY: Until Retail release 1 ships (#46), says it's unfinished and solo.
-ns.Game.RETAIL_LINE = "Retail support is in progress: some parts may be missing, and the community is off on Retail for now."
 
 -- ---------------------------------------------------------------------------------------------
 -- Game report (PRD-003 #39): /codex gameinfo, the facts the Retail work is built on
@@ -571,16 +568,7 @@ function CollectorsCodex_OnCompartmentLeave() if GameTooltip then GameTooltip:Hi
 -- WHY:  Before that event CollectorsCodexDB is still nil, so creating it earlier would wipe the saved copy.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(self, event, name)
-	-- WHAT: At login on Retail, one line saying Retail support isn't finished.
-	-- WHY:  PRD-003 story 2: once the .toc lists Retail (#39), a Retail player knows the gaps aren't a fault. Removed
-	--       when release 1 ships (#46).
-	if event == "PLAYER_LOGIN" then
-		self:UnregisterEvent("PLAYER_LOGIN")
-		if ns.Game.IsRetail() then ns.Print(ns.Game.RETAIL_LINE) end
-		return
-	end
+events:SetScript("OnEvent", function(self, _, name)
 	-- WHAT: Only react to this addon's own load. WHY: ADDON_LOADED fires once for every addon.
 	if name ~= ADDON_NAME then return end
 	ns.InitDB()

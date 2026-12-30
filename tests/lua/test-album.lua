@@ -150,8 +150,18 @@ check("older saved choices switch to within reach once", st.level == "reach" and
 st.level = "all"
 check("after that the choice is kept", A.Settings().level == "all")
 
--- WHAT: The cached catalogue.
+-- WHAT: GAH's first scan still running (items, but no scan time yet). WHY: The free roll must wait for all the items, and
+--       say so once a session, not on every redraw (#46).
+scannedAt = nil
 local cat = A.Data()
+check("unfinished scan: sets shown, free roll waits", cat and #cat.sets == 1 and db.grades.freeRollAt == nil
+	and next(db.grades.pieces) == nil)
+A.Data()
+check("the waiting line is printed once", #printed == 1 and printed[1]:find("/gah scanitems", 1, true), printed[1])
+printed, copies, scannedAt = {}, 0, 100
+
+-- WHAT: The cached catalogue.
+cat = A.Data()
 check("catalogue built from GAH's items", cat and #cat.sets == 1 and cat.sets[1].collected == 1 and copies == 1)
 -- WHAT: The first checked build runs the free roll: the one collected piece graded, and a chat line says so.
 check("free roll on the first checked build", db.grades.freeRollAt and db.grades.pieces[1] and db.grades.pieces[1].src == "free"
@@ -184,11 +194,15 @@ scannedAt = nil
 local none, why = A.Data()
 check("no GAH item data: says to scan", none == nil and why:find("/gah scanitems", 1, true))
 
--- WHAT: The page builds and refreshes against stand-in frames without errors.
+-- WHAT: The page builds and refreshes against stand-in frames without errors. A look-less set is in the scan too.
+-- WHY:  The summary below must still say 1 set: a "0 / 0" tile was once listed (incident-008).
 items = { [1] = { n = "Disciple's Gloves", e = "HAND", c = 4, sc = 1, il = 10, rl = 10, ap = 11, k = 2 },
 	[2] = { n = "Disciple's Boots", e = "FEET", c = 4, sc = 1, il = 10, rl = 10, ap = 12, k = 0 },
 	[3] = { n = "Disciple's Robe", e = "ROBE", c = 4, sc = 1, il = 10, rl = 10, ap = 13, k = 0 },
 	[4] = { n = "Disciple's Belt", e = "WAIST", c = 4, sc = 1, il = 10, rl = 10, ap = 14, k = 0 } }
+for i, e in ipairs({ "ROBE", "WAIST", "HAND", "FEET" }) do
+	items[20 + i] = { n = "Mind-Seeker P" .. i, e = e, c = 4, sc = 1, il = 10, rl = 10, k = 0 }
+end
 scannedAt, db.album = 300, nil
 check("page registered", page and page.id == "album")
 local f = Frame()

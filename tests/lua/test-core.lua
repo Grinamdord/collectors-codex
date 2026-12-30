@@ -5,7 +5,7 @@ local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
 -- WHAT: Stand-ins for the game: an event frame that keeps its handler, the clock, the slash list, chat.
--- WHAT: `registered` is the set of events the frame listens to. WHY: Core listens for its load and for login (#40).
+-- WHAT: `registered` is the set of events the frame listens to. WHY: Core must listen for its own load only (#46).
 local handler, frame
 local registered = {}
 function CreateFrame()
@@ -22,7 +22,7 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) printed[#printed + 1] = s end
 local ns = {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 
-check("version set", ns.VERSION == "0.1.0")
+check("version set", ns.VERSION == "0.2.0")
 check("/codex registered", SLASH_COLLECTORSCODEX1 == "/codex" and type(SlashCmdList.COLLECTORSCODEX) == "function")
 check("compartment hooks exist", type(CollectorsCodex_OnCompartmentClick) == "function"
 	and type(CollectorsCodex_OnCompartmentEnter) == "function" and type(CollectorsCodex_OnCompartmentLeave) == "function")
@@ -33,7 +33,7 @@ handler(frame, "ADDON_LOADED", "SomeOtherAddon")
 check("other addon's load ignored", CollectorsCodexDB == nil)
 handler(frame, "ADDON_LOADED", "CollectorsCodex")
 check("saved data created", type(CollectorsCodexDB) == "table" and CollectorsCodexDB.created == 5000
-	and type(CollectorsCodexDB.window) == "table" and CollectorsCodexDB.version == "0.1.0")
+	and type(CollectorsCodexDB.window) == "table" and CollectorsCodexDB.version == "0.2.0")
 check("stops listening after its load", registered.ADDON_LOADED == nil)
 
 -- WHAT: After a /reload the game hands back the saved table; nothing in it is reset.
@@ -41,7 +41,7 @@ CollectorsCodexDB = { created = 1234, window = { page = "roster" }, version = "0
 now = 9999
 local db = ns.InitDB()
 check("existing data kept across reload", db.created == 1234 and db.window.page == "roster" and db.other.kept == true)
-check("version updated", db.version == "0.1.0")
+check("version updated", db.version == "0.2.0")
 
 -- WHAT: The command opens the window through Window.lua's function, or explains if that file is missing.
 local toggled = 0
@@ -307,12 +307,12 @@ check("Retail falls back to the older max-level call", ns.Game.MaxLevel() == 70)
 GetMaxPlayerLevel = nil
 check("Retail with no max-level call falls back to 60", ns.Game.MaxLevel() == 60)
 
--- WHAT: The login line on Retail, once. WHY: Story 2: Retail players know the gaps are expected.
+-- WHAT: A Retail login prints nothing, and Core doesn't listen for it. WHY: The "in progress" line went when Retail
+--       release 1 shipped (#46); Forever never had one.
 local before = #printed
+check("doesn't listen for login", registered.PLAYER_LOGIN == nil)
 handler(frame, "PLAYER_LOGIN")
-check("Retail login prints the in-progress line", #printed == before + 1
-	and printed[#printed]:find("Retail support is in progress", 1, true), printed[#printed])
-check("stops listening for login", registered.PLAYER_LOGIN == nil)
+check("Retail login prints nothing", #printed == before, printed[#printed])
 
 -- WHAT: Community commands on Retail say "Not on Retail yet" instead of "restart the game". WHY: Their files stop
 --       loading on Retail, so Need() would give the wrong reason.
@@ -335,15 +335,6 @@ function GetBuildInfo() return "1.60.1" end
 seen = false
 for _, s in ipairs(ns.Settings()) do if s.key == "t.retailOff" then seen = true end end
 check("the same setting is listed on Forever", seen)
-check("a Forever login prints nothing", (function()
-	local n = #printed
-	local h = handler
-	-- WHAT: A fresh Core, to see its login on Forever. WHY: The first one has already handled its login.
-	assert(loadfile(ADDON_FILE))("CollectorsCodex", {})
-	handler(frame, "PLAYER_LOGIN")
-	handler = h
-	return #printed == n
-end)())
 
 -- WHAT: The game report with no transmog-set API: every call is "missing" and no set is counted.
 -- WHY:  #39: the report must answer in a game that lacks the calls, not error.

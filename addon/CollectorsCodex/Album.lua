@@ -329,6 +329,8 @@ local job -- WHAT: The build under way: { key, co, tmogCount, started, async }, 
 local failed -- WHAT: { key, text } of the last build that gave no sets. WHY: The page's redraw must not start it again.
 local waiting = {} -- WHAT: Work put off until the sets are ready: { label, fn }, in order (Album.WhenReady).
 
+local toldWaiting -- WHAT: True once the "free roll waits" line was printed. WHY: Once a session, not on every redraw (#46).
+
 -- WHAT: Milliseconds of building per frame. WHY: At 60 frames a second a frame lasts about 16, so the game stays smooth
 --       and Forever's ~11,000 items are still done in moments.
 Album.BUILD_MS = 8
@@ -420,6 +422,8 @@ local function StartBuild(key, mode, minPieces, tmogCount)
 		-- WHAT: No transmog sets without TransmogSets.lua. WHY: After an update, a new file only loads after a full restart.
 		local T = ns.TransmogSets
 		local cat = ns.SetCatalogue.Merge(scan, T and T.Read(items, pause) or {}, pause)
+		-- WHAT: Sets with nothing to collect go here. WHY: Every page reads its sets from this one list (#46).
+		ns.SetCatalogue.DropEmpty(cat, pause)
 		ns.SetCatalogue.FillExpansions(cat, ns.Game.ItemExpansion, pause)
 		return cat
 	end)
@@ -477,8 +481,17 @@ function Album.Data(skipCheck)
 		-- WHAT: The one-time free roll, right after a fresh ATT check, and a chat line saying how many pieces it graded.
 		-- WHY:  It needs pieces' owned state as ATT sees it now; this runs at login (the popup's snapshot), so the free
 		--       roll happens without opening anything. Grades.FreeRoll does nothing once it has run.
-		local n = ns.Grades and ns.Grades.FreeRoll(cache.cat)
-		if n then ns.Print("free roll: " .. n .. " collected set pieces graded. Hover a set in the Album to see its grade.") end
+		local scannedAt = ns.GahBridge.ItemsScannedAt()
+		local n = ns.Grades and ns.Grades.FreeRoll(cache.cat, scannedAt)
+		if n then
+			ns.Print("free roll: " .. n .. " collected set pieces graded. Hover a set in the Album to see its grade.")
+		elseif ns.Grades and not scannedAt and not toldWaiting and ns.Grades.FreeRollDue() then
+			-- WHAT: Says why nothing is graded yet. WHY: Someone who stopped the scan would otherwise never learn that the
+			--       free roll is waiting for it (#46).
+			toldWaiting = true
+			ns.Print("the free roll waits for Global Alt Helper's item scan to finish. Type /gah scanitems to start or "
+				.. "resume it, then reopen the Codex.")
+		end
 	end
 	return cache.cat
 end

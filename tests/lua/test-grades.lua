@@ -143,23 +143,54 @@ check("account ID is 12 hex digits", type(d.account) == "string" and d.account:m
 check("account ID kept", G.DB().account == d.account)
 
 -- WHAT: The free roll.
-check("no catalogue yet: waits, not marked done", G.FreeRoll(nil) == nil and d.freeRollAt == nil)
+-- WHAT: The time of GAH's finished scan, as the Album passes it.
+local SCAN = 1799000000
+check("no catalogue yet: waits, not marked done", G.FreeRoll(nil, SCAN) == nil and d.freeRollAt == nil)
 d.pieces[40] = { g = 99, mw = false, src = "drop", first = 1, best = 1 }
 local cat = { sets = {
 	{ pieces = { p(10, 2), p(11, 1), p(12, 0), { id = 13, k = 2 }, p(40, 2) } }, -- 13 has no look; 40 already graded
 	{ pieces = { p(10, 2), p(14, 2) } },                                         -- 10 shared with the first set
 } }
-local n = G.FreeRoll(cat)
+-- WHAT: No scan time = GAH's first scan hasn't finished. WHY: Sets from half a scan would lose the rest their roll (#46).
+check("an unfinished scan: waits, grades nothing", G.FreeRoll(cat, nil) == nil and d.freeRollAt == nil and d.pieces[10] == nil)
+check("still due while it waits", G.FreeRollDue())
+local n = G.FreeRoll(cat, SCAN)
 check("every collected piece with a look graded once", n == 3 and d.pieces[10] and d.pieces[11] and d.pieces[14], n)
 check("uncollected and look-less pieces not graded", d.pieces[12] == nil and d.pieces[13] == nil)
 check("a piece already graded keeps its grade", d.pieces[40].g == 99 and d.pieces[40].src == "drop")
 local expect = G.Roll(d.account, 10, "free", db.created)
 check("free roll = a roll timed at the install time, marked free", d.pieces[10].g == expect.g and d.pieces[10].mw == expect.mw
 	and d.pieces[10].src == "free" and d.pieces[10].first == db.created and d.pieces[10].best == db.created)
-check("the run is recorded", d.freeRollAt == now)
+check("the run is recorded, with its scan", d.freeRollAt == now and d.freeRollScan == SCAN and not G.FreeRollDue())
 check("Of reads one piece", G.Of(10) == d.pieces[10] and G.Of(999) == nil)
 cat.sets[1].pieces[3].k = 2
-check("it never runs again", G.FreeRoll(cat) == nil and d.pieces[12] == nil)
+check("it never runs again", G.FreeRoll(cat, SCAN) == nil and G.FreeRoll(cat, SCAN + 1) == nil and d.pieces[12] == nil)
+
+-- WHAT: Saved data from 0.1.0, which marked the free roll done without recording a scan (#46). Each case swaps in its own
+--       grades table; the one above is put back afterwards.
+do
+	local keep = db.grades
+	local function Old(pieces) db.grades = { account = "0123456789ab", freeRollAt = 1798376109, pieces = pieces }; return db.grades end
+	local o = Old({})
+	check("0.1.0 roll that graded nothing: runs once more", G.FreeRollDue() and G.FreeRoll(cat, SCAN) == 5 and o.pieces[10].src == "free"
+		and o.freeRollScan == SCAN)
+	check("and only once", G.FreeRoll(cat, SCAN) == nil)
+	-- WHAT: A piece obtained since, but none from the free roll. WHY: The empty roll must still be made good, and the
+	--       real grade must not change.
+	local real = { g = 7, mw = false, src = "drop", first = 1799500000, best = 1799500000 }
+	o = Old({ [10] = real })
+	check("a piece obtained since keeps its grade when it reruns", G.FreeRoll(cat, SCAN) == 4 and o.pieces[10] == real and real.g == 7)
+	o = Old({ [10] = { g = 50, mw = false, src = "free", first = db.created, best = db.created } })
+	check("0.1.0 roll that graded pieces: stays done", not G.FreeRollDue() and G.FreeRoll(cat, SCAN) == nil and o.pieces[11] == nil)
+	-- WHAT: Every free grade beaten by a drop since. WHY: The source then says "drop"; only the first date still tells.
+	o = Old({ [10] = { g = 90, mw = false, src = "drop", first = db.created, best = 1799500000 } })
+	check("beaten free grades still count as a roll that worked", not G.FreeRollDue() and G.FreeRoll(cat, SCAN) == nil)
+	-- WHAT: An account with nothing collected. WHY: Its roll is done at 0; it must not rerun and hand out free grades later.
+	db.grades = { account = "0123456789ab", pieces = {} }
+	check("nothing collected: done at 0, never again", G.FreeRoll({ sets = { { pieces = { p(12, 0) } } } }, SCAN) == 0
+		and G.FreeRoll(cat, SCAN) == nil and next(db.grades.pieces) == nil)
+	db.grades = keep
+end
 
 -- WHAT: Obtaining copies (issue #5). A first copy saves its roll; every later copy keeps the better of the two, the first
 --       date stays, and the best date moves only when the new roll wins. WHY: PRD story 15.

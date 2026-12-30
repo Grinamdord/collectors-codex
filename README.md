@@ -1,26 +1,29 @@
 # Collector's Codex
 
-A World of Warcraft addon for **WoW: Forever** that turns transmog collecting into a game. It works alongside
-[AllTheThings](https://www.curseforge.com/wow/addons/all-the-things) and Global Alt Helper.
+A World of Warcraft addon for **WoW: Forever** and **Retail** that turns transmog collecting into a game. It works
+alongside [AllTheThings](https://www.curseforge.com/wow/addons/all-the-things) and Global Alt Helper.
 
 The addon:
 
 - groups your appearances into sets;
 - grades every set piece you obtain;
 - gives you a Collector's Card to show off;
-- connects you with other collectors on your realm.
+- connects you with other collectors on your realm (WoW: Forever only for now).
 
 ## Requirements
 
-- WoW: Forever (12.x client).
+- WoW: Forever or Retail (12.x clients). Retail is solo for now: the community, realm records, seasons, the Daily
+  Commission, the hot zone and the streak come in a later version.
 - **AllTheThings**: tells the Codex which appearances you've collected.
-- **Global Alt Helper**: supplies the item scan the sets are built from.
+- **Global Alt Helper**: supplies the item scan the sets are built from. On Retail, use 0.5.4 or newer before running
+  `/gah scanitems`: with an older version a full scan makes its saved file too big to load, and its data is lost.
 
 The Codex only reads the other two addons' data. It never changes it.
 
 ## Installing
 
-1. Copy (or link) `addon/CollectorsCodex` into the game's `_forever_\Interface\AddOns` folder.
+1. Copy (or link) `addon/CollectorsCodex` into the `Interface\AddOns` folder of the game's `_forever_` or `_retail_`
+   folder.
 2. Restart the game fully. A `/reload` isn't enough to pick up a new addon or new addon files.
 3. Open the Codex with `/codex`, or from the AddOns menu on the minimap.
 

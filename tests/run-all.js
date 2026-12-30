@@ -63,6 +63,13 @@ for (const file of toc.split(/\r?\n/).map(l => l.trim()).filter(l => /^[^#].*\.l
 	results.push({ label: 'globals ' + file, failed, summary: load !== 'ok' ? 'load: ' + load : extra.length ? 'unexpected: ' + extra.join(', ') : 'none', out });
 }
 
+// WHAT: Core.lua's version must equal the .toc's. WHY: The release zip is named after the .toc, but the window title and
+//       the saved data use Core's copy; a release was once built with only one of them raised (incident-007).
+const tocVersion = (toc.match(/^## Version:\s*(\S+)/m) || [])[1];
+const coreVersion = (fs.readFileSync(path.join(ADDON, 'Core.lua'), 'utf8').match(/^ns\.VERSION = "([^"]+)"/m) || [])[1];
+results.push({ label: 'version', failed: !tocVersion || tocVersion !== coreVersion,
+	summary: `.toc ${tocVersion}, Core.lua ${coreVersion}`, out: '' });
+
 // WHAT: The real saved file for --real: the first GlobalAltHelper.lua under a WoW install's account folders.
 // WHY:  Same search as Global Alt Helper's runner; the account folder is found, never written down.
 function findSaved() {
@@ -91,7 +98,7 @@ if (process.argv.includes('--real')) {
 		run('real sets', args);
 		// WHAT: Prints the real pass's summary lines. WHY: The set count, free roll and card numbers are what the owner
 		//       compares with the game; the rest of the output stays in the failure report.
-		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|here:|luck:/.test(l)).join('\n'));
+		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|listed:|here:|luck:/.test(l)).join('\n'));
 	}
 }
 

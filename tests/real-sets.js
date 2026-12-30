@@ -175,7 +175,8 @@ for (const mode of ['looks', 'items']) {
 				if p.ap ~= nil and (p.k == 1 or p.k == 2) and not want[p.id] then want[p.id] = true; nWant = nWant + 1 end
 			end
 		end
-		local n = ns.Grades.FreeRoll(cat)
+		-- WHAT: Any scan time will do. WHY: It only says the scan finished (#46).
+		local n = ns.Grades.FreeRoll(cat, 1)
 		local missing, extra = 0, 0
 		for id in pairs(want) do if not db.grades.pieces[id] then missing = missing + 1 end end
 		for id in pairs(db.grades.pieces) do if not want[id] then extra = extra + 1 end end
@@ -192,9 +193,16 @@ for (const mode of ['looks', 'items']) {
 		local card = m.score .. "," .. m.rank.rank .. "," .. m.rank.title .. "," .. m.summary.finished .. "," .. #m.best
 			.. "," .. #line .. "," .. (line:find("|", 1, true) and "pipe" or "plain")
 		return n .. "|" .. nWant .. "|" .. missing .. "|" .. extra .. "|" .. finished .. "|"
-			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat))
-			.. "|" .. card`;
-	const [n, want, missing, extra, finished, eds, again, card] = runLua(script).split('|');
+			.. ed.Bronze .. "," .. ed.Silver .. "," .. ed.Gold .. "," .. ed.Masterwork .. "|" .. tostring(ns.Grades.FreeRoll(cat, 1))
+			.. "|" .. card .. "|" .. #cat.sets .. "|" .. #ns.SetCatalogue.DropEmpty(cat).sets .. "|" .. (function()
+				-- WHAT: Listed sets that count nothing. WHY: The Album must have none (#46, incident-008).
+				local n = 0
+				for _, s in ipairs(cat.sets) do if s.total == 0 then n = n + 1 end end
+				return n
+			end)()`;
+	const [n, want, missing, extra, finished, eds, again, card, scanSets, listed, empty] = runLua(script).split('|');
+	console.log(`listed: ${listed} of ${scanSets} scan sets have something to collect`);
+	check('every listed set has something to collect', empty === '0', `${empty} listed with nothing to collect`);
 	console.log(`free roll: ${n} collected set pieces graded; finished sets ${finished} (Bronze, Silver, Gold, Masterwork: ${eds})`);
 	// WHAT: The card's numbers on the real data. WHY: Shows the score and rank the owner should see in game.
 	const [score, rank, title, cardFinished, best, lineLen, plain] = card.split(',');

@@ -528,6 +528,20 @@ function Catalogue.Merge(cat, tmogSets, pause)
 	return { sets = out, have = cat.have, mode = cat.mode, minPieces = cat.minPieces, replaced = replaced }
 end
 
+-- WHAT: Leaves out every set with nothing to collect (no piece has a look). Changes and returns `cat`; `pause` as in Build.
+-- WHY:  Such a set reads "0 / 0" and can never be finished; Retail's scan has whole families of them (#46). A step of its
+--       own after Merge, so Build still gives the same list as GAH's web/sets.js, which keeps them.
+function Catalogue.DropEmpty(cat, pause)
+	pause = pause or NoPause
+	local out = {}
+	for _, s in ipairs(cat.sets) do
+		if s.total > 0 then out[#out + 1] = s end
+		pause()
+	end
+	cat.sets = out
+	return cat
+end
+
 -- WHAT: The most common expansion among a set's pieces (their `exp`), or nil when none is known; and whether every
 --       piece's expansion is known. A tie goes to the newer expansion.
 -- WHY:  PRD-003: a scan set has no expansion of its own. The newer one wins because the set can't be finished before it;
