@@ -424,10 +424,9 @@ function Card.FillToday(frame)
 	-- WHAT: The season standing (#15), after the streak when there is one. WHY: PRD story 6; the line has room for it.
 	local season = ns.Season and ns.Season.CardLine()
 	if not cal then
-		-- WHAT: Where there are no daily picks, the Commission line says so; else (a missing file) it stays empty.
-		-- WHY:  On Retail Calendar.lua stops at load until #49, but the season runs there (#48).
+		-- WHAT: Only the season, and no Commission line. WHY: The season doesn't need Calendar.lua.
 		frame.streak:SetText(season or "")
-		frame.today:SetText(ns.Game.Daily() and "" or ("Daily Commission: " .. ns.Game.NOT_YET))
+		frame.today:SetText("")
 		return
 	end
 	local a, st = cal.Today(), cal.DB()

@@ -81,12 +81,10 @@ check("Forever has no realm key", G.RealmKey() == nil)
 -- The community's data
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The real files in one namespace, with the daily picks switched on and fresh saved data.
--- WHY:  Retail has no daily picks until #49, so Calendar.lua would stop at load; the streak is tested ahead of it.
+-- WHAT: The real files in one namespace, with fresh saved data. WHY: Each login loads every file again.
 local function Load()
 	CollectorsCodexDB = nil
 	local ns = Test.Namespace { Print = function() end, RefreshOpenPage = function() end, RegisterPage = function() end }
-	ns.Game.Daily = function() return true end
 	for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Card.lua", "Comms.lua", "CardView.lua", "Records.lua",
 		"Calendar.lua", "Community.lua", "Season.lua" }) do
 		assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)

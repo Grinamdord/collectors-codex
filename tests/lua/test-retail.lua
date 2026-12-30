@@ -1,6 +1,6 @@
 -- Tests for the community on Retail (PRD-003 #48): every community file loads, the channel is joined, names always carry
--- their realm (so same-named players of a connected group stay apart), and only the daily picks still say "Not on
--- Retail yet" (#49).
+-- their realm (so same-named players of a connected group stay apart), and the daily picks come from Retail's own zone
+-- list by the realm key (#49).
 -- Usage: node tests/lua/run.js test-retail.lua addon/CollectorsCodex/Community.lua
 -- WHAT: Loads the real Comms, CardView, Records, Calendar, Season, Community, Card and Here files into one namespace.
 -- WHY:  The behaviour is the files together on a Retail client; each file's own tests run as Forever.
@@ -65,8 +65,8 @@ local C, V = ns.Comms, ns.CardView
 
 -- ---------------------------------------------------------------- what runs on Retail
 
-check("records, seasons and the noticeboard load; the calendar waits for #49", ns.Records and ns.Season
-	and ns.Community and ns.Calendar == nil and ns.Game.IsRetail() and not ns.Game.Daily())
+check("records, seasons, the noticeboard and the calendar load", ns.Records and ns.Season
+	and ns.Community and ns.Calendar and ns.Game.IsRetail())
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[s.key] = true end
 check("the community settings are on the Settings list", keys["community.on"] and keys["card.hidden"])
@@ -181,18 +181,73 @@ check("another's record shows the holder's realm", ns.Records.Line("set:1"):find
 check("it's all kept under the realm key", CollectorsCodexDB.realms.AeriePeak.records.sets["set:1"].holder == "Bob-AeriePeak"
 	and CollectorsCodexDB.records == nil)
 
--- ---------------------------------------------------------------- the daily picks wait for #49
+-- ---------------------------------------------------------------- the daily picks (#49)
 
+-- WHAT: Every zone on Retail's list: an expansion the Codex can name, a sensible level range, and a name used once.
+-- WHY:  Zones are matched by name, so a name listed twice would be one place with two sets of levels.
+local K = ns.Calendar
+local names, bad, last = {}, {}, 0
+for _, z in ipairs(K.ZONES) do
+	local i = K.INFO[z]
+	if names[z] or not i or i.exp < last or ns.Game.ExpansionName(i.exp):find("^Expansion")
+		or i.lo < 1 or i.hi < i.lo or i.hi > 90 then bad[#bad + 1] = z end
+	names[z] = true
+	last = i and i.exp or last
+end
+check("each Retail zone has an expansion and levels, once, oldest first", #bad == 0, table.concat(bad, ", "))
+local exps = {}
+for _, i in pairs(K.INFO) do exps[i.exp] = true end
+check("92 zones, from all twelve expansions", #K.ZONES == 92 and ns.Count(exps) == 12, #K.ZONES)
+-- WHAT: Zones left out on purpose. WHY: Shared or uncertain names, a locked zone and a starting zone break Commissions.
+for _, z in ipairs({ "Nagrand", "Shadowmoon Valley", "Isle of Quel'Danas", "Stranglethorn Vale", "Vashj'ir", "Nazjatar",
+	"Elwynn Forest" }) do check("not on the Retail list: " .. z, not names[z]) end
+
+-- WHAT: Picks worked out separately, in JavaScript doubles like the game's numbers, for two realm keys.
+-- WHY:  Pins the list, the hash and the key text: a change that moves players' picks fails here first.
+local function At(key, y, m, d, hour) return K.At({ y = y, m = m, d = d, hour = hour, min = 0 }, key) end
+for _, p in ipairs({
+	{ "AeriePeak", 2026, 12, 29, 0, "Azsuna", "Westfall" }, { "AeriePeak", 2026, 12, 29, 12, "Azsuna", "Thousand Needles" },
+	{ "AeriePeak", 2024, 2, 29, 23, "Zuldazar", "Dustwallow Marsh" },
+	{ "Malganis", 2026, 12, 29, 12, "Vale of Eternal Blossoms", "Mount Hyjal" },
+	{ "Malganis", 2027, 1, 1, 0, "Southern Barrens", "Silverpine Forest" },
+}) do
+	local a, b = At(p[1], p[2], p[3], p[4], p[5]), At(p[1], p[2], p[3], p[4], p[5])
+	check("picks for " .. p[1] .. " " .. a.date .. " " .. p[5] .. ":00", a.commission == p[6] and a.hot == p[7],
+		a.commission .. "/" .. a.hot)
+	check("the same key and date again give the same picks", a.commission == b.commission and a.hot == b.hot)
+end
+
+-- WHAT: Today's picks from each realm of the group, then from a realm outside it.
+-- WHY:  The key must reach the hash: a connected group shares its picks, another realm has its own.
+check("today's picks use the realm key", K.Today().commission == "Deepholm" and K.Today().hot == "Zul'Drak",
+	K.Today().commission .. "/" .. K.Today().hot)
+realm = "AeriePeak"
+check("a connected realm has the same picks", K.Today().commission == "Deepholm" and K.Today().hot == "Zul'Drak")
+local group = C_AutoComplete
+realm, C_AutoComplete = "Malganis", { GetAutoCompleteRealms = function() return {} end }
+local other = At("Malganis", 2026, 12, 20, 12)
+check("another realm has its own", K.Today().commission == other.commission and K.Today().hot == other.hot
+	and other.commission ~= "Deepholm", other.commission)
+realm, C_AutoComplete = "Zuljin", group
+
+-- WHAT: The lines on the Card, Here and in chat, naming each zone's expansion (and its levels in chat).
 local cardPage = { streak = Test.Frame(), today = Test.Frame() }
 ns.Card.FillToday(cardPage)
-check("the Card shows the season without a streak", tostring(cardPage.streak.text):find("^Season: 1st of 1, "),
-	cardPage.streak.text)
-check("the Card's Commission line says Not on Retail yet", cardPage.today.text == "Daily Commission: Not on Retail yet.",
-	cardPage.today.text)
+check("the Card shows the streak and the season", tostring(cardPage.streak.text):find(
+	"^Daily streak: none yet.*Season: 1st of 1, "), cardPage.streak.text)
+check("the Card names the picks with their expansions", cardPage.today.text
+	== "Today: Deepholm (Cata, Commission, not done) \194\183 hot zone Zul'Drak (Wrath), 2h left", cardPage.today.text)
 local here = { today = Test.Frame() }
+function GetRealZoneText() return "Durotar" end
 ns.Here.FillToday(here)
-check("Here's Commission line says Not on Retail yet", here.today.text == "Daily Commission: Not on Retail yet.",
+check("Here names them too", here.today.text == "Hot zone: Zul'Drak (Wrath), 2h left \194\183 Commission: Deepholm (Cata)",
 	here.today.text)
+check("/codex today adds the levels", K.Report() == "today's Commission: Deepholm (Cata, levels 30-35, Commission, not done)"
+	.. " \194\183 hot zone: Zul'Drak (Wrath, levels 20-30), 2h left \194\183 daily streak: none yet.", K.Report())
+check("a piece in the Commission zone completes it, for this realm only", K.OnPiece("Deepholm", "drop")
+	and CollectorsCodexDB.realms.AeriePeak.streak.count == 1 and CollectorsCodexDB.streak == nil)
+ns.Here.FillToday(here)
+check("Here then says done", here.today.text:find("Commission: Deepholm (Cata, done)", 1, true), here.today.text)
 
 -- ---------------------------------------------------------------- off, and Forever
 
@@ -205,8 +260,8 @@ GetBuildInfo = nil
 GetUnitName = function() return "Me Myself" end
 check("Forever's names are left alone", C.Self() == "Me Myself" and C.Qualify("Ann Other", "Zuljin") == "Ann Other"
 	and C.FullName("Ann Other", "g-far") == "Ann Other" and V.MenuName({ name = "Ann", server = "Zuljin" }) == "Ann")
-ns.Season = nil
+ns.Season, ns.Calendar = nil, nil
 ns.Card.FillToday(cardPage)
-check("on Forever a missing calendar leaves the Card's lines empty", cardPage.today.text == "" and cardPage.streak.text == "")
+check("a missing calendar leaves the Card's lines empty", cardPage.today.text == "" and cardPage.streak.text == "")
 
 Test.Done()

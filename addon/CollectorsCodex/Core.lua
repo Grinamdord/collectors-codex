@@ -70,11 +70,6 @@ function ns.Game.ItemExpansion(itemID)
 	return type(id) == "number" and id >= 0 and id <= MAX_EXPANSION and id or nil
 end
 
--- WHAT: Whether this game has the daily picks: the Commission, the hot zone and the streak.
--- WHY:  The picks come from a list of classic zones, which would send Retail players to the wrong places; Retail gets
---       its own list in #49. The rest of the community runs in both games since #48.
-function ns.Game.Daily() return not ns.Game.IsRetail() end
-
 -- WHAT: The value when it's a usable realm name, else nil. WHY: The issecretvalue check comes first, since a 12.x
 --       secret value can't be compared (PRD-003 story 40).
 local function RealmName(name)
@@ -119,9 +114,6 @@ function ns.Game.RealmKey()
 	if not ns.Game.IsRetail() then return nil end
 	return ns.Game.Realms()[1]
 end
-
--- WHAT: The line shown where the daily picks would be on Retail. WHY: One wording everywhere (story 22).
-ns.Game.NOT_YET = "Not on Retail yet."
 
 -- ---------------------------------------------------------------------------------------------
 -- Game report (PRD-003 #39): /codex gameinfo, the facts the Retail work is built on
@@ -562,12 +554,6 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	-- WHAT: The word after /codex, trimmed and lower-cased, and what follows it. WHY: "/codex Minimap " should work too.
 	local word, rest = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	word = word:lower()
-	-- WHAT: "/codex today" where there are no daily picks says so and stops.
-	-- WHY:  On Retail Calendar.lua stops at load until #49, so Need() would wrongly say to restart the game.
-	if word == "today" and not ns.Game.Daily() then
-		ns.Print("/codex today: " .. ns.Game.NOT_YET .. " The Daily Commission comes in a later version.")
-		return
-	end
 	if word == "minimap" then
 		-- WHAT: Guarded like Toggle. WHY: A missing Minimap.lua (no full restart yet) explains itself.
 		if not Need(ns.SetMinimapShown, "minimap") then return end

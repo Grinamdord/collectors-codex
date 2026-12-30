@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Retail has its own zone list and adds the realm key to the hash (ADR-028).
 
 ## Context
 

@@ -402,9 +402,7 @@ Here.TODAY_TICK = 30 -- WHAT: Seconds between redraws of the calendar line. WHY:
 -- WHY:  Its own function so the timer can redraw it without rebuilding the set list.
 function Here.FillToday(frame)
 	local cal = ns.Calendar
-	-- WHAT: No calendar: "not on Retail yet" where there are no daily picks, else (a missing file) empty.
-	-- WHY:  On Retail Calendar.lua stops at load until #49.
-	if not cal then frame.today:SetText(ns.Game.Daily() and "" or ("Daily Commission: " .. ns.Game.NOT_YET)); return end
+	if not cal then frame.today:SetText(""); return end
 	local zone = CurrentPlace()
 	frame.today:SetText(cal.HereLine(cal.Today(), cal.DB(), zone))
 end

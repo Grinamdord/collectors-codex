@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Replaces ADR-022's community switch (`ns.Game.Community()`) with one for the daily picks only.
+Accepted. Replaces ADR-022's community switch (`ns.Game.Community()`) with one for the daily picks only, which ADR-028 then removed.
 
 ## Context
 
