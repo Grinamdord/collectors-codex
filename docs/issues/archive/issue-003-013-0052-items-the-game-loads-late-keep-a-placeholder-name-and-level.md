@@ -1,6 +1,6 @@
 # Issue #52: [P2] Items the game loads late keep a placeholder name and level — TransmogSets.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 013
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/52
