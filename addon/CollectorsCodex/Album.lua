@@ -723,6 +723,8 @@ end
 
 -- WHAT: A chip's width from its label's length. WHY: Short labels get small chips, as in a tab strip.
 local function ChipWidth(text) return 18 + 7 * #text end
+-- WHAT: Shared with the Cards tab. WHY: Its armour filter looks and works like this page's.
+Album.Chip, Album.SelectChip, Album.ChipWidth = Chip, Select, ChipWidth
 
 -- WHAT: A row of chips for one control (`key` in OPTIONS), left to right from (x, y); widths by label length.
 local function ChipRow(frame, key, x, y, labels)

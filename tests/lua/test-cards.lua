@@ -1,4 +1,4 @@
--- Tests for People.lua and Cards.lua (#53): which sets give a card, who is on it, its pictures and texts, and the page
+-- Tests for People.lua and Cards.lua (#53, #54): which sets give a card, who is on it, its pictures and texts, and the page
 -- against stand-in frames: pointing shows the whole card, a click opens the set, nothing is saved, no tab on Retail.
 -- Usage: node tests/lua/run.js test-cards.lua addon/CollectorsCodex/Cards.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -27,13 +27,14 @@ local new = Set("stem:Someday:4:40", "Someday", 8, 8, 40, 4)
 local sets = { new, ranger, almost, four, flax }
 
 local db, cat, why = { sets = { minPieces = 3 } }, nil, nil
+local pages = 0 -- WHAT: How often the page was asked to redraw itself.
 local page, shown, grades = nil, nil, { [ranger.key] = { grade = 80, edition = "Gold" }, [flax.key] = { grade = 20, edition = "Bronze" } }
 local ns = Test.Namespace {
 	InitDB = function() return db end,
 	RegisterPage = function(p) if p.id == "cards" then page = p end end,
 	ShowSet = function(key) shown = key end,
 }
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua" }) do
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -70,10 +71,20 @@ check("no person: no painting, still a frame", a.painting == nil and a.frame:mat
 check("no armour type of its own: the neutral body", C.Art({ set = { pieces = {} } }).body:match("body%-any%.jpg$") ~= nil)
 local t = C.Texts(list[2])
 check("texts: role, set, grade, items, line", t.title == "The Young Ranger" and t.set:match("^Tanned Leather.*Leather.*Level 17$")
-	and t.grade:match("^Gold edition.*80$") and t.items == "6 items, all collected" and t.line:match("They were mine"), t.set .. t.grade)
+	and t.grade == "Gold, grade 80: +1 on two sides" and t.rule == "Cunning" and t.ruleText:match("equal numbers") and t.line:match("They were mine"), t.set .. t.grade)
 t = C.Texts(list[3])
 check("texts without a person: the set's own name, not graded", t.title == "Someday" and t.grade == "Not graded yet" and t.set:match("^Plate"), t.title .. t.grade)
-check("summary: none, one, more", C.Summary(0) == "" and C.Summary(1):match("^1 card from") and C.Summary(3):match("^3 cards from"))
+check("a set without an armour type says it has no rule", C.Texts({ set = Set("x", "Rings", 5, 5, 5, nil) }).rule == "No armour rule")
+check("summary: none, one, more, filtered", C.Summary(0, 0) == "" and C.Summary(1, 1):match("^1 card from") and C.Summary(3, 3):match("^3 cards from")
+	and C.Summary(1, 3):match("^1 of 3 cards from") and C.Summary(0, 3):match("^0 of 3 cards"))
+
+-- WHAT: The orders and the filter.
+local function Order(l) local out = {}; for i, c in ipairs(l) do out[i] = c.set.name end; return table.concat(out, ", ") end
+check("by cost: cheapest first", Order(C.Sort(list, "cost")) == "Flax, Tanned Leather, Someday", Order(list))
+check("by edition: best first, not graded last", Order(C.Sort(list, "edition")) == "Tanned Leather, Flax, Someday", Order(list))
+check("by name: the name on the card", Order(C.Sort(list, "name")) == "Someday, Flax, Tanned Leather", Order(list))
+check("one armour type only", Order(C.Filter(list, "Leather")) == "Tanned Leather" and #C.Filter(list, "Mail") == 0 and #C.Filter(list, "all") == 3)
+check("other: sets without an armour type", #C.Filter({ { set = { } }, list[1] }, "other") == 1)
 
 -- WHAT: The page.
 local before = 0; for _ in pairs(db) do before = before + 1 end
@@ -93,6 +104,13 @@ f.tiles[2].scripts.OnEnter(f.tiles[2])
 check("pointing at a card shows it whole and marks it", f.whole.title.text == "The Young Ranger" and f.whole.painting.texture:match("tanned%-leather")
 	and f.tiles[2].glow.shown and not f.tiles[1].glow.shown, f.whole.title.text)
 page.Refresh(f)
+local cost = f.whole.cost.text
+local green, sum = 0, 0
+for i = 1, 4 do
+	if f.whole.stones[i].texture:match("stone%-raised%.png$") then green = green + 1 end
+	sum = sum + f.whole.sides[i].text
+end
+check("cost and four numbers on the whole card, two marked for Gold", cost == 2 and f.tiles[2].cost.text == 2 and green == 2 and sum == 18, green .. " " .. sum)
 check("the card pointed at stays after a redraw", f.whole.title.text == "The Young Ranger")
 f.tiles[3].scripts.OnEnter(f.tiles[3])
 check("a set nobody is painted for: its item's icon, no painting", f.whole.icon.shown and not f.whole.painting.shown and f.whole.icon.texture == "icon4001", f.whole.icon.texture)
@@ -101,6 +119,29 @@ check("a click opens the set's page", shown == ranger.key, shown)
 grades[ranger.key] = { grade = 97, edition = "Masterwork" }
 page.Refresh(f)
 check("a better edition changes the metal by itself", f.tiles[2].metal.texture:match("tile%-masterwork"), f.tiles[2].metal.texture)
+f.tiles[2].scripts.OnEnter(f.tiles[2])
+sum = 0; for i = 1, 4 do sum = sum + f.whole.sides[i].text end
+check("and its numbers, but not its cost", sum == 20 and f.whole.cost.text == cost, sum)
+
+-- WHAT: The filter chips and the Sort button.
+ns.ShowPage = function(id) pages = pages + 1; if id == "cards" then page.Refresh(f) end end
+local function Chip(value) for _, b in ipairs(f.chips) do if b.value == value then return b end end end
+f.scroll.scroll = 200
+Chip("Leather").scripts.OnClick(Chip("Leather"))
+check("a chip shows one armour type, from the top", pages == 1 and f.scroll.scroll == 0 and f.tiles[1].card.set == ranger and not f.tiles[2].shown
+	and f.summary.text:match("^1 of 3") and Chip("Leather").selected and not Chip("all").selected, f.summary.text)
+Chip("Mail").scripts.OnClick(Chip("Mail"))
+check("no card of that type: says so and keeps the chips", f.message.text:match("^None of your cards") and not f.whole.shown and Chip("all").shown, f.message.text)
+page.Refresh(f)
+check("the choice is saved", db.setCards.armor == "Mail" and f.message.text:match("^None"))
+Chip("all").scripts.OnClick(Chip("all"))
+f.sort.scripts.OnClick(f.sort, "LeftButton")
+check("Sort steps on: best edition first", db.setCards.sort == "edition" and f.tiles[1].card.set == ranger and f.sort.text == "Sort: Edition", f.sort.text)
+f.sort.scripts.OnClick(f.sort, "RightButton")
+check("and back with the right button", db.setCards.sort == "cost" and f.tiles[1].card.set == flax)
+db.setCards = { armor = "Paper", sort = 7 }
+page.Refresh(f)
+check("an unknown saved choice becomes the first", db.setCards.armor == "all" and db.setCards.sort == "cost" and f.tiles[3].shown)
 ranger.collected = 5
 page.Refresh(f)
 check("a set no longer finished loses its card", not f.tiles[3].shown and f.tiles[2].card.set == new)
@@ -114,7 +155,8 @@ f.scroll.scroll = 3 * 140 + 10
 f.scroll.scripts.OnVerticalScroll(f.scroll)
 check("scrolled: the tiles move to the rows in view", f.tiles[1].card.set == many[13] and f.tiles[13].card.set == many[25] and not f.tiles[14].shown)
 local after = 0; for _ in pairs(db) do after = after + 1 end
-check("nothing is saved", before == after and db.cards == nil)
+local saved = 0; for _ in pairs(db.setCards) do saved = saved + 1 end
+check("only the filter and the order are saved", after == before + 1 and saved == 2 and db.cards == nil)
 
 -- WHAT: On Retail the file adds nothing.
 local retailPage

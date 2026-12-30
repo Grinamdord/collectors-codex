@@ -177,16 +177,19 @@ These go into the glossary when the first issue that uses them is done.
 - Works on plain tables, as in the prototype: a match state in, a move, and a new state plus what flipped.
 - **Cost:** 1 point per 10 levels of the set, rounded up (1 to 6). A hand is five cards within a budget of 15.
 - **Numbers:** the four sides come from cost, armour type and a fixed hash of the set key. The edition is then added on
-  top. From the prototype:
+  top. Changed from the prototype in #54:
 
   ```
-  total  = 13 + cost * 1.6
-  shape  = cloth  { 1.6, .8, .8, .8 }      leather { .75, 1.3, .75, 1.3 }
-           mail   { 1, 1, 1, 1 }           plate   { .8, .8, 1.6, .8 }     (hash may turn it one step)
-  side   = clamp(round(total / 4 * shape + (-1, 0 or +1 from the hash)), 1, 10)
+  total  = 15, 16, 18, 19, 21, 23 for cost 1 to 6
+  shape  = cloth  { 2, 1, 1, 1 }      leather { 3, 5, 3, 5 }
+           mail   { 1, 1, 1, 1 }      plate   { 1, 1, 2, 1 }     (hash may turn it one step)
+  sides  = the total shared out by the shape, always adding up to exactly the total
+  then up to two points moved from one side to another, picked by the hash (each side stays 1 to 10)
   then +1 on the strongest sides:  Bronze 0 sides, Silver 1, Gold 2, Masterwork all 4   (not capped at 10)
   ```
 
+- **Why the total is fixed** (owner, 2026-12-30): the prototype rounded each side by itself, which made cost 2 no better
+  than cost 1 and let two cards of one cost differ by several points.
 - **Why the edition is separate** (owner, 2026-12-30): in the first version the edition was mixed into the total before
   rounding, so a better grade often changed no number at all.
 - **Item quality isn't used.** Epics are mostly high level, and level already counts.
@@ -273,7 +276,7 @@ These go into the glossary when the first issue that uses them is done.
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
 | ✅ | 001 | [#0053](https://github.com/Grinamdord/collectors-codex/issues/53) | Cards tab shows my finished sets as painted cards | — |
-| ⬜ | 002 | [#0054](https://github.com/Grinamdord/collectors-codex/issues/54) | Card numbers from level, armour and edition, with sorting and filters | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
+| ✅ | 002 | [#0054](https://github.com/Grinamdord/collectors-codex/issues/54) | Card numbers from level, armour and edition, with sorting and filters | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 003 | [#0055](https://github.com/Grinamdord/collectors-codex/issues/55) | Shared people and paintings for all other sets | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 004 | [#0056](https://github.com/Grinamdord/collectors-codex/issues/56) | New card message, closest sets, and a setting to silence it | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 005 | [#0057](https://github.com/Grinamdord/collectors-codex/issues/57) | Play a whole match against one easy opponent | [#54](https://github.com/Grinamdord/collectors-codex/issues/54) |
@@ -356,6 +359,8 @@ None. `docs/issues/` has no open issue files, and GitHub has no open issues.
 - **Edition strength.** With the same five sets on both sides, against Bronze: Silver wins about 57% (was 59%), Gold 77%
   (was 68%) and Masterwork 91% (was 83%). A Masterwork hand of level 1-10 sets beats a 15-point Bronze hand 69% of the
   time (was 47%). That's strong, but such a hand needs five Masterwork sets. To be checked again with real grades.
+  With #54's fixed totals: Silver 53%, Gold 74%, Masterwork 91%. Cost 2 hands beat cost 1 hands 59% of the time (29% with
+  the prototype's formula). The opponents' table above still uses the prototype's formula; #57 on should measure it again.
 - **Other card game addons exist** (WarDeck, ForeverCards, ForeverTCG and others) and seem to have few users. This one
   differs in that the cards are the player's own finished sets, worn by people.
 - **Provisional choices** (made in design, not asked):

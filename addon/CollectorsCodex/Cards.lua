@@ -1,6 +1,7 @@
--- Collector's Codex: the Cards tab (PRD-004 #53).
+-- Collector's Codex: the Cards tab (PRD-004 #53, #54).
 -- WHAT: One card for each finished set of five or more items: the painted person who wears it. Small cards on the left;
---       pointing at one shows the whole card on the right, and a click opens its set's page.
+--       pointing at one shows the whole card on the right, and a click opens its set's page. Each card has a cost and
+--       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted.
 -- WHY:  Gives finished sets a use and a face. The card game (later issues) is played with these cards.
 local _, ns = ...
 
@@ -17,27 +18,79 @@ local MEDIA = "Interface\\AddOns\\CollectorsCodex\\media\\cards\\"
 -- The cards (no frames)
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The cards the sets give: a list of { set, person, edition, grade }, lowest set level first, then by name.
---       `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for yet.
--- WHY:  Worked out on every showing and never saved, so the cards always match the sets that are finished.
-function Cards.List(sets, gradeOf)
-	local out = {}
-	for _, s in ipairs(sets) do
-		if ns.People.GivesCard(s) then
-			local g = gradeOf(s)
-			out[#out + 1] = { set = s, person = ns.People.Of(s), edition = g and g.edition, grade = g and g.grade }
+-- WHAT: The orders the Sort button steps through, and how they read. WHY: PRD-004 story 13.
+Cards.SORTS = { "cost", "edition", "name" }
+local SORT_TEXT = { cost = "Cost", edition = "Edition", name = "Name" }
+local EDITION_RANK = { Masterwork = 1, Gold = 2, Silver = 3, Bronze = 4 }
+
+-- WHAT: The name a card goes by: its person's role, or the set's name without one.
+local function Title(card) return card.person and card.person.role or card.set.name end
+
+-- WHAT: Sorts the cards in place: "cost" (cheapest first), "edition" (best first, then the higher grade, not graded last)
+--       or "name" (the name on the card). Equal cards go by set level, set name and key.
+-- WHY:  The key last keeps the order the same on every showing.
+function Cards.Sort(list, by)
+	table.sort(list, function(a, b)
+		if by == "edition" then
+			local ea, eb = EDITION_RANK[a.edition] or 5, EDITION_RANK[b.edition] or 5
+			if ea ~= eb then return ea < eb end
+			if (a.grade or 0) ~= (b.grade or 0) then return (a.grade or 0) > (b.grade or 0) end
+		elseif by == "name" then
+			local na, nb = Title(a), Title(b)
+			if na ~= nb then return na < nb end
+		elseif a.cost ~= b.cost then
+			return a.cost < b.cost
 		end
-	end
-	table.sort(out, function(a, b)
 		local la, lb = ns.Album.SetLevel(a.set), ns.Album.SetLevel(b.set)
 		if la ~= lb then return la < lb end
 		if a.set.name ~= b.set.name then return a.set.name < b.set.name end
 		return a.set.key < b.set.key
 	end)
+	return list
+end
+
+-- WHAT: The cards of one armour type: "all", a type's name, or "other" for sets without one.
+function Cards.Filter(list, armor)
+	if armor == "all" then return list end
+	local out = {}
+	for _, c in ipairs(list) do
+		if (c.set.armor and ns.SetCatalogue.ARMOR[c.set.armor] or "other") == armor then out[#out + 1] = c end
+	end
 	return out
 end
 
--- WHAT: A card's pictures: body, badge, the two frames, and the painting (nil without a person).
+-- WHAT: The cards the sets give, cheapest first: a list of { set, person, edition, grade, cost, sides, up, trait } (the
+--       last four from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for.
+-- WHY:  Worked out on every showing and never saved, so the cards always match the finished sets and their editions.
+function Cards.List(sets, gradeOf)
+	local out = {}
+	for _, s in ipairs(sets) do
+		if ns.People.GivesCard(s) then
+			local g = gradeOf(s)
+			local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, g and g.edition)
+			card.set, card.person, card.edition, card.grade = s, ns.People.Of(s), g and g.edition, g and g.grade
+			out[#out + 1] = card
+		end
+	end
+	return Cards.Sort(out, "cost")
+end
+
+-- WHAT: The saved filter and order, { armor, sort }, with anything unknown set back to the first choice.
+-- WHY:  The tab reopens as it was left, like the Album. Only these two choices are saved, never a card.
+function Cards.Settings()
+	local db = ns.InitDB()
+	db.setCards = db.setCards or {}
+	local s = db.setCards
+	for key, list in pairs({ armor = ns.Album.OPTIONS.armor, sort = Cards.SORTS }) do
+		local valid = false
+		for _, v in ipairs(list) do if v == s[key] then valid = true end end
+		if not valid then s[key] = list[1] end
+	end
+	return s
+end
+
+-- WHAT: A card's pictures: body, badge, the two frames, the cost's coin, the stones under a plain and a raised number,
+--       and the painting (nil without a person).
 -- WHY:  The body's colour tells the armour type and the metal the edition. A finished set without a graded piece has no
 --       edition yet and gets the plainest metal.
 function Cards.Art(card)
@@ -47,28 +100,37 @@ function Cards.Art(card)
 	return {
 		body = MEDIA .. "body-" .. armor .. ".jpg", badge = MEDIA .. "badge-" .. armor .. ".png",
 		frame = MEDIA .. "frame-" .. edition .. ".png", tile = MEDIA .. "tile-" .. edition .. ".png",
+		coin = MEDIA .. "coin-" .. edition .. ".png",
+		-- WHAT: The green stone is one picture for all editions. WHY: Raised numbers must look the same on every card.
+		stone = MEDIA .. "stone-" .. edition .. ".png", raised = MEDIA .. "stone-raised.png",
 		painting = card.person and (MEDIA .. card.person.art .. ".jpg") or nil,
 	}
 end
 
--- WHAT: A card's texts: title, the set's name with armour type and level, the edition and grade, how many items, the line.
+-- WHAT: What an edition adds, as printed on the card.
+local ADDS = { [0] = "adds nothing", "+1 on one side", "+1 on two sides", [4] = "+1 on every side" }
+
+-- WHAT: A card's texts: title, the set's name with armour type and level, the armour rule's name and text, the edition
+--       with its grade and what it adds, the line.
 -- WHY:  A set without a person shows its own name as the title, so the card still says what it is.
 function Cards.Texts(card)
 	local s, p = card.set, card.person
 	local a = ns.Album.Card(s)
 	return {
-		title = p and p.role or s.name,
+		title = Title(card),
 		set = (p and s.name .. DOT or "") .. a.armor .. DOT .. a.level,
-		grade = card.edition and (card.edition .. " edition" .. DOT .. "grade " .. card.grade) or "Not graded yet",
-		items = #s.pieces .. " items, all collected",
+		rule = card.trait and card.trait[1] or "No armour rule",
+		ruleText = card.trait and card.trait[2] or "This set has no armour type of its own.",
+		grade = card.edition and (card.edition .. ", grade " .. card.grade .. ": " .. ADDS[ns.CardRules.RAISED[card.edition]]) or "Not graded yet",
 		line = p and p.line or "Nobody has been painted for this set yet.",
 	}
 end
 
--- WHAT: The line above the cards.
-function Cards.Summary(n)
-	if n == 0 then return "" end
-	return (n == 1 and "1 card" or n .. " cards") .. " from your finished sets" .. DOT .. "click a card to open its set"
+-- WHAT: The line above the cards: "25 cards from your finished sets", or "6 of 25 cards" while filtered.
+function Cards.Summary(n, all)
+	if all == 0 then return "" end
+	local count = n < all and (n .. " of " .. all .. " cards") or (n == 1 and "1 card" or n .. " cards")
+	return count .. " from your finished sets" .. DOT .. "click a card to open its set"
 end
 
 -- WHAT: The card with set key `key`, else the first one. WHY: The whole card stays on the one last pointed at.
@@ -84,6 +146,8 @@ end
 -- WHAT: The card design's own size; every place on it below is in these units.
 -- WHY:  The pictures were drawn at this size, so texts land on their plates at any size of card.
 local W, H = 630, 880
+-- WHAT: Where the side numbers sit (top, right, bottom, left), and half the size of a stone's picture.
+local STONES, STONE = { { 136, 604 }, { 197, 665 }, { 136, 726 }, { 75, 665 } }, 38
 
 -- WHAT: One line or block of text on the card, centred on design point x, with its top at y and `width` wide.
 local function Text(f, font, x, y, width, colour)
@@ -94,9 +158,23 @@ local function Text(f, font, x, y, width, colour)
 	return t
 end
 
--- WHAT: A picture on the card at design place x, y, w, h.
-local function Picture(f, layer, x, y, w, h)
-	local t = f:CreateTexture(nil, layer)
+-- WHAT: A block of text with its left edge at design point x.
+local function LeftText(f, font, x, y, width, colour)
+	local t = Text(f, font, x + width / 2, y, width, colour)
+	t:SetJustifyH("LEFT")
+	return t
+end
+
+-- WHAT: A number centred on design point x, y. WHY: It must sit in the middle of its stone or coin at any size.
+local function Number(f, x, y)
+	local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+	t:SetPoint("CENTER", f, "TOPLEFT", x * f.k, -y * f.k)
+	return t
+end
+
+-- WHAT: A picture on the card at design place x, y, w, h. `level` puts it above others of its layer.
+local function Picture(f, layer, x, y, w, h, level)
+	local t = f:CreateTexture(nil, layer, nil, level)
 	t:SetPoint("TOPLEFT", x * f.k, -y * f.k)
 	t:SetSize(w * f.k, h * f.k)
 	return t
@@ -119,11 +197,19 @@ function Cards.New(parent, width)
 	f.title = Text(f, "GameFontNormalLarge", 305, 45, 440, { 1, 0.91, 0.74 })
 	f.set = Text(f, "GameFontHighlightSmall", 315, 498, 450, { 0.96, 0.89, 0.75 })
 	f.title:SetWordWrap(false); f.set:SetWordWrap(false)
-	f.grade = Text(f, "GameFontNormal", 315, 580, 480, { 0.29, 0.11, 0.05 })
-	f.items = Text(f, "GameFontHighlight", 315, 622, 480, { 0.2, 0.12, 0.06 })
-	f.line = Text(f, "GameFontNormal", 315, 705, 470, { 0.2, 0.1, 0.05 })
+	f.coin = Picture(f, "ARTWORK", 30, 30, 60, 60, 1)
+	f.cost = Number(f, 60, 60)
+	f.stones, f.sides = {}, {}
+	for i, at in ipairs(STONES) do
+		f.stones[i] = Picture(f, "ARTWORK", at[1] - STONE, at[2] - STONE, STONE * 2, STONE * 2, 1)
+		f.sides[i] = Number(f, at[1], at[2])
+	end
+	f.rule = LeftText(f, "GameFontNormal", 254, 572, 330, { 0.29, 0.11, 0.05 })
+	f.ruleText = LeftText(f, "GameFontHighlightSmall", 254, 602, 330, { 0.2, 0.12, 0.06 })
+	f.grade = LeftText(f, "GameFontHighlightSmall", 254, 690, 330, { 0.04, 0.3, 0.18 })
+	f.line = Text(f, "GameFontNormal", 315, 778, 500, { 0.2, 0.1, 0.05 })
 	-- WHAT: No shadow on the parchment. WHY: The fonts' black shadow blurs dark text on light paper.
-	for _, t in ipairs({ f.grade, f.items, f.line }) do t:SetShadowOffset(0, 0) end
+	for _, t in ipairs({ f.rule, f.ruleText, f.grade, f.line }) do t:SetShadowOffset(0, 0) end
 	return f
 end
 
@@ -143,7 +229,16 @@ function Cards.Fill(f, card)
 		local p = ns.Album.MainPiece(card.set)
 		f.icon:SetTexture(ns.Album.ItemIcon(p and p.id))
 	end
-	f.title:SetText(t.title); f.set:SetText(t.set); f.grade:SetText(t.grade); f.items:SetText(t.items); f.line:SetText(t.line)
+	f.coin:SetTexture(art.coin)
+	f.cost:SetText(card.cost)
+	for i = 1, 4 do
+		-- WHAT: A green stone and a pale green number where the edition raised it. WHY: PRD story 17.
+		f.stones[i]:SetTexture(card.up[i] and art.raised or art.stone)
+		f.sides[i]:SetText(card.sides[i])
+		if card.up[i] then f.sides[i]:SetTextColor(0.77, 1, 0.85) else f.sides[i]:SetTextColor(1, 1, 1) end
+	end
+	f.title:SetText(t.title); f.set:SetText(t.set); f.line:SetText(t.line)
+	f.rule:SetText(t.rule); f.ruleText:SetText(t.ruleText); f.grade:SetText(t.grade)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -153,7 +248,9 @@ end
 -- WHAT: The grid's sizes, and the whole card's width at the right.
 local COLS, TILE, GAP, ROW_H = 4, 100, 8, 140
 local GRID_W, CARD_W = COLS * (TILE + GAP), 330
-local TOP = 26 -- WHAT: Room for the summary line above the grid.
+-- WHAT: Where the grid and the whole card start. WHY: The filter row and the summary go above the grid; the whole card
+--       starts higher because it needs nearly the page's full height.
+local TOP, CARD_TOP = 48, 26
 -- WHAT: Tile rows kept as frames. WHY: Under four rows fit the page; one spare covers a part-scrolled view.
 local POOL_ROWS = 5
 
@@ -179,6 +276,12 @@ local function NewTile(frame)
 	b.metal = b:CreateTexture(nil, "ARTWORK")
 	b.metal:SetPoint("TOPLEFT", 0, 0)
 	b.metal:SetSize(TILE, TILE)
+	-- WHAT: The cost in the corner. WHY: A hand is picked within a budget, so the cost must show without pointing.
+	b.coin = b:CreateTexture(nil, "ARTWORK", nil, 1)
+	b.coin:SetPoint("TOPLEFT", -3, 3)
+	b.coin:SetSize(30, 30)
+	b.cost = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.cost:SetPoint("CENTER", b, "TOPLEFT", 12, -12)
 	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.name:SetPoint("TOP", b, "TOP", 0, -TILE - 4)
 	b.name:SetWidth(TILE + 4)
@@ -193,6 +296,8 @@ local function FillTile(b, card)
 	local art = Cards.Art(card)
 	b.card = card
 	b.metal:SetTexture(art.tile)
+	b.coin:SetTexture(art.coin)
+	b.cost:SetText(card.cost)
 	b.name:SetText(Cards.Texts(card).title)
 	if art.painting then
 		b.painting:SetTexture(art.painting)
@@ -224,10 +329,45 @@ local function Layout(frame)
 	end
 end
 
+-- WHAT: Redraws from the top after a new filter or order. WHY: The place scrolled to means nothing in another list.
+local function Reorder(frame)
+	frame.scroll:SetVerticalScroll(0)
+	frame.filterOnly = true
+	ns.ShowPage("cards")
+end
+
+-- WHAT: The row above the cards: one chip per armour type and the Sort button (left-click forward, right-click back).
+local function BuildControls(frame)
+	frame.chips = {}
+	local x = 4
+	for i, value in ipairs(ns.Album.OPTIONS.armor) do
+		local text = value == "all" and "All" or value == "other" and "Other" or value
+		local w = ns.Album.ChipWidth(text)
+		local b = ns.Album.Chip(frame, w, 22, function() Cards.Settings().armor = value; Reorder(frame) end)
+		b:SetPoint("TOPLEFT", x, 0)
+		b.label:SetText(text)
+		b.label:SetJustifyH("CENTER")
+		b.value = value
+		frame.chips[i] = b
+		x = x + w + 4
+	end
+	local sort = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	sort:SetSize(GRID_W - x, 22)
+	sort:SetPoint("TOPLEFT", x, 0)
+	sort:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	sort:SetScript("OnClick", function(_, mouse)
+		local s = Cards.Settings()
+		s.sort = ns.Album.Cycle("sort", s.sort, mouse == "RightButton" and -1 or 1, Cards.SORTS)
+		Reorder(frame)
+	end)
+	frame.sort = sort
+end
+
 -- WHAT: Builds the page's widgets (once).
 local function Build(frame)
+	BuildControls(frame)
 	frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	frame.summary:SetPoint("TOPLEFT", 6, -6)
+	frame.summary:SetPoint("TOPLEFT", 6, -30)
 	frame.message = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	frame.message:SetPoint("TOP", 0, -180)
 	frame.message:SetWidth(460)
@@ -243,18 +383,24 @@ local function Build(frame)
 	frame.scroll, frame.list, frame.tiles = scroll, {}, {}
 	for i = 1, COLS * POOL_ROWS do frame.tiles[i] = NewTile(frame) end
 	frame.whole = Cards.New(frame, CARD_W)
-	frame.whole:SetPoint("TOPRIGHT", -4, -TOP)
+	frame.whole:SetPoint("TOPRIGHT", -4, -CARD_TOP)
 end
 
 -- WHAT: Fills the page. WHY: Called on every showing; the sets are re-checked with ATT, so a set finished a moment ago
---       has its card.
+--       has its card. A click on a filter only reorders what is known, so it skips that check, as in the Album.
 local function Refresh(frame)
-	local cat, why = ns.Album.Data()
-	frame.list = cat and Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end) or {}
-	local n = #frame.list
-	frame.summary:SetText(Cards.Summary(n))
+	local cat, why = ns.Album.Data(frame.filterOnly)
+	frame.filterOnly = nil
+	local cards, choice = cat and Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end) or {}, Cards.Settings()
+	frame.list = Cards.Sort(Cards.Filter(cards, choice.armor), choice.sort)
+	local n, all = #frame.list, #cards
+	frame.summary:SetText(Cards.Summary(n, all))
+	-- WHAT: The filter row stays while a filter hides every card. WHY: It's the way back.
+	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
+	frame.sort:SetShown(all > 0)
+	frame.sort:SetText("Sort: " .. SORT_TEXT[choice.sort])
 	-- WHAT: Why there are no cards. WHY: An empty tab must say how to get one, or that the sets are still being built.
-	frame.message:SetText(n > 0 and "" or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS
+	frame.message:SetText(n > 0 and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS
 		.. " or more items, and the person who wears it shows here."))
 	frame.scroll:SetShown(n > 0)
 	frame.whole:SetShown(n > 0)

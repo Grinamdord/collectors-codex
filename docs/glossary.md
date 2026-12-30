@@ -66,6 +66,18 @@ The card a finished set of five or more items gives. It shows a person wearing t
 
 ---
 
+## Cost
+
+What a set card uses of a hand's 15 points: 1 to 6, one per 10 levels of the set. The edition never changes it. See also: Set card.
+
+---
+
+## Armour rule
+
+What a set card does in a match because of its armour type: Chain (cloth), Cunning (leather), Linked (mail) or Sturdy (plate). See also: Set card.
+
+---
+
 ## Person
 
 Who a set card shows: a role ("The Pig Herder"), a short line and a painting. A person belongs to one set and never has a personal name. See also: Set card.

@@ -25,7 +25,8 @@
 #       the window, its pages (the Card first, so it is the first tab and the page the window opens on; Here after
 #       the Album, whose catalogue and set levels it uses; the Wardrobe after Here, using the Album's filters and the
 #       set page's model, which it calls only when shown; the set page has no tab, so it loads after those; then the
-#       people on the cards (People.lua) and the Cards tab, which uses them and the Album's sets; Forever only),
+#       people on the cards (People.lua), the cards' numbers (CardRules.lua: uses the grade engine's hash) and the Cards
+#       tab, which uses both and the Album's sets; Forever only),
 #       the set-progress popup (uses the Album's catalogue, so after Album.lua), the luck score (Luck.lua: the mob each
 #       looted item came from, and the item-tooltip line; before the tracker, which asks it at each drop), the piece
 #       tracker (Tracker.lua: grades pieces as they're obtained, using the Album's catalogue and the grade engine), the
@@ -55,6 +56,7 @@ Here.lua
 Wardrobe.lua
 SetPage.lua
 People.lua
+CardRules.lua
 Cards.lua
 Toast.lua
 Luck.lua

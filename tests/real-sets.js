@@ -219,7 +219,8 @@ for (const mode of ['looks', 'items']) {
 {
 	const script = `
 		local ns = NS()
-		for _, f in ipairs({ "SetCatalogue.lua", "People.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
+		ns.RegisterPage = function() end -- WHAT: No window here. WHY: Album.lua registers its page when it loads.
+		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
 		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
 		local size, cards, bare, bad = {}, 0, 0, {}
 		for _, s in ipairs(cat.sets) do
@@ -227,9 +228,20 @@ for (const mode of ['looks', 'items']) {
 			if ns.People.GivesCard(s) then cards = cards + 1; if not ns.People.Of(s) then bare = bare + 1 end end
 		end
 		for key in pairs(ns.People.LIST) do if (size[key] or 0) < ns.People.MIN_ITEMS then bad[#bad + 1] = key end end
-		return cards .. "|" .. bare .. "|" .. table.concat(bad, ", ")`;
-	const [cards, bare, bad] = runLua(script).split('|');
+		-- WHAT: Every real set's numbers: the right total for its cost, each side 1 to 10, and a hash of all of them.
+		local wrong, all = {}, {}
+		for _, s in ipairs(cat.sets) do
+			local c, sum, ok = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor), 0, true
+			for i = 1, 4 do sum = sum + c.sides[i]; ok = ok and c.sides[i] >= 1 and c.sides[i] <= 10 end
+			if not ok or sum ~= ns.CardRules.TOTALS[c.cost] then wrong[#wrong + 1] = s.key end
+			all[table.concat(c.sides, "-")] = true
+		end
+		local kinds = 0; for _ in pairs(all) do kinds = kinds + 1 end
+		return cards .. "|" .. bare .. "|" .. table.concat(bad, ", ") .. "|" .. table.concat(wrong, ", ") .. "|" .. kinds`;
+	const [cards, bare, bad, wrong, kinds] = runLua(script).split('|');
 	console.log(`card people: ${cards} cards from finished sets, ${bare} without a person yet`);
+	console.log(`card numbers: ${kinds} different sets of four numbers`);
+	check('every real set has the numbers its cost allows', wrong === '', wrong);
 	check('every person on a card belongs to a real set of five or more items', bad === '', bad);
 }
 // WHAT: The build paused at every 50th step (#45) against the one-frame build, on the real items: every field of every

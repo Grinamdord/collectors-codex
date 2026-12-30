@@ -24,7 +24,7 @@ const LUA_TESTS = {
 	'test-comms.lua': 'Comms.lua', 'test-cardview.lua': 'CardView.lua',
 	'test-records.lua': 'Records.lua', 'test-calendar.lua': 'Calendar.lua', 'test-community.lua': 'Community.lua', 'test-season.lua': 'Season.lua',
 	'test-settings.lua': 'Settings.lua', 'test-transmogsets.lua': 'TransmogSets.lua', 'test-retail.lua': 'Community.lua',
-	'test-setbuild.lua': 'Album.lua', 'test-cards.lua': 'Cards.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
+	'test-setbuild.lua': 'Album.lua', 'test-cards.lua': 'Cards.lua', 'test-cardrules.lua': 'CardRules.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
@@ -41,7 +41,9 @@ const results = [];
 	const people = fs.readFileSync(path.join(ADDON, 'People.lua'), 'utf8');
 	for (const m of people.matchAll(/art = "([^"]+)"/g)) want.push(m[1] + '.jpg');
 	for (const a of ['cloth', 'leather', 'mail', 'plate', 'any']) want.push(`body-${a}.jpg`, `badge-${a}.png`);
-	for (const e of ['bronze', 'silver', 'gold', 'masterwork']) want.push(`frame-${e}.png`, `tile-${e}.png`);
+	for (const e of ['bronze', 'silver', 'gold', 'masterwork']) want.push(`frame-${e}.png`, `tile-${e}.png`, `coin-${e}.png`);
+	// WHAT: No stone-masterwork: that edition raises every side, so its stones are all green.
+	want.push('stone-bronze.png', 'stone-silver.png', 'stone-gold.png', 'stone-raised.png');
 	// WHAT: Width and height from the file's own header (PNG: fixed place; JPEG: its frame segment).
 	const size = b => {
 		if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)];
