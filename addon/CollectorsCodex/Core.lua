@@ -6,7 +6,7 @@ local ADDON_NAME, ns = ...
 local unpack = unpack or table.unpack
 
 -- WHAT: The addon's version. WHY: Must match the .toc's "## Version" line; shown in the window title.
-ns.VERSION = "0.2.0"
+ns.VERSION = "0.3.0"
 
 -- WHAT: Prints one chat line with the addon's coloured prefix.
 -- WHY:  Every message from the Codex is recognisable at a glance in a busy chat frame.
@@ -306,8 +306,8 @@ function ns.ServerNow() return (GetServerTime and GetServerTime()) or (time and 
 
 -- WHAT: The realm's date and time now: { y, m, d, hour, min }.
 -- WHY:  The in-game calendar clock is realm time, the same for everyone on the realm (the owner's choice). Without it (an
---       old client) the computer's own clock is used, which can differ from other players'. In Core since #48: seasons
---       run on Retail, where Calendar.lua doesn't load yet, and must still change month at the same moment for everyone.
+--       old client) the computer's own clock is used, which can differ from other players'. In Core since #48: the
+--       seasons and the daily picks both use it, so both change at the same moment for everyone.
 function ns.RealmNow()
 	local t = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
 	if t and t.year then return { y = t.year, m = t.month, d = t.monthDay, hour = t.hour, min = t.minute } end

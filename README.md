@@ -8,12 +8,12 @@ The addon:
 - groups your appearances into sets;
 - grades every set piece you obtain;
 - gives you a Collector's Card to show off;
-- connects you with other collectors on your realm (WoW: Forever only for now).
+- connects you with other collectors on your realm.
 
 ## Requirements
 
-- WoW: Forever or Retail (12.x clients). Retail is solo for now: the community, realm records, seasons, the Daily
-  Commission, the hot zone and the streak come in a later version.
+- WoW: Forever or Retail (12.x clients). On Retail the community is kept separately for each realm, and a group of
+  connected realms counts as one. The Daily Commission can only be completed on an English game client, in either game.
 - **AllTheThings**: tells the Codex which appearances you've collected.
 - **Global Alt Helper**: supplies the item scan the sets are built from. On Retail, use 0.5.4 or newer before running
   `/gah scanitems`: with an older version a full scan makes its saved file too big to load, and its data is lost.
@@ -46,7 +46,7 @@ Useful commands:
 |---|---|
 | `/codex` | Open or close the window. |
 | `/codex today` | Today's Commission, the hot zone and your streak. |
-| `/codex card First Last` | View another Codex user's card. |
+| `/codex card First Last` | View another Codex user's card (`/codex card Name-Realm` on Retail). |
 | `/codex post <text>` / `/codex unpost` | Put up or take down a hunt notice for your zone. |
 | `/codex records` | How many realm records you hold and know of. |
 | `/codex setsize N` | The fewest pieces a named set needs (2 to 10; default 3). |

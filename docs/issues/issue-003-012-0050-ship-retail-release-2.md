@@ -8,9 +8,9 @@
 
 ## Acceptance Criteria
 - [ ] Two players on one Retail realm see each other, swap cards, and share records, seasons and hunts
-- [ ] The Commission and hot zone on Retail name zones from the Retail list
-- [ ] docs/curseforge-description.md lists the community on Retail
-- [ ] The release zip builds and the tests pass
+- [x] The Commission and hot zone on Retail name zones from the Retail list
+- [x] docs/curseforge-description.md lists the community on Retail
+- [x] The release zip builds and the tests pass
 
 ## Parallelization
 - **Batch 1** (own worktree/sub-agent; do these in order if more than one is listed): the two-player check; the Commission and hot zone check; building the release zip
@@ -18,3 +18,18 @@
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-29 — Session start
+Files explored: README.md, docs/curseforge-description.md, tools/build-release.ps1, the .toc, Core.lua (ns.VERSION, a
+comment on ns.RealmNow), the log of #46, the GitHub releases (only 0.1.0 is published there)
+Decisions made:
+- Owner's choices: version 0.3.0, and #50 stays open until the two-player check has passed.
+- Built: 0.3.0 in the .toc and Core.lua; the CurseForge text and README list the community on Retail; one stale comment
+  in Core.lua fixed. No GitHub release was made and nothing was uploaded.
+- The Commission and hot zone on Retail were seen in game by the owner for #49.
+- Results: 54 of 54 tests and 19 real-data checks pass. dist/CollectorsCodex-0.3.0.zip (28 files) matches the addon folder.
+- Self-review (by hand): one awkward sentence fixed, no other findings.
+- Work is on master, the owner's standing choice for PRD-003.
+Blockers:
+- The two-player check needs a second Retail player with 0.3.0.
+- The CurseForge upload waits for a Global Alt Helper release with its fix #22 (0.5.3, the latest, lacks it).

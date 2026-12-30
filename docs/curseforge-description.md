@@ -1,12 +1,12 @@
 # Collector's Codex
 
-**Turn transmog collecting into a game: graded set pieces, an album of set cards, a Collector's Card to show off, and a realm-wide community of collectors. For WoW: Forever and Retail (solo on Retail for now; the community comes later).**
+**Turn transmog collecting into a game: graded set pieces, an album of set cards, a Collector's Card to show off, and a realm-wide community of collectors. For WoW: Forever and Retail.**
 
 > **Needs AllTheThings and Global Alt Helper.** CurseForge installs both with this addon. Before your first sets appear, open Global Alt Helper once and type `/gah scanitems` (or press **Scan items** in its window): the Codex builds its sets from that scan.
 
 > **On Retail, update Global Alt Helper to 0.5.4 or newer before you scan.** A full Retail scan with an older version makes Global Alt Helper's saved file too big for the game to load, and its saved data is lost.
 
-> **Beta.** Retail support is new. On WoW: Forever, the features between players (viewing cards, realm records, the noticeboard, seasons) have been tested in automated tests, but not yet with many players on a live realm. Please report anything odd on GitHub.
+> **Beta.** Retail support is new, and its community is newer still. The features between players (viewing cards, realm records, the noticeboard, seasons) have been tested in automated tests, but not yet with many players on a live realm in either game. Please report anything odd on GitHub.
 
 > Unofficial companion addon. It isn't made by or affiliated with the AllTheThings team. It only reads AllTheThings' and Global Alt Helper's data and never changes it.
 
@@ -31,20 +31,20 @@
 
 ### The Collector's Card
 
-The window opens on your card: a rank and title earned from your collection, your alts, and your best finished sets with their grades and editions. On WoW: Forever it also shows your daily streak, today's Commission and your season standing. You can paste a short summary of it into chat.
+The window opens on your card: a rank and title earned from your collection, your alts, and your best finished sets with their grades and editions. It also shows your daily streak, today's Commission and your season standing. You can paste a short summary of it into chat.
 
 ### Here and the Roster
 
 - **Here** follows your zone and lists the unfinished sets you can work on there, where each missing piece comes from, and which of your alts can wear it. World drops follow the zone's levels on WoW: Forever and your character's level on Retail.
 - **The Roster** lists your characters with level, class and armour type.
 
-### The community (WoW: Forever only for now)
+### The community
 
-Codex users on the same realm find each other automatically. You can:
+Codex users on the same realm find each other automatically. On Retail, a group of connected realms counts as one realm, and each realm has its own records, seasons, notices and streak. You can:
 
-- **view another collector's card** by right-clicking them or with `/codex card First Last`;
+- **view another collector's card** by right-clicking them or with `/codex card` and their name;
 - see **realm records**: the best grade for every set, with its holder and date. Newcomers receive them automatically;
-- chase the same **Daily Commission** and **two-hour hot zone** as everyone else on the realm, and keep a daily streak;
+- chase the same **Daily Commission** and **two-hour hot zone** as everyone else on the realm, and keep a daily streak. On Retail the zones come from every expansion, from Classic to Midnight;
 - post a one-hour **hunt notice** on the noticeboard to find farming company;
 - compete in **monthly seasons**, whose winners, Masterwork finds and record holders go into the **Hall of Fame**.
 
@@ -52,7 +52,7 @@ The community can be switched off, and your card can be hidden.
 
 ### Settings
 
-A gear in the window's title bar opens the Settings page: the smallest named-set size and the minimap button, plus the community switch and hiding your card on WoW: Forever. Each change takes effect at once.
+A gear in the window's title bar opens the Settings page: the smallest named-set size, the minimap button, the community switch and hiding your card. Each change takes effect at once.
 
 ## In game
 
@@ -60,11 +60,8 @@ A gear in the window's title bar opens the Settings page: the smallest named-set
 - `/codex`: open or close the window.
 - `/codex setsize N`: the fewest pieces a named set needs (2 to 10; default 3).
 - `/codex minimap`: hide or show the minimap button.
-
-WoW: Forever only for now:
-
 - `/codex today`: today's Commission, the hot zone and your streak.
-- `/codex card First Last`: view another Codex user's card.
+- `/codex card First Last` (WoW: Forever) or `/codex card Name-Realm` (Retail): view another Codex user's card.
 - `/codex post <text>` and `/codex unpost`: put up or take down a hunt notice for your zone.
 - `/codex records`: how many realm records you hold and know of.
 - `/codex community`: turn the community features on or off.
@@ -75,14 +72,14 @@ WoW: Forever only for now:
 ## How it works
 
 - Grades are worked out from fixed inputs (your account's random ID, the item, its source and the time), so anyone can recompute one. The combat log is never used: pieces are noticed from the game's own loot lines, quest rewards and vendor purchases.
-- On WoW: Forever, players are found through a public chat channel's member list, and everything else is sent by addon whisper, at most one message every 1.5 seconds, never in combat or in instances. Turning the community off sends nothing at all.
-- The Daily Commission and hot zone are worked out from the realm's date, so every player sees the same picks without any messages.
+- Players are found through a public chat channel's member list, and everything else is sent by addon whisper, at most one message every 1.5 seconds, never in combat or in instances. Turning the community off sends nothing at all.
+- The Daily Commission and hot zone are worked out from the realm's date (and, on Retail, the realm itself), so every player on a realm sees the same picks without any messages. Zones are matched by their English names, so a Commission can only be completed on an English game client.
 - Everything is saved in the addon's own saved data. Nothing leaves the game.
 
 ## Supported versions
 
 - **WoW: Forever**: everything.
-- **Retail**: solo for now. You get the sets, the Album, grades, the Collector's Card, Here, the Roster, the Wardrobe, the popup and the tooltips. The community, realm records, seasons, the Daily Commission, the hot zone and the streak come in a later version.
+- **Retail**: everything, with the community kept separately for each realm or connected-realm group.
 
 Other versions of the game aren't supported.
 
