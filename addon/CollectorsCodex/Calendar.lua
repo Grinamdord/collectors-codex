@@ -6,10 +6,10 @@
 --       is a zone, done by getting a set piece there; days and two-hour windows follow realm time; the hot zone is
 --       marked only (no bonus, so grades stay checkable from their inputs, story 20).
 local _, ns = ...
--- WHAT: Where the community doesn't run (Retail, for now), this file stops here and ns.Calendar stays unset.
--- WHY:  PRD-003 #40: nothing is counted or shown on Retail until release 2 keeps it per realm (#47); every page and
---       the tracker already skip a missing ns.Calendar, so they need no Retail checks of their own.
-if not ns.Game.Community() then return end
+-- WHAT: Where there are no daily picks (Retail, until #49), this file stops here and ns.Calendar stays unset.
+-- WHY:  The zone list below is classic; Retail gets its own. Every page and the tracker already skip a missing
+--       ns.Calendar, so they need no Retail checks of their own.
+if not ns.Game.Daily() then return end
 local Calendar = {}
 ns.Calendar = Calendar
 
@@ -175,17 +175,8 @@ end
 -- The game: realm time, saved streak, completing the Commission
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The realm's date and time now: { y, m, d, hour, min }.
--- WHY:  The in-game calendar clock is realm time, the same for everyone on the realm (the owner's choice). Without
---       it (an old client) the computer's own clock is used, which can differ from other players'.
-function Calendar.Now()
-	local t = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
-	if t and t.year then return { y = t.year, m = t.month, d = t.monthDay, hour = t.hour, min = t.minute } end
-	-- WHAT: `date` in the game, os.date in the tests. WHY: The game's Lua has no `os` library.
-	local Date = date or (os and os.date)
-	local l = Date("*t")
-	return { y = l.year, m = l.month, d = l.day, hour = l.hour, min = l.min }
-end
+-- WHAT: The realm's date and time now (ns.RealmNow in Core.lua). WHY: One realm clock, shared with the seasons (#48).
+Calendar.Now = ns.RealmNow
 
 -- WHAT: Today's picks now. WHY: The pages and the tracker all ask for the same thing.
 function Calendar.Today() return Calendar.At(Calendar.Now()) end

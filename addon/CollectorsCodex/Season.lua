@@ -6,10 +6,6 @@
 -- WHY:  PRD stories 6, 47, 48. The owner's choices (2026-12-23): grade points; Masterwork finds shared with everyone
 --       online; seasons and the Hall of Fame as views on the Community tab.
 local _, ns = ...
--- WHAT: Where the community doesn't run (Retail, for now), this file stops here and ns.Season stays unset.
--- WHY:  PRD-003 #40: nothing is counted or shown on Retail until release 2 keeps it per realm (#47); every page and
---       the tracker already skip a missing ns.Season, so they need no Retail checks of their own.
-if not ns.Game.Community() then return end
 local Season = {}
 ns.Season = Season
 
@@ -221,11 +217,8 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: Realm date and time now. WHY: Seasons follow realm time, like the Daily Commission (#13).
-function Season.Now()
-	if ns.Calendar then return ns.Calendar.Now() end
-	local l = Date("*t")
-	return { y = l.year, m = l.month, d = l.day, hour = l.hour, min = l.min }
-end
+-- (ns.RealmNow in Core.lua since #48, so Retail has it without Calendar.lua.)
+Season.Now = ns.RealmNow
 
 -- WHAT: Server time in seconds. WHY: Standings and finds are dated the same way on every client.
 -- (ns.ServerNow: one server clock for every page, #30.)

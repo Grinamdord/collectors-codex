@@ -1,80 +1,212 @@
--- Tests for Retail release-1 solo mode (PRD-003 #40): on a Retail client the community files stay unloaded, the
--- community can't be turned on, its settings leave the Settings list, and the pages say "Not on Retail yet".
+-- Tests for the community on Retail (PRD-003 #48): every community file loads, the channel is joined, names always carry
+-- their realm (so same-named players of a connected group stay apart), and only the daily picks still say "Not on
+-- Retail yet" (#49).
 -- Usage: node tests/lua/run.js test-retail.lua addon/CollectorsCodex/Community.lua
 -- WHAT: Loads the real Comms, CardView, Records, Calendar, Season, Community, Card and Here files into one namespace.
 -- WHY:  The behaviour is the files together on a Retail client; each file's own tests run as Forever.
 local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
--- WHAT: A Retail client: a 12.x version. WHY: ns.Game reads it each time it's asked.
+-- WHAT: A Retail client: a 12.x version, on the realm Zuljin. WHY: ns.Game reads both each time it's asked.
 function GetBuildInfo() return "12.0.7", "1", "Dec 1 2026", 120007 end
 GetMaxLevelForPlayerExpansion = function() return 80 end
+local realm = "Zuljin"
+function GetNormalizedRealmName() return realm end
+C_AutoComplete = { GetAutoCompleteRealms = function() return { "Zuljin", "AeriePeak" } end }
 
--- WHAT: Stand-ins for the game: frames that keep text, timers that never fire, chat calls that count joins.
-function CreateFrame() return Test.Frame() end
-C_Timer = { After = function() end, NewTicker = function() end }
+-- WHAT: Stand-ins for the game: frames that keep text, kept timers, clocks, and secret values.
+function CreateFrame() return Test.Fake() end
+local _, RunTimers = Test.StubTimers()
 function GetTime() return 0 end
-function GetServerTime() return 1800000000 end
-time = os.time
-Test.StubChat("Me Myself")
-local joins = 0
-JoinTemporaryChannel = function() joins = joins + 1 end
+local server = os.time({ year = 2026, month = 12, day = 20, hour = 12 })
+function GetServerTime() return server end
+time = function() return server end
+C_DateAndTime = { GetCurrentCalendarTime = function()
+	return { year = 2026, month = 12, monthDay = 20, hour = 12, minute = 0 }
+end }
+local secret = {}
+function issecretvalue(v) return v ~= nil and secret[v] == true end
 
--- WHAT: Saved data with the community left on, as a Forever player's would be. WHY: Retail must ignore it.
-CollectorsCodexDB = { community = { on = true } }
-local pages = {}
+-- WHAT: The chat calls: the own name comes without a realm, as Retail gives it; the channel's rows are { name, guid };
+--       sent messages are kept. WHY: These are the places a bare name gets in.
+Test.StubChat("Me")
+local sent, joined, rows = {}, {}, {}
+C_ChatInfo = {
+	SendAddonMessage = function(_, text, dist, target) sent[#sent + 1] = { text = text, dist = dist, target = target }; return 0 end,
+	GetChannelRosterInfo = function(_, k) return rows[k][1], false, false, rows[k][2] end,
+}
+JoinTemporaryChannel = function(name) joined[#joined + 1] = name end
+GetChannelName = function() return joined[1] and 5 or 0 end
+function GetNumDisplayChannels() return 1 end
+function GetChannelDisplayInfo() return "5. CollectorsCodex", false, false, 5, #rows end
+function SetSelectedDisplayChannel() end
+function GetPlayerInfoByGUID(guid)
+	if guid == "g-far" then return "Mage", "MAGE", "Orc", "Orc", 2, "Cat", "AeriePeak" end
+	if guid == "g-near" then return "Mage", "MAGE", "Orc", "Orc", 2, "Bob", "" end
+end
+-- WHAT: A chat window with the current client's RemoveChannel method and no old global. WHY: Hiding must use it.
+local hidden
+NUM_CHAT_WINDOWS = 1
+ChatFrame1 = { RemoveChannel = function(_, name) hidden = name end }
+
+CollectorsCodexDB = nil
+local pages, printed, opened = {}, {}, nil
 local ns = Test.Namespace {
-	Print = function() end,
+	Print = function(s) printed[#printed + 1] = s end,
 	RefreshOpenPage = function() end,
 	RegisterPage = function(p) pages[p.id] = p end,
+	OpenPage = function(id) opened = id end,
 }
-for _, f in ipairs({ "Comms.lua", "CardView.lua", "Records.lua", "Calendar.lua", "Community.lua", "Season.lua",
-	"Card.lua", "Here.lua" }) do
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Comms.lua", "CardView.lua", "Records.lua", "Calendar.lua",
+	"Community.lua", "Season.lua", "Card.lua", "Here.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
+local C, V = ns.Comms, ns.CardView
 
-check("the game is Retail with no community", ns.Game.IsRetail() and not ns.Game.Community())
+-- ---------------------------------------------------------------- what runs on Retail
 
--- WHAT: Records, the calendar, seasons and the noticeboard stop at load. WHY: Nothing is counted on Retail (#40).
-check("records, calendar, seasons and the noticeboard don't load", ns.Records == nil and ns.Calendar == nil
-	and ns.Season == nil and ns.Community == nil)
-
--- WHAT: The community is off whatever the saved choice says, and turning it on does nothing.
-check("community is off on Retail despite the saved choice", ns.Comms.IsOn() == false)
-ns.ChangeSetting("community.on", true)
-ns.Comms.Start()
-check("turning it on joins no channel", ns.Comms.IsOn() == false and joins == 0 and ns.Comms.channel == nil)
-check("the saved choice is kept for later", CollectorsCodexDB.community.on == true)
-
--- WHAT: The Settings list has no community rows; the set size stays. WHY: They'd do nothing on Retail.
+check("records, seasons and the noticeboard load; the calendar waits for #49", ns.Records and ns.Season
+	and ns.Community and ns.Calendar == nil and ns.Game.IsRetail() and not ns.Game.Daily())
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[s.key] = true end
-check("community settings are left off the Settings list", not keys["community.on"] and not keys["card.hidden"]
-	and keys["sets.minPieces"])
-
--- WHAT: The Community tab is still there, with one line saying it isn't on Retail yet.
-local tab = pages.community
-check("the Community tab is registered", tab and tab.title == "Community" and type(tab.Build) == "function")
-local frame = Test.Frame()
+check("the community settings are on the Settings list", keys["community.on"] and keys["card.hidden"])
+local tab, frame = pages.community, Test.Fake()
 tab.Build(frame)
 tab.Refresh(frame)
-check("the Community tab says it isn't on Retail yet", frame.notYet and frame.notYet.text
-	and frame.notYet.text:find("isn't on Retail yet", 1, true), frame.notYet and frame.notYet.text)
+check("the Community tab shows the noticeboard", tab.title == "Community"
+	and tostring(frame.count.text):find("No notices up", 1, true), frame.count.text)
 
--- WHAT: The Card's and Here's Commission line say "Not on Retail yet"; the Card's streak line is empty.
-local card = { streak = Test.Frame(), today = Test.Frame() }
-ns.Card.FillToday(card)
-check("the Card's Commission line says Not on Retail yet", card.today.text == "Daily Commission: Not on Retail yet."
-	and card.streak.text == "", card.today.text)
+-- ---------------------------------------------------------------- full names
+
+check("a bare name gets the own realm", C.Qualify("Ann") == "Ann-Zuljin", C.Qualify("Ann"))
+check("a name with a realm keeps it", C.Qualify("Ann-AeriePeak") == "Ann-AeriePeak"
+	and C.Qualify("Ann-AeriePeak", "Zuljin") == "Ann-AeriePeak")
+check("a realm given apart is used, in the short form", C.Qualify("Ann", "Aerie Peak") == "Ann-AeriePeak"
+	and C.Qualify("Ann-Azjol-Nerub") == "Ann-AzjolNerub" and C.Qualify("Ann", "") == "Ann-Zuljin")
+check("no name gives nothing", C.Qualify(nil) == nil and C.Qualify("") == nil and C.Qualify("-Zuljin") == nil)
+secret.Hush = true
+check("a secret name or realm gives nothing, not the own realm", C.Qualify("Hush") == nil and C.Qualify("Ann", "Hush") == nil)
+check("the own name carries the realm", C.Self() == "Me-Zuljin", C.Self())
+realm = nil
+check("no realm known yet: no bare name gets out", C.Self() == nil and C.Qualify("Ann") == nil
+	and C.Qualify("Ann-AeriePeak") == "Ann-AeriePeak")
+realm = "Zuljin"
+
+-- ---------------------------------------------------------------- the channel and whispers
+
+-- WHAT: The own character, a namesake of Bob on each realm, one bare name whose GUID gives another realm, and one on
+--       the own realm.
+rows = { { "Me" }, { "Bob", "g-near" }, { "Bob-AeriePeak" }, { "Cat", "g-far" }, { "Dan" } }
+check("the community is on by default on Retail", C.IsOn())
+C.Start()
+RunTimers()
+check("the channel is joined", C.joined and joined[1] == "CollectorsCodex")
+check("the channel is hidden from chat the current way", hidden == "CollectorsCodex", hidden)
+for t = 100, 130, 2 do C.Tick(t) end
+local to, whispers = {}, 0
+for _, s in ipairs(sent) do if s.dist == "WHISPER" then to[s.target] = s.text; whispers = whispers + 1 end end
+check("everyone but me is whispered by full name", whispers == 4 and to["Bob-Zuljin"] and to["Bob-AeriePeak"]
+	and to["Cat-AeriePeak"] and to["Dan-Zuljin"] and not to["Me-Zuljin"], whispers)
+C.OnMessage("CCodex", "H:0.3.0", "CHANNEL", "Me-Zuljin")
+check("the own channel message isn't taken for another player", C.Count() == 0)
+C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob-Zuljin")
+C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob-AeriePeak")
+check("two players with one name are two users", C.Count() == 2 and C.users["bob-zuljin"].name == "Bob-Zuljin"
+	and C.users["bob-aeriepeak"].name == "Bob-AeriePeak")
+C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob")
+check("a bare sender is the own realm's player", C.Count() == 2)
+C.Refresh()
+check("confirmed users stay on the next channel read", C.Count() == 2)
+
+-- WHAT: Looking a player up: bare means the own realm first; a realm is never swapped for another.
+check("a bare name finds the own realm's player", C.UserFor("bob").name == "Bob-Zuljin")
+check("a full name finds that player", C.UserFor("BOB-aeriepeak").name == "Bob-AeriePeak")
+C.users["bob-zuljin"] = nil
+check("typed bare, with one such user: that one", C.UserFor("Bob").name == "Bob-AeriePeak")
+check("a full name never finds a namesake", C.UserFor("Bob-Zuljin") == nil)
+
+-- ---------------------------------------------------------------- cards
+
+-- WHAT: The right-click menu on the own realm's Bob, who isn't a user, while the other realm's Bob is.
+local lines = 0
+local root = { CreateDivider = function() end, CreateButton = function() lines = lines + 1 end }
+V.AddMenuLine(nil, root, { name = "Bob" })
+check("no card line for a user's namesake", lines == 0 and V.MenuName({ name = "Bob" }) == "Bob-Zuljin")
+V.AddMenuLine(nil, root, { name = "Bob", server = "AeriePeak" })
+check("a card line for the user, by the menu's realm", lines == 1)
+GetUnitName = function(unit) return unit == "target" and "Bob-AeriePeak" or "Me" end
+check("a menu on a unit keeps its realm", V.MenuName({ unit = "target", name = "Bob" }) == "Bob-AeriePeak")
+
+-- WHAT: The card request goes to the full name, and only that player's answer is taken.
+C.Clear(C.queue)
+V.Open("Dan")
+check("a typed bare name is asked by full name", opened == "viewcard" and V.state.name == "Dan-Zuljin"
+	and C.queue.items[1].target == "Dan-Zuljin", V.state.name)
+local card = C.Pack("C", "1", 1, 2, 3, "X", 0, 0, 0, 0, 0, 0, 0, 0)
+C.OnMessage("CCodex", card, "WHISPER", "Dan-AeriePeak")
+check("a namesake's answer is ignored", V.state.status == "asking")
+C.OnMessage("CCodex", card, "WHISPER", "Dan-Zuljin")
+check("the asked player's answer shows", V.state.status == "card" and V.state.name == "Dan-Zuljin", V.state.status)
+
+-- ---------------------------------------------------------------- hunts, seasons, records
+
+C.Clear(C.queue)
+ns.Community.Post("hunting", "Zone")
+local n = ns.Community.Mine()
+check("an own hunt is posted under the full name", n and n.poster == "Me-Zuljin"
+	and select(2, ns.Community.RowText(n, server)):find("by Me-Zuljin", 1, true), n and n.poster)
+check("and whispered to the user with it", C.queue.items[1].target == "Bob-AeriePeak"
+	and C.queue.items[1].text:find("N:Me-Zuljin:", 1, true) == 1, C.queue.items[1].text)
+-- WHAT: Two Bobs post; one takes his down. WHY: The board is keyed by name, so the realm keeps the other's up.
+for _, who in ipairs({ "Bob-Zuljin", "Bob-AeriePeak" }) do
+	C.OnMessage("CCodex", C.Pack("N", who, server, "Zone", "hunt"), "WHISPER", who)
+end
+C.OnMessage("CCodex", C.Pack("D", server), "WHISPER", "Bob-Zuljin")
+local board = ns.Community.DB().notices
+check("taking a hunt down leaves the namesake's up", board["bob-zuljin"] == nil and board["bob-aeriepeak"] ~= nil)
+
+ns.Season.OnRoll({ g = 80, src = "drop", at = server }, 9, "[Hat]")
+local own = ns.Season.DB().standings.entries[ns.Grades.DB().account]
+check("the own standing has the full name", own and own.name == "Me-Zuljin", own and own.name)
+
+-- WHAT: An own record from one finished set, through the real Update with a stand-in Album.
+ns.Album = { Data = function() return { mode = "x", sets = { { key = "set:1", name = "Alpha", pieces = { { id = 9, ap = 1 } } } } } end }
+ns.SetCatalogue.IsCollected = function() return true end
+ns.Grades.DB().pieces[9] = { g = 80, src = "drop", first = server, best = server, real = { g = 80, at = server } }
+ns.Records.Update()
+check("an own record is held under the full name", ns.Records.For("set:1") and ns.Records.For("set:1").holder == "Me-Zuljin")
+C.OnMessage("CCodex", C.Pack("R", "set:1", "Alpha", 90, "Bob-AeriePeak", "other", server), "WHISPER", "Bob-AeriePeak")
+check("another's record shows the holder's realm", ns.Records.Line("set:1"):find("by Bob-AeriePeak", 1, true)
+	and printed[#printed]:find("Bob-AeriePeak took the realm record", 1, true), ns.Records.Line("set:1"))
+check("it's all kept under the realm key", CollectorsCodexDB.realms.AeriePeak.records.sets["set:1"].holder == "Bob-AeriePeak"
+	and CollectorsCodexDB.records == nil)
+
+-- ---------------------------------------------------------------- the daily picks wait for #49
+
+local cardPage = { streak = Test.Frame(), today = Test.Frame() }
+ns.Card.FillToday(cardPage)
+check("the Card shows the season without a streak", tostring(cardPage.streak.text):find("^Season: 1st of 1, "),
+	cardPage.streak.text)
+check("the Card's Commission line says Not on Retail yet", cardPage.today.text == "Daily Commission: Not on Retail yet.",
+	cardPage.today.text)
 local here = { today = Test.Frame() }
 ns.Here.FillToday(here)
 check("Here's Commission line says Not on Retail yet", here.today.text == "Daily Commission: Not on Retail yet.",
 	here.today.text)
 
--- WHAT: Back on Forever (no version), the same calls keep the old behaviour. WHY: A missing file stays silent there.
+-- ---------------------------------------------------------------- off, and Forever
+
+C.SetOn(false)
+check("turned off on Retail: nothing is sent", not C.IsOn() and C.Send("Bob-AeriePeak", "X") == false and #C.queue.items == 0)
+C.SetOn(true)
+
+-- WHAT: Back on Forever, names pass through as they are. WHY: Forever's community is unchanged.
 GetBuildInfo = nil
-ns.Card.FillToday(card)
-check("on Forever a missing calendar leaves the Card's line empty", card.today.text == "")
-check("on Forever the community follows the saved choice again", ns.Comms.IsOn() == true)
+GetUnitName = function() return "Me Myself" end
+check("Forever's names are left alone", C.Self() == "Me Myself" and C.Qualify("Ann Other", "Zuljin") == "Ann Other"
+	and C.FullName("Ann Other", "g-far") == "Ann Other" and V.MenuName({ name = "Ann", server = "Zuljin" }) == "Ann")
+ns.Season = nil
+ns.Card.FillToday(cardPage)
+check("on Forever a missing calendar leaves the Card's lines empty", cardPage.today.text == "" and cardPage.streak.text == "")
 
 Test.Done()

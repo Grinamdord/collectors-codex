@@ -288,19 +288,19 @@ SlashCmdList.COLLECTORSCODEX("tracktest")
 check("a missing file says to restart", printed[#printed]:find("the tracker file didn't load; restart the game fully.", 1, true))
 
 -- ---------------------------------------------------------------------------------------------
--- Game info (PRD-003 #40): Forever or Retail, the max level, and the community switched off on Retail
+-- Game info (PRD-003 #40): Forever or Retail, the max level, and the daily picks switched off on Retail
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: No version (the tests so far) counts as Forever. WHY: Nothing changes unless the game says it's Retail.
 check("no game version counts as Forever", ns.Game.IsRetail() == false and ns.Game.Name() == "Forever"
-	and ns.Game.MaxLevel() == 60 and ns.Game.Community() == true)
+	and ns.Game.MaxLevel() == 60 and ns.Game.Daily() == true)
 function GetBuildInfo() return "1.60.1", "1", "Dec 1 2026", 11509 end
 GetMaxLevelForPlayerExpansion = function() return 80 end
 check("Forever's version is Forever, capped at 60 whatever the game's call says", ns.Game.IsRetail() == false
-	and ns.Game.MaxLevel() == 60 and ns.Game.Community() == true)
+	and ns.Game.MaxLevel() == 60 and ns.Game.Daily() == true)
 function GetBuildInfo() return "12.0.7", "1", "Dec 1 2026", 120007 end
-check("a 12.x version is Retail, with the game's max level and no community", ns.Game.IsRetail() == true
-	and ns.Game.Name() == "Retail" and ns.Game.MaxLevel() == 80 and ns.Game.Community() == false)
+check("a 12.x version is Retail, with the game's max level and no daily picks yet", ns.Game.IsRetail() == true
+	and ns.Game.Name() == "Retail" and ns.Game.MaxLevel() == 80 and ns.Game.Daily() == false)
 GetMaxLevelForPlayerExpansion = nil
 GetMaxPlayerLevel = function() return 70 end
 check("Retail falls back to the older max-level call", ns.Game.MaxLevel() == 70)
@@ -314,20 +314,24 @@ check("doesn't listen for login", registered.PLAYER_LOGIN == nil)
 handler(frame, "PLAYER_LOGIN")
 check("Retail login prints nothing", #printed == before, printed[#printed])
 
--- WHAT: Community commands on Retail say "Not on Retail yet" instead of "restart the game". WHY: Their files stop
---       loading on Retail, so Need() would give the wrong reason.
-ns.Records, ns.Calendar, ns.Community = nil, nil, nil
-local allSay = true
-for _, w in ipairs({ "community", "commtest", "hidecard", "card Someone", "records", "today", "post hi", "unpost" }) do
-	SlashCmdList.COLLECTORSCODEX(w)
-	local line = printed[#printed]
-	if not (line:find("Not on Retail yet.", 1, true) and not line:find("restart", 1, true)) then allSay = false end
-end
-check("community commands on Retail say Not on Retail yet", allSay, printed[#printed])
+-- WHAT: On Retail "/codex today" says "Not on Retail yet" instead of "restart the game"; the other community words run.
+-- WHY:  Only Calendar.lua stops at load there until #49, so Need() would give the wrong reason for it.
+ns.Records, ns.Calendar = { Report = function() return "records ran." end }, nil
+SlashCmdList.COLLECTORSCODEX("today")
+check("/codex today on Retail says Not on Retail yet", printed[#printed]:find("Not on Retail yet.", 1, true)
+	and not printed[#printed]:find("restart", 1, true), printed[#printed])
+SlashCmdList.COLLECTORSCODEX("records")
+check("/codex records runs on Retail", printed[#printed]:find("records ran.", 1, true), printed[#printed])
+ns.Records = nil
+local hadView = ns.CardView
+ns.CardView = {}
+SlashCmdList.COLLECTORSCODEX("card")
+check("the card usage names a realm on Retail", printed[#printed]:find("Name-Realm", 1, true), printed[#printed])
+ns.CardView = hadView
 
 -- WHAT: A setting can say it doesn't apply here; it's left off the list. WHY: The Settings page hides it (#40).
 ns.RegisterSetting({ key = "t.retailOff", group = "Community", kind = "toggle", label = "Off here",
-	get = function() return true end, set = function() end, available = ns.Game.Community })
+	get = function() return true end, set = function() end, available = ns.Game.Daily })
 local seen = false
 for _, s in ipairs(ns.Settings()) do if s.key == "t.retailOff" then seen = true end end
 check("a setting not available here is left off the list on Retail", not seen)

@@ -249,7 +249,7 @@ The `.toc` lists Forever's and Retail's interface numbers only. Classic, TBC, Wr
 | ✅ | 007 | [#45](https://github.com/Grinamdord/collectors-codex/issues/45) | Set build spread over frames for large scans | [#42](https://github.com/Grinamdord/collectors-codex/issues/42) |
 | ✅ | 008 | [#46](https://github.com/Grinamdord/collectors-codex/issues/46) | Ship Retail release 1 | [#41](https://github.com/Grinamdord/collectors-codex/issues/41), [#42](https://github.com/Grinamdord/collectors-codex/issues/42), [#43](https://github.com/Grinamdord/collectors-codex/issues/43), [#44](https://github.com/Grinamdord/collectors-codex/issues/44), [#45](https://github.com/Grinamdord/collectors-codex/issues/45) |
 | ✅ | 009 | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) | Community data kept per realm on Retail | [#46](https://github.com/Grinamdord/collectors-codex/issues/46) |
-| ⬜ | 010 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48) | Community on in Retail, with realm-qualified names | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) |
+| ✅ | 010 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48) | Community on in Retail, with realm-qualified names | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) |
 | ⬜ | 011 | [#49](https://github.com/Grinamdord/collectors-codex/issues/49) | Retail daily Commission and hot zone | [#47](https://github.com/Grinamdord/collectors-codex/issues/47) |
 | ⬜ | 012 | [#50](https://github.com/Grinamdord/collectors-codex/issues/50) | Ship Retail release 2 | [#48](https://github.com/Grinamdord/collectors-codex/issues/48), [#49](https://github.com/Grinamdord/collectors-codex/issues/49) |
 

@@ -72,6 +72,12 @@ The players who share one community. On Retail, a connected-realm group counts a
 
 ---
 
+## Full name
+
+The one form of a player's name the community shows, whispers and saves: "First Last" on Forever, "Name-Realm" on Retail. On Retail a name without a realm means the player's own realm.
+
+---
+
 ## Realm record
 
 The best real set grade for a set among the Codex users on the realm, with its holder and date. A higher grade wins; at the same grade, the earlier date wins.

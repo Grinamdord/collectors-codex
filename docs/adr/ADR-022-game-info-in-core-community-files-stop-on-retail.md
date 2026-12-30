@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. The community switch was replaced in ADR-027; the community now runs on Retail.
 
 ## Context
 

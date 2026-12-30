@@ -28,7 +28,7 @@ local ns = Test.Namespace {
 	RefreshOpenPage = function() redraws = redraws + 1 end,
 	RegisterPage = function(p) page = p end,
 	Grades = { DB = function() return { account = "mine" } end },
-	Calendar = { Now = function() return realm end },
+	RealmNow = function() return realm end,
 	Records = { OnSync = function(fn) syncHooks[#syncHooks + 1] = fn end, DB = function() return { sets = recSets } end },
 }
 assert(loadfile(ADDON_DIR .. "Comms.lua"))("CollectorsCodex", ns)

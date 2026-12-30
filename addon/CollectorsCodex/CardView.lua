@@ -59,9 +59,6 @@ if ns.RegisterSetting then
 		help = "Codex users asking for your card are told it's hidden, and get nothing else.",
 		get = View.IsHidden,
 		set = View.SetHidden,
-		-- WHAT: Left off the Settings page where the community doesn't run. WHY: No one can ask for a card on Retail
-		--       yet (#40).
-		available = ns.Game.Community,
 	})
 end
 
@@ -136,14 +133,16 @@ function View.SetStatusText(state)
 end
 
 -- WHAT: The name a right-click menu is about: the unit's full name, or the name it was opened on.
--- WHY:  #2: a target portrait gives `unit`, a chat name only `name`; GetUnitName(unit, true) gives both parts.
+-- WHY:  #2: a target portrait gives `unit`, a chat name only `name`; GetUnitName(unit, true) gives both parts. On
+--       Retail the realm always goes with the name (a chat name's is in `server`), so the menu never means another
+--       player of the same name (#48).
 function View.MenuName(context)
 	if type(context) ~= "table" then return nil end
 	if context.unit and GetUnitName then
 		local n = GetUnitName(context.unit, true)
-		if type(n) == "string" and not (issecretvalue and issecretvalue(n)) then return n end
+		if type(n) == "string" and not (issecretvalue and issecretvalue(n)) then return ns.Comms.Qualify(n) end
 	end
-	return context.name
+	return ns.Comms.Qualify(context.name, context.server)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -241,7 +240,8 @@ end
 function View.Open(name)
 	local Comms = ns.Comms
 	local user = Comms and Comms.UserFor(name)
-	local full = user and user.name or name
+	-- WHAT: The user's name, else the typed one in full. WHY: On Retail an answer comes from "Name-Realm" (#48).
+	local full = user and user.name or (Comms and Comms.Qualify(name)) or name
 	local st = { name = full, key = full:lower(), status = "asking" }
 	View.state = st
 	-- WHAT: Remember the page the viewer was opened from. WHY: Its back button returns there.

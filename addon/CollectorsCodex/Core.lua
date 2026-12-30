@@ -70,9 +70,10 @@ function ns.Game.ItemExpansion(itemID)
 	return type(id) == "number" and id >= 0 and id <= MAX_EXPANSION and id or nil
 end
 
--- WHAT: Whether the community runs in this game: the channel, cards, records, seasons, the daily Commission.
--- WHY:  PRD-003 release 1 is solo on Retail; release 2 (#47, #48) keeps the community per realm and turns it on.
-function ns.Game.Community() return not ns.Game.IsRetail() end
+-- WHAT: Whether this game has the daily picks: the Commission, the hot zone and the streak.
+-- WHY:  The picks come from a list of classic zones, which would send Retail players to the wrong places; Retail gets
+--       its own list in #49. The rest of the community runs in both games since #48.
+function ns.Game.Daily() return not ns.Game.IsRetail() end
 
 -- WHAT: The value when it's a usable realm name, else nil. WHY: The issecretvalue check comes first, since a 12.x
 --       secret value can't be compared (PRD-003 story 40).
@@ -80,6 +81,10 @@ local function RealmName(name)
 	if issecretvalue and issecretvalue(name) then return nil end
 	return type(name) == "string" and name ~= "" and name or nil
 end
+
+-- WHAT: The player's own realm in the game's short form ("AeriePeak"), or nil before login.
+-- WHY:  The realm key and Retail's full names (#48) both start from it.
+function ns.Game.Realm() return RealmName(GetNormalizedRealmName and GetNormalizedRealmName()) end
 
 -- WHAT: The realms in this character's connected-realm group, its own included, sorted; an empty list when the game
 --       doesn't know the character's realm yet (before login).
@@ -89,7 +94,7 @@ end
 --       the list, answers only from login on; GetRealmName answers earlier, when the group isn't known yet, and would
 --       give the wrong key.
 function ns.Game.Realms()
-	local own = RealmName(GetNormalizedRealmName and GetNormalizedRealmName())
+	local own = ns.Game.Realm()
 	if not own then return {} end
 	local realms, seen = { own }, { [own] = true }
 	local call = C_AutoComplete and C_AutoComplete.GetAutoCompleteRealms or GetAutoCompleteRealms
@@ -115,7 +120,7 @@ function ns.Game.RealmKey()
 	return ns.Game.Realms()[1]
 end
 
--- WHAT: The line shown wherever a community feature would be on Retail. WHY: One wording everywhere (story 22).
+-- WHAT: The line shown where the daily picks would be on Retail. WHY: One wording everywhere (story 22).
 ns.Game.NOT_YET = "Not on Retail yet."
 
 -- ---------------------------------------------------------------------------------------------
@@ -193,8 +198,8 @@ function ns.Game.Report()
 	if type(GetBuildInfo) == "function" then version, build, _, interface = GetBuildInfo() end
 	local report = { game = ns.Game.Name(), version = version, build = build, interface = interface,
 		maxLevel = ns.Game.MaxLevel(), calls = {}, order = {} }
-	-- WHAT: The realm key and the group's realms, on Retail only. WHY: The community is still off there, so this is how
-	--       the key is checked in game (#47); Forever has no key.
+	-- WHAT: The realm key and the group's realms, on Retail only. WHY: Shows in game which realms share one community
+	--       (#47); Forever has no key.
 	report.realmKey = ns.Game.RealmKey()
 	if report.realmKey then report.realms = ns.Game.Realms() end
 	local sets = TryCall(report, "C_TransmogSets.GetAllSets")
@@ -307,6 +312,19 @@ function ns.InCombat() return (InCombatLockdown and InCombatLockdown()) and true
 --       expiry and dates agree between players.
 function ns.ServerNow() return (GetServerTime and GetServerTime()) or (time and time()) or 0 end
 
+-- WHAT: The realm's date and time now: { y, m, d, hour, min }.
+-- WHY:  The in-game calendar clock is realm time, the same for everyone on the realm (the owner's choice). Without it (an
+--       old client) the computer's own clock is used, which can differ from other players'. In Core since #48: seasons
+--       run on Retail, where Calendar.lua doesn't load yet, and must still change month at the same moment for everyone.
+function ns.RealmNow()
+	local t = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
+	if t and t.year then return { y = t.year, m = t.month, d = t.monthDay, hour = t.hour, min = t.minute } end
+	-- WHAT: `date` in the game, os.date in the tests. WHY: The game's Lua has no `os` library.
+	local Date = date or (os and os.date)
+	local l = Date("*t")
+	return { y = l.year, m = l.month, d = l.day, hour = l.hour, min = l.min }
+end
+
 -- WHAT: The number of keys in a table. WHY: Keyed tables (grades, users, records) have no # length.
 function ns.Count(t)
 	local n = 0
@@ -392,7 +410,7 @@ function ns.Setting(key) return settingsByKey[key] end
 --       `order`, then label. A setting with an `available` function that returns false is left out. Returns a new
 --       list each call.
 -- WHY:  A copy, so the page sorting or a caller changing it can't reorder the registry itself. `available` lets a
---       setting that does nothing in this game (the community ones on Retail, #40) stay off the page.
+--       setting that does nothing in this game stay off the page (none needs it since the community came to Retail, #48).
 function ns.Settings()
 	local out = {}
 	for _, s in ipairs(settingsList) do
@@ -540,19 +558,14 @@ ns.RegisterSetting({
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
--- WHAT: The /codex words that need the community. WHY: Answered with "Not on Retail yet" on Retail (#40).
-local COMMUNITY_WORDS = { community = true, commtest = true, hidecard = true, card = true, records = true,
-	today = true, post = true, unpost = true }
-
 SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	-- WHAT: The word after /codex, trimmed and lower-cased, and what follows it. WHY: "/codex Minimap " should work too.
 	local word, rest = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	word = word:lower()
-	-- WHAT: A community command where the community doesn't run says so and stops.
-	-- WHY:  On Retail (#40) the records, calendar and community files don't load, so Need() would wrongly say to
-	--       restart the game.
-	if COMMUNITY_WORDS[word] and not ns.Game.Community() then
-		ns.Print("/codex " .. word .. ": " .. ns.Game.NOT_YET .. " The community comes in a later version.")
+	-- WHAT: "/codex today" where there are no daily picks says so and stops.
+	-- WHY:  On Retail Calendar.lua stops at load until #49, so Need() would wrongly say to restart the game.
+	if word == "today" and not ns.Game.Daily() then
+		ns.Print("/codex today: " .. ns.Game.NOT_YET .. " The Daily Commission comes in a later version.")
 		return
 	end
 	if word == "minimap" then
@@ -590,7 +603,11 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 	elseif word == "card" then
 		-- WHAT: Views a player's card by name. WHY: A fallback for menus that don't offer "View card" (issue #11).
 		if not Need(ns.CardView, "card viewer") then return end
-		if rest == "" then ns.Print("usage: /codex card First Last"); return end
+		-- WHAT: The usage line shows this game's kind of name. WHY: Retail names a realm, Forever a second name (#48).
+		if rest == "" then
+			ns.Print("usage: /codex card " .. (ns.Game.IsRetail() and "Name-Realm" or "First Last"))
+			return
+		end
 		ns.CardView.Open(rest)
 	elseif word == "records" then
 		-- WHAT: The realm records report. WHY: Checks issue #12's records without opening every set.

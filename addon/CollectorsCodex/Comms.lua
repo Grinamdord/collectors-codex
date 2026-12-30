@@ -135,10 +135,8 @@ local function Settings()
 	return db.community
 end
 
--- WHAT: Whether community features are on: the game runs the community and the player hasn't turned it off.
--- WHY:  On Retail it is always off for now (#40, PRD-003 release 1), whatever the saved choice says, so no channel
---       is joined and nothing is sent; the saved choice is kept for when Retail gets the community (#48).
-function Comms.IsOn() return ns.Game.Community() and Settings().on ~= false end
+-- WHAT: Whether community features are on: the player hasn't turned them off. WHY: PRD-001 story 51; both games (#48).
+function Comms.IsOn() return Settings().on ~= false end
 
 -- WHAT: unpack is a global in Lua 5.1 and table.unpack in 5.3. WHY: The game runs 5.1; the tests run in fengari.
 local unpack = unpack or table.unpack
@@ -153,9 +151,29 @@ local function Secret(v) return issecretvalue and issecretvalue(v) and true or f
 -- WHAT: Prints a line in test mode only.
 local function Debug(text) if Comms.test then ns.Print("commtest: " .. text) end end
 
--- WHAT: The player's own whisperable name ("First Last"). WHY: #2 found UnitName gives only the first part.
+-- WHAT: A player's full name: on Retail always "Name-Realm", with `realm`, else the player's own realm, added to a bare
+--       name; on Forever the name as it is. Nil for no name, a secret value, or a realm that isn't known.
+-- WHY:  PRD-003 #48: Retail gives the same player as "Ann" in one place and "Ann-Zuljin" in another (a bare name means
+--       the player's own realm). One form everywhere tells same-named players of a connected group apart, and makes
+--       the player's own messages and a whisper's sender match. A secret realm gives nil instead of the own realm,
+--       which could name the wrong player. Spaces and hyphens go from the realm, as in the game's short form.
+function Comms.Qualify(name, realm)
+	if Secret(name) or type(name) ~= "string" or name == "" then return nil end
+	if not ns.Game.IsRetail() then return name end
+	-- WHAT: Splits at the first hyphen. WHY: Character names have none; some realm names do ("Azjol-Nerub").
+	local first, given = name:match("^([^%-]+)%-?(.*)$")
+	if not first then return nil end
+	if given ~= "" then realm = given end
+	if Secret(realm) then return nil end
+	if type(realm) ~= "string" or realm == "" then realm = ns.Game.Realm() end
+	if not realm then return nil end
+	return ns.Trim(first) .. "-" .. (realm:gsub("[%s%-]", ""))
+end
+
+-- WHAT: The player's own full name ("First Last"; on Retail "Name-Realm"). WHY: #2 found UnitName gives only the
+--       first part on Forever; Retail leaves the realm off the player's own name, so Qualify adds it (#48).
 function Comms.Self()
-	return (GetUnitName and GetUnitName("player", true)) or (UnitName and UnitName("player")) or nil
+	return Comms.Qualify((GetUnitName and GetUnitName("player", true)) or (UnitName and UnitName("player")) or nil)
 end
 
 -- WHAT: Tells the window and anything else showing the count. WHY: The title bar updates as users come and go.
@@ -308,14 +326,19 @@ function Comms.SendAll(kind, fields)
 end
 
 -- WHAT: The confirmed user a name means: the full name, or a first name only one user has. Nil otherwise.
--- WHY:  A right-click menu may give only the first part of a two-part Forever name.
+-- WHY:  A right-click menu may give only the first part of a two-part Forever name. On Retail a bare name means the own
+--       realm first, then the one user with that name in the group; a name with a realm only ever means that player.
 function Comms.UserFor(name)
-	if type(name) ~= "string" or Secret(name) or name == "" then return nil end
-	local key = Key(name)
-	if Comms.users[key] then return Comms.users[key] end
+	local full = Comms.Qualify(name)
+	if not full then return nil end
+	if Comms.users[Key(full)] then return Comms.users[Key(full)] end
+	local retail = ns.Game.IsRetail()
+	if retail and name:find("-", 1, true) then return nil end
+	-- WHAT: The start of a longer name: "ann " on Forever, "ann-" on Retail.
+	local start = Key(name) .. (retail and "-" or " ")
 	local found
 	for k, u in pairs(Comms.users) do
-		if k:sub(1, #key + 1) == key .. " " then
+		if k:sub(1, #start) == start then
 			if found then return nil end
 			found = u
 		end
@@ -327,7 +350,10 @@ end
 -- WHY:  A hello gets one answer; a hello or an answer confirms the sender's Codex.
 function Comms.OnMessage(prefix, text, dist, sender)
 	if Secret(prefix) or Secret(text) or Secret(sender) or Secret(dist) then return end
-	if prefix ~= Comms.PREFIX or not Comms.IsOn() or type(sender) ~= "string" then return end
+	if prefix ~= Comms.PREFIX or not Comms.IsOn() then return end
+	-- WHAT: The sender's full name from here on. WHY: Handlers, keys and answers all use one form (#48).
+	sender = Comms.Qualify(sender)
+	if not sender then return end
 	local key = Key(sender)
 	if key == Key(Comms.Self()) and dist ~= "WHISPER" then
 		-- WHAT: The game echoes channel messages to their sender. WHY: Shown in test mode, then ignored. A whisper to
@@ -365,9 +391,16 @@ local function SameChannel(shown, name)
 end
 
 -- WHAT: A member's whisperable name. WHY: If the roster gives only a first name (#2 found UnitName does), the GUID's
---       player info may give the full two-part one; a name with a space is already whole.
+--       player info may give the full two-part one; a name with a space is already whole. On Retail a bare name gets
+--       the GUID's realm when the game knows it, else the own realm (#48).
 function Comms.FullName(name, guid)
-	if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+	if Secret(name) or type(name) ~= "string" or name == "" then return nil end
+	if ns.Game.IsRetail() then
+		local realm
+		-- WHAT: The realm is the 7th result; empty for the own realm.
+		if guid and not Secret(guid) and GetPlayerInfoByGUID then realm = select(7, GetPlayerInfoByGUID(guid)) end
+		return Comms.Qualify(name, realm)
+	end
 	if name:find(" ", 1, true) or not guid or Secret(guid) or not GetPlayerInfoByGUID then return name end
 	local _, _, _, _, _, full = GetPlayerInfoByGUID(guid)
 	if type(full) == "string" and not Secret(full) and #full > #name then return full end
@@ -414,11 +447,12 @@ function Comms.SoonRefresh()
 end
 
 -- WHAT: Stops the channel's chat lines showing in the chat windows. WHY: The channel is for the addon, not for talk.
+--       Current clients have it as a method of the chat frame; the older global is tried first (#48).
 local function HideFromChat(name)
-	if not ChatFrame_RemoveChannel then return end
 	for i = 1, (NUM_CHAT_WINDOWS or 1) do
 		local frame = _G["ChatFrame" .. i]
-		if frame then pcall(ChatFrame_RemoveChannel, frame, name) end
+		local remove = ChatFrame_RemoveChannel or (frame and frame.RemoveChannel)
+		if frame and remove then pcall(remove, frame, name) end
 	end
 end
 
@@ -468,8 +502,6 @@ end
 -- WHY:  The one setter the Settings page and "/codex community" share (ADR-020): the chat line belongs to the slash
 --       command, so a click on the page stays quiet.
 function Comms.SetOn(on)
-	-- WHAT: Does nothing where the community doesn't run. WHY: On Retail it can't be turned on yet (#40).
-	if not ns.Game.Community() then return end
 	Settings().on = on and true or false
 	if on then Comms.Start() else Comms.Stop() end
 	Changed()
@@ -484,8 +516,6 @@ if ns.RegisterSetting then
 		help = "Join the Codex channel to find other Codex users. Off: the Codex sends nothing.",
 		get = Comms.IsOn,
 		set = Comms.SetOn,
-		-- WHAT: Left off the Settings page where the community doesn't run. WHY: It would do nothing on Retail (#40).
-		available = ns.Game.Community,
 	})
 end
 

@@ -6,18 +6,6 @@
 -- WHY:  PRD story 46. The owner's choices (2026-12-23): a Community tab with a text box, Post and Remove, plus
 --       /codex post and /codex unpost; notices last 1 hour, one per player; late joiners get them with #12's sync.
 local _, ns = ...
-
--- WHAT: Where the community doesn't run (Retail, for now), the tab is a single line saying so, and the file stops.
--- WHY:  PRD-003 #40, story 22: the tab stays where players expect it but doesn't pretend to work; ns.Community stays
---       unset, so Season.lua (which stops too) and /codex post have nothing to call.
-if not ns.Game.Community() then
-	ns.RegisterPage({ id = "community", title = "Community", Build = function(frame)
-		frame.notYet = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		frame.notYet:SetPoint("TOP", 0, -60)
-		frame.notYet:SetText("The community isn't on Retail yet. It comes in a later version of the Codex.")
-	end, Refresh = function() end })
-	return
-end
 local Community = {}
 ns.Community = Community
 
