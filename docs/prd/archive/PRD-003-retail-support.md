@@ -1,6 +1,7 @@
 # PRD-003: Retail support
 
-**Status:** In Progress
+**Status:** Complete
+**Completed:** 2026-12-29
 **Docs Updated:** 2026-12-29
 **Date:** 2026-12-26
 **Author:** Synthesized from design session with the project owner
@@ -344,3 +345,17 @@ None. There are no open issues to group or merge.
   - game info and the transmog-set reader come first, since the merge, the Album and Here all depend on them;
   - release 2 issues are blocked until release 1 is in players' hands.
 - See ADR-021 (set sources and the covers rule) and the glossary's "Transmog set" and "Scan set".
+
+---
+
+## ADR References
+
+* ADR-021: Sets come from Blizzard's transmog sets and GAH's item scan, and a transmog set replaces a scan set it covers (`docs/adr/ADR-021-sets-from-transmog-sets-and-gah-scan.md`)
+* ADR-022: Game info lives in Core, and the community files stop at load on Retail (`docs/adr/ADR-022-game-info-in-core-community-files-stop-on-retail.md`)
+* ADR-023: "Covers" compares looks only, and transmog-set pieces are checked by source (`docs/adr/ADR-023-covers-compares-looks-and-transmog-pieces-go-by-source.md`)
+* ADR-024: The set build pauses by time spent, and work that needs the sets waits for it (`docs/adr/ADR-024-set-build-pauses-by-time-and-callers-wait.md`)
+* ADR-025: The free roll waits for a finished item scan and records which one it used (`docs/adr/ADR-025-free-roll-waits-for-a-finished-scan.md`)
+* ADR-026: On Retail the community's data is kept per realm, under the group's lowest realm name (`docs/adr/ADR-026-community-data-per-realm-under-the-lowest-connected-realm-name.md`)
+* ADR-027: On Retail every community name is "Name-Realm", made in one place (`docs/adr/ADR-027-retail-names-carry-their-realm-everywhere.md`)
+* ADR-028: Retail's daily picks come from a frozen list of 92 zones, hashed with the realm key (`docs/adr/ADR-028-retail-daily-picks-from-a-frozen-named-zone-list-by-realm-key.md`)
+* ADR-009 (amended): Here's world drops on Retail follow the character's level, held to the zone's range (`docs/adr/ADR-009-here-page-matches-source-paths-and-world-drop-levels.md`)
