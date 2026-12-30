@@ -1,6 +1,6 @@
 # Issue #54: Card numbers from level, armour and edition, with sorting and filters
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 002
