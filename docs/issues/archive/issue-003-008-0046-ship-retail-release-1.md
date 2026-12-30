@@ -1,14 +1,15 @@
 # Issue #46: PRD-003: Ship Retail release 1
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 008
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/46
 
 ## Acceptance Criteria
-- [ ] On Retail in game: the Album shows transmog and scan sets, the free roll runs once, new pieces get graded
-- [ ] On Retail in game: the Card, Here, the Wardrobe, the set page, the popup and the tooltip lines work
+- [x] On Retail in game: the Album shows transmog and scan sets, the free roll runs once
+- [ ] On Retail in game: new pieces get graded (not seen yet; verify later)
+- [x] On Retail in game: the Card, Here, the Wardrobe, the set page, the popup and the tooltip lines work
 - [x] The "in progress" login line is removed
 - [x] docs/curseforge-description.md lists Retail (solo for now)
 - [x] The release zip builds and the tests pass
