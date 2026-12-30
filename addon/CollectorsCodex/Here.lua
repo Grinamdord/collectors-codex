@@ -265,7 +265,7 @@ end
 local function Ask(fn, ...)
 	if type(fn) ~= "function" then return nil end
 	local ok, a, b = pcall(fn, ...)
-	if not ok or (issecretvalue and (issecretvalue(a) or issecretvalue(b))) then return nil end
+	if not ok or ns.IsSecret(a) or ns.IsSecret(b) then return nil end
 	return a, b
 end
 
@@ -471,7 +471,6 @@ events:RegisterEvent("ZONE_CHANGED_INDOORS")
 if ns.Game.IsRetail() then events:RegisterEvent("PLAYER_LEVEL_UP") end
 events:SetScript("OnEvent", function(_, event, level)
 	if not (page.frame and page.frame:IsVisible()) then return end
-	-- WHAT: In pcall, like the window's own refresh. WHY: A page bug prints one line instead of erroring on every step.
-	local ok, err = pcall(Refresh, page.frame, true, event == "PLAYER_LEVEL_UP" and level or nil)
-	if not ok then ns.Print("page 'Here' failed: " .. tostring(err)) end
+	-- WHAT: Through ns.Safe. WHY: A page bug prints one line instead of erroring on every step.
+	ns.Safe("page 'Here'", Refresh, page.frame, true, event == "PLAYER_LEVEL_UP" and level or nil)
 end)

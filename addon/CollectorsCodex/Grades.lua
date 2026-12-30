@@ -253,7 +253,7 @@ function Grades.FreeRoll(cat, scannedAt)
 	local at, n = ns.InitDB().created, 0
 	for _, s in ipairs(cat.sets or {}) do
 		for _, p in ipairs(s.pieces or {}) do
-			if p.ap ~= nil and (p.k == 2 or p.k == 1) and not d.pieces[p.id] then
+			if p.ap ~= nil and ns.SetCatalogue.IsCollected(p, "looks") and not d.pieces[p.id] then
 				d.pieces[p.id] = Grades.Keep(nil, Grades.Roll(d.account, p.id, "free", at))
 				n = n + 1
 			end

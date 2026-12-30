@@ -19,10 +19,8 @@ Page.back = { id = "card", title = "Card" }
 -- WHAT: Opens Settings, remembering the page it was opened from; from Settings itself it goes back to that page.
 -- WHY:  The gear is in the title bar on every page, so a second click works as "close Settings" (story 5).
 function Page.Open()
-	local id, title
-	if ns.CurrentPage then id, title = ns.CurrentPage() end
-	if id == "settings" then ns.ShowPage(Page.back.id); return end
-	if id then Page.back = { id = id, title = title } end
+	if ns.CurrentPage and ns.CurrentPage() == "settings" then ns.ShowPage(Page.back.id); return end
+	Page.back = ns.BackPage("settings", Page.back)
 	ns.OpenPage("settings")
 end
 

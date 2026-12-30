@@ -33,7 +33,7 @@ handler(frame, "ADDON_LOADED", "SomeOtherAddon")
 check("other addon's load ignored", CollectorsCodexDB == nil)
 handler(frame, "ADDON_LOADED", "CollectorsCodex")
 check("saved data created", type(CollectorsCodexDB) == "table" and CollectorsCodexDB.created == 5000
-	and type(CollectorsCodexDB.window) == "table" and CollectorsCodexDB.version == "0.3.0")
+	and CollectorsCodexDB.version == "0.3.0")
 check("stops listening after its load", registered.ADDON_LOADED == nil)
 
 -- WHAT: After a /reload the game hands back the saved table; nothing in it is reset.
@@ -211,6 +211,22 @@ GetServerTime = nil
 check("server time falls back to the clock", ns.ServerNow() == now)
 check("key count", ns.Count({ a = 1, b = 2, [5] = 3 }) == 3 and ns.Count(nil) == 0)
 check("class-coloured name", ns.ClassName("Ann", "ff0000") == "|cffff0000Ann|r" and ns.ClassName("Ann", nil) == "Ann")
+-- WHAT: The one secret-value check (PRD-003 story 40). WHY: Every file that reads game values relies on it.
+check("nothing is secret without the game's call", ns.IsSecret("x") == false and ns.IsSecret(nil) == false)
+issecretvalue = function(v) return v == "x" end
+check("secret when the game says so", ns.IsSecret("x") == true and ns.IsSecret("y") == false)
+issecretvalue = nil
+-- WHAT: The back button's page: the page on screen, never the page itself, and what a closed window gives.
+local hadCurrent, was, album = ns.CurrentPage, { id = "here", title = "Here" }, { id = "album", title = "Album" }
+ns.CurrentPage = nil
+check("back page without a window keeps the last one", ns.BackPage("set", was) == was)
+ns.CurrentPage = function() return "card", "Card" end
+local to = ns.BackPage("set", was, album)
+check("back page is the page on screen", to.id == "card" and to.title == "Card")
+check("back page is never the page itself", ns.BackPage("card", was, album) == was)
+ns.CurrentPage = function() return nil end
+check("back page with the window closed", ns.BackPage("set", was, album) == album and ns.BackPage("set", was) == was)
+ns.CurrentPage = hadCurrent
 -- WHAT: The ticker (#32): runs only once the interval has passed, then starts counting again; a function interval is
 --       read each time.
 local ticked, f = 0, Test.Frame()

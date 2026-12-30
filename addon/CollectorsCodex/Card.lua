@@ -127,11 +127,16 @@ end
 --       box would refuse or mangle the line.
 local function Plain(text) return (tostring(text):gsub("|", "/")) end
 
+-- WHAT: "1 set finished" or "16 sets finished", and "1 piece graded" or "246 pieces graded".
+-- WHY:  The own card, its chat line and another player's card (CardView.lua) use the same words.
+function Card.SetsText(n) return n == 1 and "1 set finished" or (n .. " sets finished") end
+function Card.PiecesText(n) return n == 1 and "1 piece graded" or (n .. " pieces graded") end
+
 -- WHAT: The plain-text chat line: "[Collector's Codex] Rank 5 Curator, 451 pts, 16 sets finished (9 Silver,
 --       7 Bronze). Best: <set> Silver 72, <set> Silver 68", with as many best sets as fit in 255 characters.
 -- WHY:  PRD story 9: share the card without special links. The line is cut at a whole set, never mid-name.
 function Card.ChatLine(rank, score, summary, best)
-	local sets = summary.finished == 1 and "1 set finished" or (summary.finished .. " sets finished")
+	local sets = Card.SetsText(summary.finished)
 	local eds = Card.EditionText(summary.editions)
 	local line = "[Collector's Codex] Rank " .. rank.rank .. " " .. rank.title .. ", " .. score .. " pts, " .. sets
 		.. (eds ~= "" and (" (" .. eds .. ")") or "") .. "."
@@ -164,8 +169,7 @@ function Card.Header(m)
 	local nextText = r.nextTitle and (r.toNext .. " to " .. r.nextTitle) or "top rank"
 	local s = m.summary
 	local eds = Card.EditionText(s.editions)
-	local sets = s.finished == 1 and "1 set finished" or (s.finished .. " sets finished")
-	local pieces = s.pieces == 1 and "1 piece graded" or (s.pieces .. " pieces graded")
+	local sets, pieces = Card.SetsText(s.finished), Card.PiecesText(s.pieces)
 	return {
 		title = "Rank " .. r.rank .. DOT .. r.title,
 		score = m.score .. " points" .. DOT .. nextText,
@@ -333,7 +337,7 @@ local function FillBest(b, e)
 	b.name:SetText(e.set.name)
 	b.name:SetTextColor(c[1], c[2], c[3])
 	b.grade:SetText(e.edition .. DOT .. e.grade .. (e.mw > 0 and (DOT .. e.mw .. " Masterwork") or ""))
-	for _, edge in ipairs(b.edges) do edge:SetColorTexture(c[1], c[2], c[3], 1) end
+	ns.UI.Paint(b.edges, c)
 	b:Show()
 end
 

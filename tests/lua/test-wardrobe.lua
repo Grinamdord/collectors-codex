@@ -39,12 +39,12 @@ local function names(list) local t = {}; for i, s in ipairs(list) do t[i] = s.na
 -- WHAT: Pure parts.
 local cat = A.Data(true)
 local all = { armor = "all", level = "all", show = "all", sort = "name" }
-check("the list: every set, sorted by name", names(W.List(cat.sets, all)) == "Archer's,Disciple's", names(W.List(cat.sets, all)))
-check("the list uses the Album's armour filter", names(W.List(cat.sets, { armor = "Cloth", level = "all", show = "all", sort = "name" })) == "Disciple's")
-check("the list uses the Album's level groups", names(W.List(cat.sets, { armor = "all", level = 1, show = "all", sort = "name" })) == "Disciple's")
-check("the list searches piece names", names(W.List(cat.sets, all, nil, "JERKIN")) == "Archer's")
-check("the list sorts as asked", names(W.List(cat.sets, { armor = "all", level = "all", show = "all", sort = "complete" })) == "Archer's,Disciple's")
-local list = W.List(cat.sets, all)
+check("the list: every set, sorted by name", names(A.List(cat.sets, all)) == "Archer's,Disciple's", names(A.List(cat.sets, all)))
+check("the list uses the Album's armour filter", names(A.List(cat.sets, { armor = "Cloth", level = "all", show = "all", sort = "name" })) == "Disciple's")
+check("the list uses the Album's level groups", names(A.List(cat.sets, { armor = "all", level = 1, show = "all", sort = "name" })) == "Disciple's")
+check("the list searches piece names", names(A.List(cat.sets, all, nil, "JERKIN")) == "Archer's")
+check("the list sorts as asked", names(A.List(cat.sets, { armor = "all", level = "all", show = "all", sort = "complete" })) == "Archer's,Disciple's")
+local list = A.List(cat.sets, all)
 local s, i = W.Pick(list, list[2].key)
 check("pick keeps the chosen set", s == list[2] and i == 2)
 s, i = W.Pick(list, "gone")

@@ -87,8 +87,7 @@ function View.When(t) return (Date and t) and Date("%Y-%m-%d %H:%M", t) or "?" e
 --       graded · 7 alts". WHY: Another player's rank table may differ, so their title and score are shown as sent.
 function View.Header(c)
 	local eds = ns.Card.EditionText(c.editions)
-	local sets = c.finished == 1 and "1 set finished" or (c.finished .. " sets finished")
-	local pieces = c.pieces == 1 and "1 piece graded" or (c.pieces .. " pieces graded")
+	local sets, pieces = ns.Card.SetsText(c.finished), ns.Card.PiecesText(c.pieces)
 	local alts = c.alts == 1 and "1 alt" or (c.alts .. " alts")
 	return {
 		title = "Rank " .. c.rank .. DOT .. c.title,
@@ -140,7 +139,7 @@ function View.MenuName(context)
 	if type(context) ~= "table" then return nil end
 	if context.unit and GetUnitName then
 		local n = GetUnitName(context.unit, true)
-		if type(n) == "string" and not (issecretvalue and issecretvalue(n)) then return ns.Comms.Qualify(n) end
+		if type(n) == "string" and not ns.IsSecret(n) then return ns.Comms.Qualify(n) end
 	end
 	return ns.Comms.Qualify(context.name, context.server)
 end
@@ -245,9 +244,7 @@ function View.Open(name)
 	local st = { name = full, key = full:lower(), status = "asking" }
 	View.state = st
 	-- WHAT: Remember the page the viewer was opened from. WHY: Its back button returns there.
-	local id, title
-	if ns.CurrentPage then id, title = ns.CurrentPage() end
-	if id and id ~= "viewcard" then View.back = { id = id, title = title } end
+	View.back = ns.BackPage("viewcard", View.back)
 	if not Comms or not Comms.IsOn() then
 		st.status = "off"
 	elseif Comms.Send(full, "Q", "card") then

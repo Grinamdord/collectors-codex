@@ -86,7 +86,7 @@ function Toast.Panel(changes)
 		more = #changes - #rows }
 end
 
--- WHAT: The chat lines for finished sets. WHY: The panel fades; the chat line stays so a completion can be looked up.
+-- WHAT: The chat lines for finished sets. WHY: The panel is gone once closed; the chat line stays so a completion can be looked up.
 function Toast.ChatLines(changes)
 	local out = {}
 	for _, c in ipairs(changes) do if c.finished then out[#out + 1] = "Set complete: " .. c.set.name end end
@@ -188,10 +188,10 @@ local function ShowPanel(changes)
 	-- WHAT: Gold box for a completion, dark otherwise.
 	if p.complete then
 		panel.bg:SetColorTexture(0.2, 0.15, 0.05, 0.95)
-		for _, e in ipairs(panel.edges) do e:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) end
+		ns.UI.Paint(panel.edges, GOLD)
 	else
 		panel.bg:SetColorTexture(0.08, 0.08, 0.08, 0.92)
-		for _, e in ipairs(panel.edges) do e:SetColorTexture(0.32, 0.30, 0.26, 1) end
+		ns.UI.Paint(panel.edges, { 0.32, 0.30, 0.26 })
 	end
 	for i, r in ipairs(panel.rows) do
 		local c = p.rows[i]

@@ -117,7 +117,7 @@ function Records.HeldText(held, maxLen)
 		if i > 1 and #line + #part + #tail > maxLen then break end
 		line, shown = line .. part, i
 	end
-	-- WHAT: Names that didn't fit, as a count. WHY: The full list stays on the Records page.
+	-- WHAT: Names that didn't fit, as a count. WHY: The line stays one line long and still says how many there are.
 	if shown < #held then line = line .. ", +" .. (#held - shown) .. " more" end
 	return line
 end

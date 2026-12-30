@@ -206,7 +206,7 @@ end
 local function AddLine(tooltip, data)
 	local id = type(data) == "table" and data.id
 	-- WHAT: Values the 12.x client marks as secret can't be read. WHY: PRD: secret values are ignored.
-	if issecretvalue and issecretvalue(id) then return end
+	if ns.IsSecret(id) then return end
 	if type(id) ~= "number" then return end
 	local line = Luck.TooltipLine(id)
 	if line then tooltip:AddLine(line, 1, 0.82, 0) end

@@ -80,6 +80,12 @@ function Album.HighestLevel(alts, playerLevel)
 	return top
 end
 
+-- WHAT: The highest level known now: GAH's saved alts and the character logged in. WHY: The Album and the Wardrobe need the
+--       same number for "Within reach".
+function Album.Highest()
+	return Album.HighestLevel(ns.GahBridge.Alts(), UnitLevel and UnitLevel("player") or nil)
+end
+
 -- WHAT: The highest set level counted as within reach, or nil when no character level is known.
 -- WHY:  nil makes "Within reach" show everything, so a missing GAH roster never empties the Album.
 function Album.ReachLevel(highest)
@@ -869,6 +875,17 @@ local function Build(frame)
 	for i = 1, POOL_ROWS * COLS do frame.tiles[i] = NewTile(frame.content) end
 end
 
+-- WHAT: The sets to list under the saved choices `a` (armor, level, show, sort, expansion), `reach` (from ReachLevel) and
+--       a page's search text; also returns the expansion choices (nil hides the control) and the one in force.
+-- WHY:  The Wardrobe lists its sets with this too, so "same filters as the Album" holds exactly.
+function Album.List(sets, a, reach, search)
+	local choices = Album.Expansions(sets)
+	local expansion = Album.ExpansionChoice(a.expansion, choices)
+	local list = Album.Filter(sets, { armor = a.armor, level = a.level, show = a.show, reach = reach, search = search,
+		expansion = expansion })
+	return Album.Sort(list, a.sort), choices, expansion
+end
+
 -- WHAT: Fills the page: current sets, filtered and sorted by the saved choices. WHY: Called each time it is shown.
 local function Refresh(frame)
 	local a = Album.Settings()
@@ -877,8 +894,7 @@ local function Refresh(frame)
 	end
 	for _, b in ipairs(frame.groups) do Select(b, b.value == a.level) end
 	frame.sort:SetText(Album.Label("sort", a.sort))
-	-- WHAT: The highest character level: GAH's saved alts and the one logged in now.
-	local highest = Album.HighestLevel(ns.GahBridge.Alts(), UnitLevel and UnitLevel("player") or nil)
+	local highest = Album.Highest()
 	local reach = Album.ReachLevel(highest)
 	frame.zones:SetText(Album.ZoneLine(a.level, highest))
 	local cat, why = Album.Data(frame.filterOnly)
@@ -902,11 +918,8 @@ local function Refresh(frame)
 		b.right:SetText(n[1] .. "/" .. n[2])
 	end
 	frame.sideCount:SetText(counts.all[1] .. " finished")
-	local choices = Album.Expansions(cat.sets)
-	local expansion = Album.ExpansionChoice(a.expansion, choices)
+	local list, choices, expansion = Album.List(cat.sets, a, reach, frame.searchText)
 	FillExpansionChips(frame, choices, expansion)
-	local list = Album.Sort(Album.Filter(cat.sets, { armor = a.armor, level = a.level, show = a.show, reach = reach,
-		expansion = expansion, search = frame.searchText }), a.sort)
 	frame.list = list
 	frame.summary:SetText(Album.Summary(list, cat.sets))
 	frame.content:SetHeight(math.max(1, math.ceil(#list / COLS) * ROW_H))

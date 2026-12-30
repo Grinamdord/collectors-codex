@@ -105,13 +105,9 @@ SetPage.back = { id = "album", title = "Album" }
 
 -- WHAT: Opens the window on one set's page, remembering the page it was opened from for the back button.
 -- WHY:  Called by Album tiles, the Card's best sets, the Here page and the set-progress popup; "< Here" should lead
---       back to Here, not the Album. From the popup (window closed) or from the set page itself, it goes to the Album.
+--       back to Here, not the Album. From the popup (window closed) it goes to the Album.
 function ns.ShowSet(key)
-	-- WHAT: Two plain assignments, not `a and f()`. WHY: `and` keeps only f's first result, which dropped the title.
-	local id, title
-	if ns.CurrentPage then id, title = ns.CurrentPage() end
-	if id and id ~= "set" then SetPage.back = { id = id, title = title }
-	elseif not id then SetPage.back = { id = "album", title = "Album" } end
+	SetPage.back = ns.BackPage("set", SetPage.back, { id = "album", title = "Album" })
 	SetPage.key = key
 	ns.OpenPage("set")
 end

@@ -7,9 +7,9 @@ local Tmog = {}
 ns.TransmogSets = Tmog
 
 -- WHAT: `v` when it is a plain value of type `kind`, else nil. WHY: PRD-003 story 40: a 12.x secret value is never
---       read, compared or kept; asking issecretvalue first avoids touching one.
+--       read, compared or kept; asking ns.IsSecret first avoids touching one.
 local function Plain(v, kind)
-	if issecretvalue and issecretvalue(v) then return nil end
+	if ns.IsSecret(v) then return nil end
 	return type(v) == kind and v or nil
 end
 

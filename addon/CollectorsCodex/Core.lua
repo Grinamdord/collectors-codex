@@ -15,6 +15,10 @@ function ns.Print(text)
 	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd4a017Collector's Codex|r: " .. tostring(text)) end
 end
 
+-- WHAT: True for a value the 12.x client marks secret. WHY: PRD-003 story 40: such a value must never be read, compared or
+--       kept, so every file asks this first. issecretvalue only exists on 12.x clients; without it nothing is secret.
+function ns.IsSecret(v) return type(issecretvalue) == "function" and issecretvalue(v) and true or false end
+
 -- ---------------------------------------------------------------------------------------------
 -- Game info (PRD-003 #40): which game this is, its max level, and what the Codex runs there
 -- ---------------------------------------------------------------------------------------------
@@ -61,19 +65,19 @@ local MAX_EXPANSION = 99
 
 -- WHAT: The expansion number an item comes from, or nil when the game hasn't loaded the item or doesn't say.
 -- WHY:  PRD-003 #43: the Album's expansion filter. It's the 15th result of the game's item info, so the 16th of pcall's;
---       pcall and the issecretvalue check keep an error or a 12.x secret value out (PRD-003 story 40).
+--       pcall and ns.IsSecret keep an error or a 12.x secret value out (PRD-003 story 40).
 function ns.Game.ItemExpansion(itemID)
 	local info = C_Item and C_Item.GetItemInfo or GetItemInfo
 	if not info or not itemID then return nil end
 	local id = (select(16, pcall(info, itemID)))
-	if issecretvalue and issecretvalue(id) then return nil end
+	if ns.IsSecret(id) then return nil end
 	return type(id) == "number" and id >= 0 and id <= MAX_EXPANSION and id or nil
 end
 
--- WHAT: The value when it's a usable realm name, else nil. WHY: The issecretvalue check comes first, since a 12.x
+-- WHAT: The value when it's a usable realm name, else nil. WHY: The secret-value check comes first, since a 12.x
 --       secret value can't be compared (PRD-003 story 40).
 local function RealmName(name)
-	if issecretvalue and issecretvalue(name) then return nil end
+	if ns.IsSecret(name) then return nil end
 	return type(name) == "string" and name ~= "" and name or nil
 end
 
@@ -96,7 +100,7 @@ function ns.Game.Realms()
 	local ok, list = false, nil
 	if call then ok, list = pcall(call) end
 	-- WHAT: A secret list is skipped before its type is used. WHY: Reading into one would error.
-	if ok and not (issecretvalue and issecretvalue(list)) and type(list) == "table" then
+	if ok and not ns.IsSecret(list) and type(list) == "table" then
 		for _, entry in ipairs(list) do
 			local name = RealmName(entry)
 			if name and not seen[name] then seen[name] = true; realms[#realms + 1] = name end
@@ -132,11 +136,9 @@ local function FindCall(path)
 end
 
 -- WHAT: True when a value, or a value up to two tables down, is one of 12.x's secret values.
--- WHY:  PRD-003 story 40: the Codex must not read or keep secret values. issecretvalue only exists on 12.x clients;
---       where it's missing nothing is secret.
+-- WHY:  PRD-003 story 40: the Codex must not read or keep secret values, also inside a result's tables.
 local function HasSecret(value, depth)
-	if type(issecretvalue) ~= "function" then return false end
-	if issecretvalue(value) then return true end
+	if ns.IsSecret(value) then return true end
 	if type(value) == "table" and (depth or 0) < 2 then
 		for k, v in pairs(value) do
 			if HasSecret(k, (depth or 0) + 1) or HasSecret(v, (depth or 0) + 1) then return true end
@@ -448,9 +450,6 @@ function ns.InitDB()
 	local db = CollectorsCodexDB
 	-- WHAT: When the Codex first ran on this account. WHY: Never overwritten; later issues use it for the free roll.
 	db.created = db.created or time()
-	-- WHAT: Window settings. WHY: Kept for later window options; since #6 the last page is no longer saved (the window
-	--       opens on the Card each session), and an old saved `page` value is simply left unused.
-	db.window = db.window or {}
 	-- WHAT: Set settings; minPieces = the fewest pieces a named set needs (default 3).
 	-- WHY:  PRD-001 story 24: a setting. The owner reviewed the named 3-piece sets and included them all (#16).
 	db.sets = db.sets or {}
@@ -487,7 +486,19 @@ function ns.RealmDB()
 	return db.realms[key]
 end
 
--- WHAT: Opens or closes the Codex window. WHY: One entry point for the slash command and the AddOns menu.
+-- WHAT: The page a back button should return to, as { id, title }: the page on screen; the one already remembered (`back`)
+--       when that is `own` itself; and with the window closed `closed`, or `back` when that isn't given.
+-- WHY:  The set page, the card viewer and Settings all open from other pages. Opening one again from itself must not
+--       make its back button lead to itself.
+function ns.BackPage(own, back, closed)
+	-- WHAT: Two plain assignments, not `a and f()`. WHY: `and` keeps only f's first result, which dropped the title.
+	local id, title
+	if ns.CurrentPage then id, title = ns.CurrentPage() end
+	if not id then return closed or back end
+	if id == own then return back end
+	return { id = id, title = title }
+end
+
 -- WHAT: Returns `mod` when an addon file has loaded it; otherwise prints that the file is missing and returns nil.
 -- WHY:  A file added since the last full restart isn't loaded by /reload (#27); every command says so the same way.
 local function Need(mod, what)
@@ -497,6 +508,7 @@ end
 -- WHAT: Shared with the window's gear button. WHY: Settings.lua is a new file; the gear explains it the same way.
 ns.Need = Need
 
+-- WHAT: Opens or closes the Codex window. WHY: One entry point for the slash command and the AddOns menu.
 local function Toggle()
 	-- WHAT: ns.ToggleWindow is defined by Window.lua. WHY: Guarded so a missing file reports itself instead of erroring.
 	if Need(ns.ToggleWindow, "window") then ns.ToggleWindow() end

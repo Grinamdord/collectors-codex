@@ -146,7 +146,7 @@ local unpack = unpack or table.unpack
 local function Key(name) return name and name:lower() or nil end
 
 -- WHAT: True for a value the game marks secret. WHY: PRD-001: secret values are ignored, never read or compared.
-local function Secret(v) return issecretvalue and issecretvalue(v) and true or false end
+local Secret = ns.IsSecret
 
 -- WHAT: Prints a line in test mode only.
 local function Debug(text) if Comms.test then ns.Print("commtest: " .. text) end end

@@ -225,7 +225,7 @@ end
 -- WHY:  QUEST_LOOT_RECEIVED can arrive after the chat line (#2), and the grade must hash the moment obtained.
 local function OnLootLine(msg)
 	-- WHAT: Values the 12.x client marks as secret can't be read. WHY: PRD: secret values are ignored.
-	if issecretvalue and issecretvalue(msg) then return end
+	if ns.IsSecret(msg) then return end
 	local kind, id, link = Tracker.Parse(msg)
 	if not kind then return end
 	local t, at = GetTime(), time()

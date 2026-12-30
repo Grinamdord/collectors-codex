@@ -12,15 +12,6 @@ ns.Wardrobe = Wardrobe
 -- Pure parts (tested without the game)
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The sets to list: the Album's filter and sort with its saved choices `a` (armor, level, show, sort), `reach`
---       (Album.ReachLevel), this page's search text and the expansion in force (Album.ExpansionChoice; nil means all).
--- WHY:  The same function and the same saved choices as the Album, so "same filters as the Album" holds exactly.
-function Wardrobe.List(sets, a, reach, search, expansion)
-	local list = ns.Album.Filter(sets or {}, { armor = a.armor, level = a.level, show = a.show, reach = reach, search = search,
-		expansion = expansion })
-	return ns.Album.Sort(list, a.sort)
-end
-
 -- WHAT: The chosen set and its place in `list`: the set with `key` if still listed, else the first; nil when empty.
 -- WHY:  A filter change can hide the chosen set; the model then shows the first listed set instead of nothing.
 function Wardrobe.Pick(list, key)
@@ -371,11 +362,9 @@ local function Refresh(frame)
 		return
 	end
 	frame.mode = cat.mode
-	local highest = ns.Album.HighestLevel(ns.GahBridge.Alts(), UnitLevel and UnitLevel("player") or nil)
-	local choices = ns.Album.Expansions(cat.sets)
-	local expansion = ns.Album.ExpansionChoice(a.expansion, choices)
+	-- WHAT: The Album's own list with this page's search text. WHY: The two pages share filters and saved choices.
+	local list, choices, expansion = ns.Album.List(cat.sets, a, ns.Album.ReachLevel(ns.Album.Highest()), frame.searchText)
 	FillExpansion(frame, choices, expansion)
-	local list = Wardrobe.List(cat.sets, a, ns.Album.ReachLevel(highest), frame.searchText, expansion)
 	frame.list = list
 	frame.summary:SetText(ns.Album.Summary(list, cat.sets))
 	frame.content:SetHeight(math.max(1, #list * ROW_H))
