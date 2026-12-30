@@ -1,6 +1,6 @@
 # Issue #48: PRD-003: Community on in Retail, with realm-qualified names
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 010
@@ -46,3 +46,6 @@ Blockers: ADR-026 asks for the realm key to be checked in game before #48 relies
 (2026-12-29 20:09) has no realm key, so that check is still open.
 Verified in game by the owner (2026-12-29): all checks passed on Retail (realm key line, channel join, own card by full
 name, Community tab, hunt notice, Card lines) and Forever (Card and Community tabs as before).
+
+### 2026-12-29 — Closed
+Still open: the two-player check on Retail.
