@@ -1,6 +1,6 @@
 # Issue #49: PRD-003: Retail daily Commission and hot zone
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 011
