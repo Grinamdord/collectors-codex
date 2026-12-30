@@ -1,6 +1,6 @@
 # Issue #50: PRD-003: Ship Retail release 2
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-003](docs/prd/PRD-003-retail-support.md)
 **PRD Issue #:** 012
