@@ -18,7 +18,8 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 # WHAT: The version comes from the .toc's "## Version:" line.
-# WHY:  One place to bump; the zip name and the in-game version always agree.
+# WHY:  The zip is named after the version the game reads. Core.lua's ns.VERSION is a second copy to raise with it;
+#       tests/run-all.js fails when the two differ (incident-007).
 $verLine = Select-String -Path $tocPath -Pattern '^## Version:\s*(\S+)' | Select-Object -First 1
 if (-not $verLine) { throw 'No "## Version:" line in the .toc.' }
 $version = $verLine.Matches[0].Groups[1].Value
