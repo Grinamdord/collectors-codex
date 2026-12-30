@@ -1,7 +1,7 @@
 <#
   WHAT: Builds dist/CollectorsCodex-<version>.zip, the addon folder as it goes into Interface\AddOns (upload this to
         CurseForge and attach it to the GitHub release).
-  WHY:  The zip is built from an explicit list (the .toc, every file the .toc loads, the icon and the LICENSE), never
+  WHY:  The zip is built from an explicit list (the .toc, every file the .toc loads, the icon, the card pictures and the LICENSE), never
         "everything in the folder", so nothing private or half-finished can slip into a release. A final check opens
         the zip and fails the build if anything outside that list got in.
   Usage: powershell -ExecutionPolicy Bypass -File tools\build-release.ps1
@@ -32,6 +32,13 @@ if ($tocFiles.Count -eq 0) { throw 'The .toc lists no .lua files.' }
 # WHAT: The full list of files in the addon folder that ship: the .toc, its code files and the icon.
 # WHY:  The .toc's IconTexture points at media/icon; without it the AddOns list shows a blank icon.
 $addonFiles = @('CollectorsCodex.toc') + $tocFiles + @('media\icon.tga')
+
+# WHAT: The Cards tab's pictures: every tracked file in media/cards.
+# WHY:  Only files known to git, so a half-finished painting lying in the folder can't ship. The tests check that each
+#       picture the code asks for is there and none is spare; here an empty list stops the build.
+$cardArt = @(git -C $root ls-files 'addon/CollectorsCodex/media/cards' | ForEach-Object { ($_ -replace '^addon/CollectorsCodex/', '') -replace '/', '\' })
+if ($cardArt.Count -eq 0) { throw 'No card pictures in git (media/cards).' }
+$addonFiles += $cardArt
 
 # WHAT: Warns about tracked addon files that won't ship.
 # WHY:  A file in the addon folder that the .toc doesn't load is probably a mistake (forgotten in the .toc).

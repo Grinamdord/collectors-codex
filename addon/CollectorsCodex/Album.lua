@@ -380,7 +380,7 @@ local function RunWaiting()
 end
 
 -- WHAT: Pages that show sets. WHY: Only these are redrawn when a build ends; others have nothing new to show.
-local SET_PAGES = { album = true, here = true, wardrobe = true, card = true, set = true }
+local SET_PAGES = { album = true, here = true, wardrobe = true, card = true, cards = true, set = true }
 
 -- WHAT: After a build ends: redraws the open page if it was showing "Building sets", then starts the waiting work.
 -- WHY:  A build that ended within the call that asked for it needs no redraw: that page gets its sets right away.

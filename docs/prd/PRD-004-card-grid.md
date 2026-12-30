@@ -272,7 +272,7 @@ These go into the glossary when the first issue that uses them is done.
 
 | Status | # | Issue | Description | Blocked by |
 |--------|---|-------|-------------|------------|
-| ⬜ | 001 | [#0053](https://github.com/Grinamdord/collectors-codex/issues/53) | Cards tab shows my finished sets as painted cards | — |
+| ✅ | 001 | [#0053](https://github.com/Grinamdord/collectors-codex/issues/53) | Cards tab shows my finished sets as painted cards | — |
 | ⬜ | 002 | [#0054](https://github.com/Grinamdord/collectors-codex/issues/54) | Card numbers from level, armour and edition, with sorting and filters | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 003 | [#0055](https://github.com/Grinamdord/collectors-codex/issues/55) | Shared people and paintings for all other sets | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 004 | [#0056](https://github.com/Grinamdord/collectors-codex/issues/56) | New card message, closest sets, and a setting to silence it | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |

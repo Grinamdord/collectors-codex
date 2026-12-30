@@ -16,7 +16,7 @@ for _, f in ipairs({ "GahBridge.lua", "AttBridge.lua", "SetCatalogue.lua", "Tran
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
-for _, f in ipairs({ "Card.lua", "SetPage.lua", "Here.lua", "Wardrobe.lua" }) do
+for _, f in ipairs({ "Card.lua", "SetPage.lua", "People.lua", "Cards.lua", "Here.lua", "Wardrobe.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 local A = ns.Album
@@ -123,8 +123,8 @@ function GetRealZoneText() return "Westfall" end
 db.album = { v = 2, level = "all" }
 ns.SetPage.key = "set:2"
 -- WHAT: Where each page shows its text while there are no sets.
-local TEXT = { album = "summary", wardrobe = "summary", here = "levels", card = "message", set = "name" }
-for _, id in ipairs({ "album", "wardrobe", "here", "card", "set" }) do
+local TEXT = { album = "summary", wardrobe = "summary", here = "levels", card = "message", cards = "message", set = "name" }
+for _, id in ipairs({ "album", "wardrobe", "here", "card", "cards", "set" }) do
 	A.ClearCache()
 	open, redraws = id, 0
 	local f = Draw(id)

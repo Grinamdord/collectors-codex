@@ -60,6 +60,18 @@ A set's tier by set grade: Bronze, Silver, Gold or Masterwork.
 
 ---
 
+## Set card
+
+The card a finished set of five or more items gives. It shows a person wearing the set, and its frame shows the edition. Not the Collector's Card. See also: Person, Edition.
+
+---
+
+## Person
+
+Who a set card shows: a role ("The Pig Herder"), a short line and a painting. A person belongs to one set and never has a personal name. See also: Set card.
+
+---
+
 ## Collector's Card
 
 One card per account. It shows the rank and title, alts, best sets, streak, Commission and season standing, and other Codex users can view it.

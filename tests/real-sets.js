@@ -213,6 +213,25 @@ for (const mode of ['looks', 'items']) {
 		`${n} graded, ${want} collected, ${missing} missing, ${extra} extra`);
 	check('free roll runs only once', again === 'nil');
 }
+// WHAT: The cards (#53) on the real sets: how many finished sets give one, how many have no person yet, and that every
+//       person belongs to a set of this game that is big enough. Prints the counts.
+// WHY:  A mistyped set key would never show its painting, and nothing in the game would say so.
+{
+	const script = `
+		local ns = NS()
+		for _, f in ipairs({ "SetCatalogue.lua", "People.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
+		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
+		local size, cards, bare, bad = {}, 0, 0, {}
+		for _, s in ipairs(cat.sets) do
+			size[s.key] = #s.pieces
+			if ns.People.GivesCard(s) then cards = cards + 1; if not ns.People.Of(s) then bare = bare + 1 end end
+		end
+		for key in pairs(ns.People.LIST) do if (size[key] or 0) < ns.People.MIN_ITEMS then bad[#bad + 1] = key end end
+		return cards .. "|" .. bare .. "|" .. table.concat(bad, ", ")`;
+	const [cards, bare, bad] = runLua(script).split('|');
+	console.log(`card people: ${cards} cards from finished sets, ${bare} without a person yet`);
+	check('every person on a card belongs to a real set of five or more items', bad === '', bad);
+}
 // WHAT: The build paused at every 50th step (#45) against the one-frame build, on the real items: every field of every
 //       set and piece. WHY: Players get the split build, and the comparison with sets.js above only covers the other one.
 //       Every 50th gives well over 1,000 stops; stopping at all 90,000 steps takes fengari minutes and shows no more.

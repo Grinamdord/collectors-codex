@@ -24,7 +24,7 @@ const LUA_TESTS = {
 	'test-comms.lua': 'Comms.lua', 'test-cardview.lua': 'CardView.lua',
 	'test-records.lua': 'Records.lua', 'test-calendar.lua': 'Calendar.lua', 'test-community.lua': 'Community.lua', 'test-season.lua': 'Season.lua',
 	'test-settings.lua': 'Settings.lua', 'test-transmogsets.lua': 'TransmogSets.lua', 'test-retail.lua': 'Community.lua',
-	'test-setbuild.lua': 'Album.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
+	'test-setbuild.lua': 'Album.lua', 'test-cards.lua': 'Cards.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").
@@ -34,6 +34,24 @@ const ALLOWED_GLOBALS = {
 };
 
 const results = [];
+// WHAT: Every picture the Cards tab can ask for exists, as a JPEG or PNG whose sides are powers of two, and none is spare.
+// WHY:  The game shows a missing or odd-sized picture as a green square and says nothing (PRD-004 #53).
+{
+	const dir = path.join(ADDON, 'media', 'cards'), have = fs.readdirSync(dir), want = [];
+	const people = fs.readFileSync(path.join(ADDON, 'People.lua'), 'utf8');
+	for (const m of people.matchAll(/art = "([^"]+)"/g)) want.push(m[1] + '.jpg');
+	for (const a of ['cloth', 'leather', 'mail', 'plate', 'any']) want.push(`body-${a}.jpg`, `badge-${a}.png`);
+	for (const e of ['bronze', 'silver', 'gold', 'masterwork']) want.push(`frame-${e}.png`, `tile-${e}.png`);
+	// WHAT: Width and height from the file's own header (PNG: fixed place; JPEG: its frame segment).
+	const size = b => {
+		if (b.readUInt32BE(0) === 0x89504e47) return [b.readUInt32BE(16), b.readUInt32BE(20)];
+		for (let i = 2; b[0] === 0xff && b[1] === 0xd8 && i < b.length; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+		return [0, 0];
+	};
+	const bad = want.filter(f => !have.includes(f)).map(f => 'missing ' + f).concat(have.filter(f => !want.includes(f)).map(f => 'spare ' + f));
+	for (const f of have) if (size(fs.readFileSync(path.join(dir, f))).some(n => n < 1 || n & (n - 1))) bad.push('size ' + f);
+	results.push({ label: 'card pictures', failed: bad.length > 0, summary: bad.length ? bad.join(', ') : `${have.length} pictures`, out: '' });
+}
 // WHAT: Runs one test and judges it: a non-zero exit, a "FAIL" line, an ERROR line, or "N failed" with N > 0 fails it.
 function run(label, args) {
 	const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
@@ -98,7 +116,7 @@ if (process.argv.includes('--real')) {
 		run('real sets', args);
 		// WHAT: Prints the real pass's summary lines. WHY: The set count, free roll and card numbers are what the owner
 		//       compares with the game; the rest of the output stays in the failure report.
-		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|listed:|here:|luck:/.test(l)).join('\n'));
+		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|listed:|here:|luck:|card people:/.test(l)).join('\n'));
 	}
 }
 
