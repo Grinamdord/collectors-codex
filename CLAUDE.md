@@ -7,7 +7,9 @@ GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
 ## Rules
 - Keep this project isolated from the owner's other workspaces (GAH is read for reference only; never edit it from here).
 - WoW runs **Lua 5.1**: no `goto`, no integer division `//`, no bit operators.
-- Check every new WoW API against **12.x restrictions**. The combat log (CLEU) is forbidden.
+- Check every new WoW API against **12.x restrictions**. The combat log (CLEU) is forbidden. Also check what it returns
+  in **both games** before building on it: on Forever, `UnitName("player")` gives only part of a two-part name, and
+  on Retail names can carry a realm. Use `Comms.lua`'s name functions for anything sent or compared.
 - **Don't copy code** from The Fishing Log or Overlord ("All Rights Reserved"); ideas only. GAH's code is the owner's own.
 - Read GAH's saved data **only** through `GahBridge.lua`, and never write to it. Read ATT **only** through
   `AttBridge.lua`, also read-only.
@@ -28,6 +30,8 @@ GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
 - Release zip: `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1` writes `dist/CollectorsCodex-<version>.zip`
   (the .toc, the files it loads, the icon, LICENSE). The owner uploads it to CurseForge by hand (Beta, Forever
   1.60.1); it also goes on the GitHub release. CurseForge page text: `docs/curseforge-description.md`.
+  Before building, raise the version in **both** the .toc (`## Version`) and `Core.lua` (`ns.VERSION`), search the
+  repository for the old number, and run the tests, which fail if the two differ.
 
 ## GitHub
 - The user `.gitconfig` sends github.com sign-ins to `gh`, which is logged in as a read-only account, so a plain
