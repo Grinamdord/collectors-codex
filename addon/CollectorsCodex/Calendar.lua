@@ -190,9 +190,10 @@ end
 -- WHAT: Today's picks now. WHY: The pages and the tracker all ask for the same thing.
 function Calendar.Today() return Calendar.At(Calendar.Now()) end
 
--- WHAT: The saved streak, made on first use: { count, last, best }. WHY: Kept per account, like the grades.
+-- WHAT: The saved streak, made on first use: { count, last, best }. WHY: Kept per account on Forever; per realm
+--       on Retail (ns.RealmDB, #47), where each realm has its own Commission.
 function Calendar.DB()
-	local db = ns.InitDB()
+	local db = ns.RealmDB()
 	db.streak = db.streak or { count = 0, best = 0 }
 	return db.streak
 end

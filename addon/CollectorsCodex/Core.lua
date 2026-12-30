@@ -74,6 +74,47 @@ end
 -- WHY:  PRD-003 release 1 is solo on Retail; release 2 (#47, #48) keeps the community per realm and turns it on.
 function ns.Game.Community() return not ns.Game.IsRetail() end
 
+-- WHAT: The value when it's a usable realm name, else nil. WHY: The issecretvalue check comes first, since a 12.x
+--       secret value can't be compared (PRD-003 story 40).
+local function RealmName(name)
+	if issecretvalue and issecretvalue(name) then return nil end
+	return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- WHAT: The realms in this character's connected-realm group, its own included, sorted; an empty list when the game
+--       doesn't know the character's realm yet (before login).
+-- WHY:  PRD-003 #47: the group counts as one realm. Patch 12.0.5 moved the list call into C_AutoComplete, so both places
+--       are tried; pcall keeps a call that errors from stopping the Codex. A realm with no connections may get an empty
+--       list, so the player's own realm is always added. GetNormalizedRealmName gives the list's short form and, like
+--       the list, answers only from login on; GetRealmName answers earlier, when the group isn't known yet, and would
+--       give the wrong key.
+function ns.Game.Realms()
+	local own = RealmName(GetNormalizedRealmName and GetNormalizedRealmName())
+	if not own then return {} end
+	local realms, seen = { own }, { [own] = true }
+	local call = C_AutoComplete and C_AutoComplete.GetAutoCompleteRealms or GetAutoCompleteRealms
+	local ok, list = false, nil
+	if call then ok, list = pcall(call) end
+	-- WHAT: A secret list is skipped before its type is used. WHY: Reading into one would error.
+	if ok and not (issecretvalue and issecretvalue(list)) and type(list) == "table" then
+		for _, entry in ipairs(list) do
+			local name = RealmName(entry)
+			if name and not seen[name] then seen[name] = true; realms[#realms + 1] = name end
+		end
+	end
+	table.sort(realms)
+	return realms
+end
+
+-- WHAT: The key the community's data is kept under on Retail: the group's lowest realm name. Nil on Forever, and on
+--       Retail before the game knows the realm.
+-- WHY:  PRD-003: every client in a connected-realm group gets the same list, so the same lowest name. Forever's data
+--       has no key and stays where it is.
+function ns.Game.RealmKey()
+	if not ns.Game.IsRetail() then return nil end
+	return ns.Game.Realms()[1]
+end
+
 -- WHAT: The line shown wherever a community feature would be on Retail. WHY: One wording everywhere (story 22).
 ns.Game.NOT_YET = "Not on Retail yet."
 
@@ -152,6 +193,10 @@ function ns.Game.Report()
 	if type(GetBuildInfo) == "function" then version, build, _, interface = GetBuildInfo() end
 	local report = { game = ns.Game.Name(), version = version, build = build, interface = interface,
 		maxLevel = ns.Game.MaxLevel(), calls = {}, order = {} }
+	-- WHAT: The realm key and the group's realms, on Retail only. WHY: The community is still off there, so this is how
+	--       the key is checked in game (#47); Forever has no key.
+	report.realmKey = ns.Game.RealmKey()
+	if report.realmKey then report.realms = ns.Game.Realms() end
 	local sets = TryCall(report, "C_TransmogSets.GetAllSets")
 	report.sets = Count(sets)
 	report.baseSets = Count(TryCall(report, "C_TransmogSets.GetBaseSets"))
@@ -187,6 +232,9 @@ function ns.Game.ReportLines(report)
 			tostring(report.build), tostring(report.interface), tostring(report.maxLevel)),
 		("Transmog sets: %d (base sets %d)."):format(report.sets, report.baseSets),
 	}
+	if report.realmKey then
+		lines[#lines + 1] = "Realm key: " .. report.realmKey .. " (realms: " .. table.concat(report.realms, ", ") .. ")."
+	end
 	for _, path in ipairs(report.order) do lines[#lines + 1] = path .. ": " .. report.calls[path] end
 	-- WHAT: The fields each call returned, when it returned any. WHY: What the set reader (#42) can read from it.
 	local fields = { { "First set", report.firstSet }, { "GetSetInfo", report.setInfo },
@@ -411,6 +459,22 @@ function ns.InitDB()
 	-- WHAT: The version that last wrote this data. WHY: Lets a later version convert old data if its shape changes.
 	db.version = ns.VERSION
 	return db
+end
+
+-- WHAT: The table the community's data is kept in: the saved data itself on Forever, and on Retail one table per realm
+--       key, under db.realms. Records, seasons, standings, the Hall of Fame, hunts, the streak and saved cards use it.
+-- WHY:  PRD-003 #47: one realm's data never mixes into another's, and a connected-realm group shares one. Forever's
+--       saved data keeps its shape. The on/off choice, the card setting and the grades stay per account (InitDB).
+function ns.RealmDB()
+	local db = ns.InitDB()
+	if not ns.Game.IsRetail() then return db end
+	local key = ns.Game.RealmKey()
+	-- WHAT: No realm known yet: an empty table that isn't saved. WHY: Data must never land under the wrong realm; the
+	--       next call after login gets the real one.
+	if not key then return {} end
+	db.realms = db.realms or {}
+	db.realms[key] = db.realms[key] or {}
+	return db.realms[key]
 end
 
 -- WHAT: Opens or closes the Codex window. WHY: One entry point for the slash command and the AddOns menu.

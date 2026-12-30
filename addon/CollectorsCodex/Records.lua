@@ -175,9 +175,10 @@ end
 -- Saved data and the community
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The saved records: { sets = { [key] = record } }. WHY: Kept between sessions; records outlive a logout.
+-- WHAT: The saved records: { sets = { [key] = record } }. WHY: Kept between sessions; records outlive a logout. In
+--       ns.RealmDB, so Retail keeps them per realm (#47).
 function Records.DB()
-	local db = ns.InitDB()
+	local db = ns.RealmDB()
 	db.records = db.records or {}
 	db.records.sets = db.records.sets or {}
 	return db.records

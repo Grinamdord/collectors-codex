@@ -34,8 +34,9 @@ local function CardSettings()
 end
 
 -- WHAT: Saved copies of viewed cards: key -> { name, card, at (when received), sets = { [setKey] = set } }.
+-- WHY:  The other collectors met on this realm; in ns.RealmDB, so Retail keeps each realm's apart (#47).
 local function Saved()
-	local db = ns.InitDB()
+	local db = ns.RealmDB()
 	db.cards = db.cards or {}
 	return db.cards
 end

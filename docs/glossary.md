@@ -66,6 +66,12 @@ One card per account. It shows the rank and title, alts, best sets, streak, Comm
 
 ---
 
+## Realm
+
+The players who share one community. On Retail, a connected-realm group counts as one realm.
+
+---
+
 ## Realm record
 
 The best real set grade for a set among the Codex users on the realm, with its holder and date. A higher grade wins; at the same grade, the earlier date wins.

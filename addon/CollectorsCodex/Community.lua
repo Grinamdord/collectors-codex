@@ -142,8 +142,9 @@ end
 Community.Now = ns.ServerNow
 
 -- WHAT: The saved board, made on first use and pruned. WHY: Kept across /reload; notices expire on their own.
+--       In ns.RealmDB, so Retail keeps each realm's hunts apart (#47).
 function Community.DB()
-	local db = ns.InitDB()
+	local db = ns.RealmDB()
 	db.board = db.board or {}
 	db.board.notices = db.board.notices or {}
 	db.board.removed = db.board.removed or {}

@@ -242,8 +242,9 @@ local function Fresh(month) return { month = month, points = 0, pieces = 0, mw =
 -- WHAT: The saved data, made on first use: db.season (own points this month), db.standings (this month's table) and
 --       db.hall ({ seasons, finds }). A new month first moves the old month's top 3 into the Hall and starts again.
 -- WHY:  The month can change while offline or during play; checking here means every reader sees the right season.
+--       `db` is ns.RealmDB: on Retail each realm has its own points, standings and Hall (#47).
 function Season.DB()
-	local db = ns.InitDB()
+	local db = ns.RealmDB()
 	local month = Season.MonthKey(Season.Now())
 	db.hall = db.hall or {}
 	db.hall.seasons = db.hall.seasons or {}
