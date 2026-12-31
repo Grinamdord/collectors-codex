@@ -367,7 +367,7 @@ local function BuildControls(frame)
 	frame.sort = sort
 	-- WHAT: The way into a match. While one is going it leads back to it. WHY: The match page has no tab of its own.
 	frame.play = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	frame.play:SetSize(CARD_W, 22)
+	frame.play:SetSize(CARD_W - 64, 22)
 	frame.play:SetPoint("TOPRIGHT", -4, 0)
 	frame.play:SetScript("OnClick", function()
 		-- WHAT: The match files are new: without a full restart they aren't loaded, and the button says so (ADR-019).
@@ -376,6 +376,12 @@ local function BuildControls(frame)
 		local ok, reason = ns.CardTable.Play()
 		if not ok then ns.Print(reason) end
 	end)
+	-- WHAT: The rules page. WHY: Also there without a single card, so a new player can read what the cards are for.
+	frame.rules = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.rules:SetSize(60, 22)
+	frame.rules:SetPoint("TOPRIGHT", frame.play, "TOPLEFT", -4, 0)
+	frame.rules:SetText("Rules")
+	frame.rules:SetScript("OnClick", function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("cards") end end)
 end
 
 -- WHAT: True while a match has been started and isn't finished.

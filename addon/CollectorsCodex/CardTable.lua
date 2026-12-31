@@ -1,6 +1,6 @@
--- Collector's Codex: the match page (PRD-004 #57).
--- WHAT: Both hands, the board, the score and the log at the left; at the right the whole card pointed at, with its numbers
---       now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
+-- Collector's Codex: the match page (PRD-004 #57, #58).
+-- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
+--       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
 --       opened from the Cards tab.
 -- WHY:  PRD-004: the match is played inside the Codex window. A match lasts until /reload for now (#61 saves it).
 local _, ns = ...
@@ -44,7 +44,9 @@ function Table.Start()
 	local theirs = O.Hand(O.Cards(sets, O.PESTLE), O.PESTLE.budget, O.PESTLE.tries, math.random)
 	if not theirs then return nil, O.PESTLE.name .. " has no cards: scan your items with Global Alt Helper" end
 	foe, picked, over = O.PESTLE, nil, nil
-	match = ns.CardMatch.New(mine, theirs, ns.CardMatch.Tiles(foe.armor, math.random), math.random(2))
+	-- WHAT: A zone by chance. WHY: Until opponents live in a zone of their own (#62), every rule should come up.
+	local zone = ns.CardMatch.ZONES[math.random(#ns.CardMatch.ZONES)]
+	match = ns.CardMatch.New(mine, theirs, ns.CardMatch.Tiles(zone.armor, math.random), math.random(2), zone)
 	return true
 end
 
@@ -53,6 +55,8 @@ function Table.Current() return match end
 
 -- WHAT: What the page says about the match: whose turn, or the result.
 function Table.Status()
+	if match.tie then return "5-5! Play on with the cards you own now" end
+	if match.cheap then return match.over == 1 and "You win: still 5-5, and your hand cost less" or "You lose: still 5-5, and his hand cost less" end
 	if match.over == 1 then return "You win!" end
 	if match.over == 2 then return "You lose" end
 	if match.over then return "A draw" end
@@ -96,6 +100,9 @@ local function NewSquare(parent, size)
 	end
 	b.mark = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.mark:SetPoint("CENTER", 0, -30)
+	b.bonus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.bonus:SetPoint("CENTER", 0, 38)
+	b.bonus:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
 	-- WHAT: "new" in the corner of the card that landed last. WHY: Shows at a glance what the opponent did.
 	b.new = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	b.new:SetPoint("TOPLEFT", 7, -7)
@@ -134,6 +141,7 @@ local function FillSquare(b, card, owner, plus)
 	b.badge:SetSize(b.size * 0.2, b.size * 0.2)
 	b.badge:Show()
 	b.mark:SetText("")
+	b.bonus:SetText("")
 	ShowNumbers(b, true)
 	for i = 1, 4 do
 		b.stones[i]:SetTexture(card.up[i] and art.raised or art.stone)
@@ -143,8 +151,8 @@ local function FillSquare(b, card, owner, plus)
 	end
 end
 
--- WHAT: An empty tile; a marked one shows its armour type's badge and what it does.
-local function EmptySquare(b, armor)
+-- WHAT: An empty tile; a marked one shows its armour type's badge and what it does, and one with a zone bonus says so.
+local function EmptySquare(b, armor, bonus)
 	b.card = nil
 	Edge(b, DARK)
 	b.painting:SetTexCoord(0, 1, 0, 1)
@@ -152,6 +160,7 @@ local function EmptySquare(b, armor)
 	ShowNumbers(b, false)
 	b.badge:SetShown(armor ~= nil)
 	b.mark:SetText(armor and "+1, others -1" or "")
+	b.bonus:SetText(bonus > 0 and "Any card +" .. bonus or "")
 	if armor then
 		b.badge:SetTexture(ns.Cards.Badge(armor))
 		b.badge:ClearAllPoints()
@@ -168,7 +177,7 @@ function Table.Explain(m, card, tile)
 	for s = 1, 4 do now[s] = M.Value(m, tile, s) end
 	local why = M.Reasons(m, card, tile, owner)
 	return "On the board now: top " .. now[1] .. ", right " .. now[2] .. ", bottom " .. now[3] .. ", left " .. now[4] .. ".\n"
-		.. (#why > 0 and table.concat(why, "\n") or "Nothing on the board changes its numbers.")
+		.. (#why > 0 and "Every side: " .. table.concat(why, ", ") .. "." or "Nothing on the board changes its numbers.")
 end
 
 -- WHAT: Shows a card whole at the right, with the explanation under it.
@@ -189,10 +198,10 @@ local function DrawBoard(frame)
 	for i = 1, 9 do
 		local b, at = frame.board[i], shown.board[i]
 		if at then
-			local fromTile, linked = M.Effects(shown, at.card, i, at.owner)
-			FillSquare(b, at.card, at.owner, fromTile + linked)
+			local fromTile, linked, zoned = M.Effects(shown, at.card, i, at.owner)
+			FillSquare(b, at.card, at.owner, fromTile + linked + zoned)
 		else
-			EmptySquare(b, match.tiles[i])
+			EmptySquare(b, match.tiles[i], M.TileBonus(match, i))
 		end
 		b.new:SetShown(not event and last ~= nil and last.tile == i)
 	end
@@ -205,13 +214,13 @@ local function DrawBoard(frame)
 	end
 end
 
--- WHAT: The newest log lines, newest first, "He" for the opponent. WHY: The column has room for about five.
-local LOG_LINES = 5
+-- WHAT: The newest log lines, newest first, "He" for the opponent. WHY: The column has room for about three.
+local LOG_LINES = 3
 function Table.LogText()
 	local out = {}
 	for i = #match.log, math.max(1, #match.log - LOG_LINES + 1), -1 do
 		local e = match.log[i]
-		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "He", ns.Cards.Title(e.card))
+		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "He", e.card and ns.Cards.Title(e.card))
 	end
 	return table.concat(out, "\n\n")
 end
@@ -233,16 +242,19 @@ local function Draw(frame)
 	frame.scoreTheirs:SetText("He " .. M.Score(match, 2))
 	frame.status:SetText(Table.Status())
 	frame.log:SetText(Table.LogText())
-	frame.again:SetShown(match.over ~= nil)
+	frame.zone:SetText(match.zone.name)
+	frame.zoneText:SetText(match.zone.text)
+	frame.again:SetText(match.tie and "Play on" or "Play again")
+	frame.again:SetShown(match.over ~= nil or match.tie == true)
 end
 
--- WHAT: The opponent's move, after a pause. WHY: A match replaced or finished in the meantime is left alone.
+-- WHAT: The opponent's move, after a pause. WHY: A match replaced or finished in the meantime, or waiting at 5-5, is left alone.
 local function Answer(frame)
-	if match.over or match.turn ~= 2 then return end
+	if match.over or match.tie or match.turn ~= 2 then return end
 	local m = match
 	C_Timer.After(Table.WAIT, function()
 		ns.Safe("card match", function()
-			if match ~= m or m.over or m.turn ~= 2 then return end
+			if match ~= m or m.over or m.tie or m.turn ~= 2 then return end
 			ns.CardMatch.Place(m, 2, ns.CardOpponent.Move(m, 2, math.random))
 			Draw(frame)
 		end)
@@ -255,7 +267,7 @@ end
 
 -- WHAT: Picks a hand card, or puts it back when it was picked already. Only on the player's turn.
 local function Pick(frame, i)
-	if match.over or match.turn ~= 1 or not match.hands[1][i] then return end
+	if match.over or match.tie or match.turn ~= 1 or not match.hands[1][i] then return end
 	picked = picked ~= i and i or nil
 	Draw(frame)
 end
@@ -283,6 +295,14 @@ function Table.Play()
 	Table.fresh = true
 	ns.ShowPage("match")
 	return true
+end
+
+-- WHAT: The button after a full board: at 5-5 it starts sudden death, otherwise a new match.
+local function Again(frame)
+	if not ns.CardMatch.Replay(match) then return Table.Play() end
+	picked, over = nil, nil
+	Draw(frame)
+	Answer(frame)
 end
 
 -- WHAT: Builds the page's widgets (once).
@@ -321,21 +341,24 @@ local function Build(frame)
 		if colour then t:SetTextColor(colour[1], colour[2], colour[3]) end
 		return t
 	end
-	frame.scoreTheirs = Side("GameFontNormalLarge", BOARD_Y + 2, THEIRS)
-	frame.scoreMine = Side("GameFontNormalLarge", BOARD_Y + 24, MINE)
-	frame.status = Side("GameFontNormal", BOARD_Y + 52)
-	frame.log = Side("GameFontHighlightSmall", BOARD_Y + 100)
+	frame.zone = Side("GameFontNormal", BOARD_Y + 2)
+	frame.zoneText = Side("GameFontHighlightSmall", BOARD_Y + 18)
+	frame.scoreTheirs = Side("GameFontNormalLarge", BOARD_Y + 72, THEIRS)
+	frame.scoreMine = Side("GameFontNormalLarge", BOARD_Y + 94, MINE)
+	frame.status = Side("GameFontNormal", BOARD_Y + 120)
+	frame.log = Side("GameFontHighlightSmall", BOARD_Y + 170)
 	-- WHAT: The buttons at the column's foot.
-	local function Button(text, y, click)
+	local function Button(text, y, click, width, x)
 		local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-		b:SetSize(118, 22)
-		b:SetPoint("TOPLEFT", SIDE_X, -y)
+		b:SetSize(width or 118, 22)
+		b:SetPoint("TOPLEFT", SIDE_X + (x or 0), -y)
 		b:SetText(text)
 		b:SetScript("OnClick", click)
 		return b
 	end
-	frame.again = Button("Play again", HAND_Y - 58, Table.Play)
-	frame.back = Button("Back to cards", HAND_Y - 32, function() ns.ShowPage("cards") end)
+	frame.again = Button("Play again", HAND_Y - 58, function() Again(frame) end)
+	frame.back = Button("Cards", HAND_Y - 32, function() ns.ShowPage("cards") end, 57)
+	frame.rules = Button("Rules", HAND_Y - 32, function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("match") end end, 57, 61)
 
 	frame.whole = ns.Cards.New(frame, 330)
 	frame.whole:SetPoint("TOPRIGHT", -4, 0)

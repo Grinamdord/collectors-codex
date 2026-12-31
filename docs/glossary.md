@@ -96,6 +96,18 @@ A tile of the board that carries an armour type: +1 on every side for a card of 
 
 ---
 
+## Zone rule
+
+The one rule a match gets from the zone it is played in, such as a bonus on the corner tiles. One zone, Elwynn Forest, has none. See also: Match, Marked tile.
+
+---
+
+## Sudden death
+
+What follows a match that ends 5-5: the board is cleared and both sides play again with the cards they own at that moment. See also: Match.
+
+---
+
 ## Person
 
 Who a set card shows: a role ("The Pig Herder"), a short line and a painting. A person belongs to one set and never has a personal name. See also: Set card.

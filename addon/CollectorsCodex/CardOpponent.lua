@@ -69,7 +69,7 @@ local WAVER = 5
 -- WHAT: An easy move for `side`: the card and tile that flip the most right now, with luck mixed in. Returns the hand
 --       index and the tile, or nil when it isn't that side's turn. `random()` gives 0 to 1.
 function Opponent.Move(m, side, random)
-	if m.over or m.turn ~= side then return nil end
+	if m.over or m.tie or m.turn ~= side then return nil end
 	local index, tile, best
 	for i = 1, #m.hands[side] do
 		for t = 1, 9 do

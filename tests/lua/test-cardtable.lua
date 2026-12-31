@@ -1,4 +1,4 @@
--- Tests for CardTable.lua (#57): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- Tests for CardTable.lua (#57, #58): starting from the Cards tab, the preview, the whole card's explanation, the pause before
 -- the opponent moves, and a whole match played by clicking through the window.
 -- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -48,7 +48,7 @@ ns.ShowPage = function(id)
 	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
 	pages[id].Refresh(frames[id])
 end
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua" }) do
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua", "CardHelp.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -92,7 +92,7 @@ check("his card is shown whole too, without a grade", f.whole.title.text == ns.C
 
 -- WHAT: A board set up by hand for the preview: a weak enemy above the middle, and a leather tile in the middle.
 local BLUE, REDC, GOLD = "0.2,0.5,1", "0.95,0.25,0.2", "1,0.85,0.2"
-m.tiles = { [5] = 2, [1] = 1 }
+m.tiles, m.zone = { [5] = 2, [1] = 1 }, M.ZONES[1]
 m.board[2] = { card = m.hands[2][1], owner = 2 }
 m.board[2].card = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, armor = 1, set = m.hands[2][1].set, person = m.hands[2][1].person, edition = "Bronze" }
 local li; for i, c in ipairs(m.hands[1]) do if c.armor == 2 then li = i end end
@@ -116,7 +116,7 @@ check("pointing at a card on the board: whole card, numbers now and why", f.whol
 	and f.whole.sides[1].text == leather.sides[1] and f.explain.text:match("top " .. (leather.sides[1] + 1) .. ",") and f.explain.text:match("Leather tile"), f.explain.text)
 m.tiles[2] = 4
 f.board[2].scripts.OnEnter(f.board[2])
-check("a lowered number is red", f.board[2].sides[1].text == 0 and f.board[2].sides[1].colour == "1,0.4,0.35" and f.explain.text:match("%-1 on every side"), f.board[2].sides[1].colour)
+check("a lowered number is red", f.board[2].sides[1].text == 0 and f.board[2].sides[1].colour == "1,0.4,0.35" and f.explain.text:match("%-1 for the Plate tile"), f.board[2].sides[1].colour)
 check("the log says what happened", f.log.text:match("^You placed .*: 1 flipped"), f.log.text)
 
 -- WHAT: The pause.
@@ -130,20 +130,69 @@ check("back on the Cards tab the match can be continued", shown == "cards" and c
 cards.play.scripts.OnClick(cards.play)
 check("and is the same one", shown == "match" and T.Current() == m)
 
+-- WHAT: The zone on the page: its name and rule, the marks on empty tiles, and the numbers with their reason.
+m.zone = M.ZONES[6]; m.tiles[5] = nil
+f.board[5].scripts.OnEnter(f.board[5])
+check("the zone's name and rule are shown", f.zone.text == "Burning Steppes" and f.zoneText.text == M.ZONES[6].text)
+check("its bonus is in the numbers and explained", f.board[5].sides[1].text == leather.sides[1] + 2 and f.explain.text:match("Every side: %+2 for the centre%."), f.explain.text)
+m.zone = M.ZONES[3]
+f.board[5].scripts.OnEnter(f.board[5])
+local corner; for _, i in ipairs({ 1, 3, 7, 9 }) do if not m.board[i] then corner = i end end
+check("an empty corner says what it gives, a card covers the mark", f.board[corner].bonus.text == "Any card +1" and f.board[5].bonus.text == "", f.board[corner].bonus.text)
+f.board[5].scripts.OnLeave(f.board[5])
+
+-- WHAT: The rules page and back.
+f.rules.scripts.OnClick(f.rules)
+check("the rules open from the match, and Back returns to it", shown == "cardrules" and frames.cardrules.back.text == "Back to match")
+frames.cardrules.back.scripts.OnClick(frames.cardrules.back)
+check("the match is still the same one", shown == "match" and T.Current() == m)
+ns.ShowPage("cards")
+cards.rules.scripts.OnClick(cards.rules)
+check("they open from the Cards tab too", shown == "cardrules" and frames.cardrules.back.text == "Back to cards")
+frames.cardrules.back.scripts.OnClick(frames.cardrules.back)
+check("and go back there", shown == "cards")
+
+-- WHAT: Sudden death through the window. The last tile is set up so that the match stands at 5-5.
+T.Current().over = 0
+m, f = StartWith(1)
+local function Level()
+	local c = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, set = m.hands[1][1].set, edition = "Bronze" }
+	m.zone, m.tiles = M.ZONES[1], {}
+	for i = 1, 8 do m.board[i] = { card = c, owner = i <= 4 and 1 or 2 } end
+	m.hands, m.placed, m.turn = { { c }, { c } }, 8, 1
+	f.mine[1].scripts.OnClick(f.mine[1]); f.board[9].scripts.OnClick(f.board[9])
+end
+Level()
+check("at 5-5 the page offers to play on", m.tie and f.status.text:match("^5%-5!") and f.again.shown and f.again.text == "Play on" and #timers == 0, f.status.text)
+ns.ShowPage("cards")
+check("and the Cards tab leads back to it", cards.play.text == "Continue your match")
+cards.play.scripts.OnClick(cards.play)
+f.again.scripts.OnClick(f.again)
+check("a click clears the board, hands are full, and he starts this time", T.Current() == m and next(m.board) == nil and f.mine[5].shown and f.theirs[5].shown
+	and not f.again.shown and #timers == 1 and m.turn == 2 and f.log.text:match("^5%-5: sudden death 1 of 2"), f.log.text)
+RunTimers()
+check("he places his first card", m.placed == 1 and m.turn == 1)
+Level(); f.again.scripts.OnClick(f.again); timers = {}
+m.cost = { 9, 5 }
+Level()
+check("after the second one the cheaper hand wins, and the page says why", m.over == 2 and f.status.text == "You lose: still 5-5, and his hand cost less" and f.again.text == "Play again", f.status.text)
+
 -- WHAT: Whole matches through the window, from both starting sides.
 for first = 1, 2 do
 	T.Current().over = 0
 	m, f = StartWith(first)
-	for _ = 1, 9 do
-		if m.turn == 2 then RunTimers()
+	for _ = 1, 30 do
+		if m.over then break end
+		if m.tie then f.again.scripts.OnClick(f.again)
+		elseif m.turn == 2 then RunTimers()
 		elseif not m.over then
 			local tile; for i = 1, 9 do if not m.board[i] then tile = i end end
 			f.mine[1].scripts.OnClick(f.mine[1]); f.board[tile].scripts.OnClick(f.board[tile])
 		end
 	end
 	local a, b = M.Score(m, 1), M.Score(m, 2)
-	check("a whole match by clicks, side " .. first .. " first", m.over and #m.log == 9 and a + b == 10 and #timers == 0 and f.scoreMine.text == "You " .. a
-		and f.status.text == (a > b and "You win!" or a < b and "You lose" or "A draw") and f.again.shown, f.status.text)
+	check("a whole match by clicks, side " .. first .. " first", m.over and #m.log == 9 + 10 * m.replays and a + b == 10 and #timers == 0 and f.scoreMine.text == "You " .. a
+		and f.status.text:match(m.over == 1 and "^You win" or m.over == 2 and "^You lose" or "^A draw") and (a == b or m.over == (a > b and 1 or 2)) and f.again.shown, f.status.text)
 end
 f.again.scripts.OnClick(f.again)
 check("Play again starts a new match", T.Current() ~= m and not T.Current().over and #T.Current().log == 0)

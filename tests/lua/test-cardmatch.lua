@@ -1,4 +1,5 @@
--- Tests for CardMatch.lua and CardOpponent.lua (#57): placing, flips, armour rules, marked tiles, the score, the log,
+-- Tests for CardMatch.lua and CardOpponent.lua (#57, #58): placing, flips, armour rules, marked tiles, zone rules, the score,
+-- sudden death, the log,
 -- legal hands and moves, and many whole matches played by the computer.
 -- Usage: node tests/lua/run.js test-cardmatch.lua addon/CollectorsCodex/CardMatch.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -85,7 +86,7 @@ local a, b = M.Effects(m, Card(4, LEATHER), 1, 1)
 check("own tile +1, other tile -1, unmarked 0", a == 1 and b == 0 and M.Effects(m, Card(4, CLOTH), 1, 1) == -1 and M.Effects(m, Card(4, CLOTH), 5, 1) == 0)
 check("a card on another marked tile is lowered", M.Value(m, 2, 1) == 3)
 local why = M.Reasons(m, Card(4, MAIL), 1, 2)
-check("the reasons: lowered by the tile, raised by Linked", #why == 2 and why[1]:match("^%-1.*Leather tile") and why[2]:match("^%+1.*Linked"), table.concat(why, " "))
+check("the reasons: lowered by the tile, raised by Linked", #why == 2 and why[1] == "-1 for the Leather tile" and why[2] == "+1 for Linked", table.concat(why, " "))
 check("no reasons where nothing changes", #M.Reasons(m, Card(4, CLOTH), 9, 1) == 0)
 local fine = true
 for armor = 1, 4 do
@@ -96,6 +97,43 @@ for armor = 1, 4 do
 	end
 end
 check("three marked tiles: two of the type, one other", fine)
+
+-- WHAT: The zone rules, each beside the same board without it.
+local Z = {}
+for _, z in ipairs(M.ZONES) do Z[z.name] = z end
+-- WHAT: The board of On() in a zone.
+local function In(zone, ...) local x = On(...); x.zone = Z[zone]; return x end
+local known = true
+for _, z in ipairs(M.ZONES) do if not ns.Zones.Range(z.name) or z.text == "" or not ns.SetCatalogue.ARMOR[z.armor] then known = false end end
+check("six zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 6 and known)
+local function Plain(zone) local x = In(zone, Card(4), { { 2, 2, Card(4) }, { 3, 2, Card(3) } }); M.Place(x, 1, 1, 1); return Owners(x, 2, 3) end
+check("Elwynn Forest: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil)
+local dear = Card(4); dear.cost = 3
+m = In("Westfall", Card(4), { { 2, 2, dear }, { 4, 2, Card(4) } })
+M.Place(m, 1, 1, 1)
+check("Westfall: cards of cost 1 or 2 get +1, dearer ones don't", Owners(m, 2, 4) == "12" and M.Value(m, 1, 1) == 5 and M.Value(m, 2, 1) == 4, Owners(m, 2, 4))
+local two = Card(4); two.cost = 2
+check("Westfall: cost 2 counts as low, and the reason says so", select(3, M.Effects(m, two, 5, 1)) == 1 and M.Reasons(m, two, 5, 1)[1] == "+1 for its low cost")
+m = In("The Barrens", Card(4), { { 2, 2, Card(4) } })
+M.Place(m, 1, 1, 1)
+local at = {}; for i = 1, 9 do at[i] = M.TileBonus(m, i) end
+check("The Barrens: +1 on the four corners only", Owners(m, 2) == "1" and table.concat(at) == "101000101" and M.Reasons(m, Card(4), 9, 1)[1] == "+1 for the corner", table.concat(at))
+m = In("Burning Steppes", Card(4), { { 2, 2, Card(5) }, { 4, 2, Card(6) } })
+M.Place(m, 1, 1, 5)
+for i = 1, 9 do at[i] = M.TileBonus(m, i) end
+check("Burning Steppes: +2 in the centre only", Owners(m, 2, 4) == "12" and table.concat(at) == "000020000" and M.Reasons(m, Card(4), 5, 1)[1] == "+2 for the centre", table.concat(at))
+m = In("Winterspring", Card(5), { { 2, 2, Card(5) }, { 4, 2, Card(6) } })
+M.Place(m, 1, 1, 1)
+check("Winterspring: a placed card wins equal numbers", Owners(m, 2, 4) == "12")
+m = In("Winterspring", Card(5, CLOTH), { { 2, 2, Card(4, nil, 7, 4, 4) }, { 3, 2, Card(7) } })
+M.Place(m, 1, 1, 1)
+check("Winterspring: but not in a chain", Owners(m, 2, 3) == "12")
+m = In("Stranglethorn Vale", Card(5), { { 2, 2, Card(4, nil, 7, 4, 4) }, { 3, 2, Card(6, nil, 9, 9, 6) }, { 6, 2, Card(1) } })
+e = M.Place(m, 1, 1, 1)
+check("Stranglethorn Vale: any flip chains, once", Owners(m, 2, 3, 6) == "112" and #e.chain == 1, Owners(m, 2, 3, 6))
+m = In("The Barrens", Card(4, MAIL), { { 2, 1, Card(1) } }, { [1] = MAIL })
+M.Place(m, 1, 1, 1)
+check("tile, Linked and zone add up", M.Value(m, 1, 1) == 7 and #M.Reasons(m, m.board[1].card, 1, 1) == 3)
 
 -- WHAT: A preview tells what would happen and changes nothing.
 m = On(Card(5), { { 2, 2, Card(4) }, { 4, 2, Card(1, PLATE) } })
@@ -117,7 +155,29 @@ local function Full(owned, first)
 	return m.over, M.Score(m, 1), M.Score(m, 2)
 end
 local over, s1, s2 = Full(4, 1)
-check("4 + the ninth against 4 + the one in hand: a draw", over == 0 and s1 == 5 and s2 == 5, s1 .. "-" .. s2)
+check("4 + the ninth against 4 + the one in hand: 5-5, sudden death waits", over == nil and m.tie and s1 == 5 and s2 == 5, s1 .. "-" .. s2)
+check("nobody can move until it starts", M.Place(m, m.turn, 1, 9) == nil and O.Move(m, m.turn, math.random) == nil)
+-- WHAT: What each side owns before the replay must be what it holds after it.
+local own, left = m.board[1].card, m.hands[2][1]
+m.board[1].held, m.tiles = true, { [5] = CLOTH }
+check("sudden death: an empty board, five cards each, the other side starts", M.Replay(m) and next(m.board) == nil and #m.hands[1] == 5 and #m.hands[2] == 5
+	and m.turn == 2 and m.placed == 0 and not m.tie and m.replays == 1 and m.tiles[5] == CLOTH)
+local function Holds(hand, card) for _, c in ipairs(hand) do if c == card then return true end end return false end
+check("each side plays the cards it owned, on the board and in hand", Holds(m.hands[1], own) and Holds(m.hands[2], left))
+check("the log tells it, and it can't be started twice", M.LogText(m.log[#m.log], "You", "X") == "5-5: sudden death 1 of 2" and M.Replay(m) == nil)
+-- WHAT: The end after both replays, by what the hands cost.
+local function Last(mine, theirs)
+	m = M.New({ Card(1), Card(1), Card(1), Card(1), Card(1) }, { Card(1), Card(1), Card(1), Card(1), Card(1) }, {}, 1)
+	for _ = 1, 2 do m.tie = true; for i = 1, 9 do m.board[i] = { card = Card(1), owner = i <= 5 and 1 or 2 } end; m.hands = { {}, { Card(1) } }; M.Replay(m) end
+	m.cost, m.turn = { mine, theirs }, 1
+	for i = 1, 8 do m.board[i] = { card = Card(1), owner = i <= 4 and 1 or 2 } end
+	m.placed, m.hands = 8, { { Card(1) }, { Card(1) } }
+	M.Place(m, 1, 1, 9)
+	return m.over, m.cheap
+end
+local o1, c1 = Last(9, 15); local o2, c2 = Last(15, 5); local o3, c3 = Last(7, 7)
+check("still 5-5 after two: the cheaper hand wins, equal ones draw", o1 == 1 and c1 and o2 == 2 and c2 and o3 == 0 and not c3 and not m.tie, tostring(o1) .. tostring(o2) .. tostring(o3))
+check("a new match knows what both hands cost", (function() local x = M.New({ dear, two, two, two, two }, { two, Card(1), Card(1), Card(1), Card(1) }, {}, 1); return x.cost[1] == 11 and x.cost[2] == 6 end)())
 check("one more wins, one fewer loses", Full(5, 1) == 1 and Full(3, 1) == 2 and Full(5, 2) == 1)
 check("nothing can be placed after the end", M.Place(m, m.turn, 1, 9) == nil)
 
@@ -141,20 +201,22 @@ local sets = { Set("stem:Flax:1:5", "Flax", 1, 5, 0), Set("stem:Nobody:1:5", "No
 local theirs = O.Cards(sets, O.PESTLE)
 check("his cards: his armour type, with a person, not collected by the player", #theirs == 1 and theirs[1].set == sets[1] and theirs[1].edition == "Bronze" and not ns.People.GivesCard(sets[1]))
 
--- WHAT: Whole matches, computer against computer.
-local clean, wins = true, { [0] = 0, 0, 0 }
+-- WHAT: Whole matches, computer against computer, ten in each zone, with sudden death when it comes to that.
+local clean, wins, replays = true, { [0] = 0, 0, 0 }, 0
 for g = 1, 60 do
 	local g1, g2 = O.Hand(pool, 15, 3, math.random), O.Hand(pool, 15, 3, math.random)
-	m = M.New(g1, g2, M.Tiles(g % 4 + 1, math.random), g % 2 + 1)
-	for turn = 1, 9 do
-		if m.over then clean = false end
+	local zone = M.ZONES[g % 6 + 1]
+	m = M.New(g1, g2, M.Tiles(zone.armor, math.random), g % 2 + 1, zone)
+	for turn = 1, 27 do
+		if m.tie then M.Replay(m); replays = replays + 1 end
+		if m.over then break end
 		if M.Score(m, 1) + M.Score(m, 2) ~= 10 then clean = false end
 		if not M.Place(m, m.turn, O.Move(m, m.turn, math.random)) then clean = false end
 	end
-	if not m.over or #m.log ~= 9 or #m.hands[1] + #m.hands[2] ~= 1 then clean = false else wins[m.over] = wins[m.over] + 1 end
+	if not m.over or #m.log ~= 9 + 10 * m.replays or m.replays > 2 or #m.hands[1] + #m.hands[2] ~= 1 then clean = false else wins[m.over] = wins[m.over] + 1 end
 end
-check("60 matches: nine legal moves each, always ten cards in all, then a result", clean)
-check("both sides can win", wins[1] > 0 and wins[2] > 0, wins[1] .. "-" .. wins[2])
+check("60 matches: nine legal moves on each board, always ten cards in all, then a result", clean)
+check("both sides can win, and sudden death happens", wins[1] > 0 and wins[2] > 0 and replays > 0, wins[1] .. "-" .. wins[2] .. ", " .. replays .. " replays")
 check("no move when it isn't his turn or the match is over", O.Move(m, m.turn, math.random) == nil and O.Move(On(Card(1), {}), 2, math.random) == nil)
 m = On(Card(5), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 6, 1, Card(9) } })
 m.turn = 2; m.hands[2] = { Card(5) }

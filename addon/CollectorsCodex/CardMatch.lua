@@ -1,6 +1,6 @@
--- Collector's Codex: the rules of a card match (PRD-004 #57).
--- WHAT: The board, placing a card, flips, the armour rules, marked tiles, the score and a log. Works on plain tables: no
---       game calls, no frames, nothing saved.
+-- Collector's Codex: the rules of a card match (PRD-004 #57, #58).
+-- WHAT: The board, placing a card, flips, the armour rules, marked tiles, zone rules, the score, sudden death and a log.
+--       Works on plain tables: no game calls, no frames, nothing saved.
 -- WHY:  The match page, the opponent and the tests all play by this one copy of the rules.
 local _, ns = ...
 local Match = {}
@@ -22,6 +22,21 @@ for i = 1, 9 do
 	Match.NEAR[i] = near
 end
 
+-- WHAT: The boards: a real zone, the armour type of two of its marked tiles, its rule and the rule's text.
+-- WHY:  One rule each makes every place play differently. The match page and the rules page print these texts, so what the
+--       player reads is what is played. `short` names what raises a number, for the hover.
+Match.ZONES = {
+	{ name = "Elwynn Forest", armor = CLOTH, text = "No special rule." },
+	{ name = "Westfall", armor = LEATHER, rule = "low", text = "Cards that cost 1 or 2 get +1 on every side.", short = "its low cost" },
+	{ name = "The Barrens", armor = MAIL, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
+	{ name = "Winterspring", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
+	{ name = "Stranglethorn Vale", armor = LEATHER, rule = "chain", text = "Every flip chains, not only from cloth cards." },
+	{ name = "Burning Steppes", armor = PLATE, rule = "centre", text = "The centre tile gives +2 on every side.", short = "the centre" },
+}
+
+-- WHAT: How many times a 5-5 is played on. WHY: PRD-004: two, so a match always ends.
+Match.REPLAYS = 2
+
 -- ---------------------------------------------------------------------------------------------
 -- Starting
 -- ---------------------------------------------------------------------------------------------
@@ -36,17 +51,22 @@ function Match.Tiles(armor, random)
 	return tiles
 end
 
--- WHAT: A new match. `mine` and `theirs` are hands of five cards (from CardRules.Of), `first` is the side to start.
---       Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held }.
-function Match.New(mine, theirs, tiles, first)
-	local m = { board = {}, tiles = tiles or {}, hands = { {}, {} }, turn = first, first = first, placed = 0, log = {} }
-	for i = 1, Match.HAND do m.hands[1][i], m.hands[2][i] = mine[i], theirs[i] end
+-- WHAT: A new match. `mine` and `theirs` are hands of five cards (from CardRules.Of), `first` is the side to start, `zone`
+--       one of ZONES (none: no zone rule). Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held }.
+-- WHY:  `cost` keeps what each hand cost at the start: it settles a match that stays level, when cards have changed sides.
+function Match.New(mine, theirs, tiles, first, zone)
+	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { 0, 0 }, turn = first, first = first, placed = 0, replays = 0, log = {} }
+	for i = 1, Match.HAND do
+		m.hands[1][i], m.hands[2][i] = mine[i], theirs[i]
+		m.cost[1], m.cost[2] = m.cost[1] + mine[i].cost, m.cost[2] + theirs[i].cost
+	end
 	return m
 end
 
 -- WHAT: A copy that can be played on without touching the match. WHY: Previews and the opponent try moves this way.
 function Match.Copy(m)
-	local c = { board = {}, tiles = m.tiles, hands = { {}, {} }, turn = m.turn, first = m.first, placed = m.placed, over = m.over, log = {} }
+	local c = { board = {}, tiles = m.tiles, zone = m.zone, hands = { {}, {} }, cost = m.cost, turn = m.turn, first = m.first,
+		placed = m.placed, replays = m.replays, tie = m.tie, over = m.over, cheap = m.cheap, log = {} }
 	for i = 1, 9 do
 		local b = m.board[i]
 		if b then c.board[i] = { card = b.card, owner = b.owner, held = b.held } end
@@ -59,8 +79,18 @@ end
 -- Numbers on the board
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0) and from Linked (+1 or
---       0). WHY: Two numbers, so the page can say where each comes from.
+-- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner or +2 in the centre, else 0.
+-- WHY:  Apart from the card, so the page can mark the empty tile too.
+function Match.TileBonus(m, tile)
+	local rule = m.zone and m.zone.rule
+	-- WHAT: The corners are 1, 3, 7 and 9: the odd tiles without the centre.
+	if rule == "corner" and tile ~= 5 and tile % 2 == 1 then return 1 end
+	if rule == "centre" and tile == 5 then return 2 end
+	return 0
+end
+
+-- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0)
+--       and from the zone's rule (0 to 2). WHY: Three numbers, so the page can say where each comes from.
 function Match.Effects(m, card, tile, side)
 	local mark, linked = m.tiles[tile], 0
 	local fromTile = not mark and 0 or mark == card.armor and 1 or -1
@@ -70,23 +100,26 @@ function Match.Effects(m, card, tile, side)
 			if b and b.owner == side then linked = 1 end
 		end
 	end
-	return fromTile, linked
+	local zoned = Match.TileBonus(m, tile)
+	if m.zone and m.zone.rule == "low" and card.cost <= 2 then zoned = zoned + 1 end
+	return fromTile, linked, zoned
 end
 
 -- WHAT: The number on side `s` of the card lying on `tile`, with everything that changes it now.
 function Match.Value(m, tile, s)
 	local b = m.board[tile]
-	local fromTile, linked = Match.Effects(m, b.card, tile, b.owner)
-	return b.card.sides[s] + fromTile + linked
+	local fromTile, linked, zoned = Match.Effects(m, b.card, tile, b.owner)
+	return b.card.sides[s] + fromTile + linked + zoned
 end
 
--- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list of lines, empty when they don't.
+-- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list like "-1 for the Mail tile", empty when they
+--       don't. WHY: Short parts, because up to three can apply at once and the page has room for two lines.
 function Match.Reasons(m, card, tile, side)
-	local fromTile, linked = Match.Effects(m, card, tile, side)
+	local fromTile, linked, zoned = Match.Effects(m, card, tile, side)
 	local out, mark = {}, ns.SetCatalogue.ARMOR[m.tiles[tile] or 0]
-	if fromTile > 0 then out[#out + 1] = "+1 on every side: it lies on a " .. mark .. " tile." end
-	if fromTile < 0 then out[#out + 1] = "-1 on every side: it lies on a " .. mark .. " tile." end
-	if linked > 0 then out[#out + 1] = "+1 on every side: Linked, next to a card on its side." end
+	if fromTile ~= 0 then out[#out + 1] = (fromTile > 0 and "+1" or "-1") .. " for the " .. mark .. " tile" end
+	if linked > 0 then out[#out + 1] = "+1 for Linked" end
+	if zoned > 0 then out[#out + 1] = "+" .. zoned .. " for " .. m.zone.short end
 	return out
 end
 
@@ -129,28 +162,52 @@ function Match.Score(m, side)
 	return n
 end
 
+-- WHAT: Ends a full board: the side with more cards wins. At 5-5 the match is a `tie` waiting for Replay, and after the last
+--       replay the hand that cost less at the start wins (`cheap`), or nobody when both cost the same.
+local function Finish(m)
+	local mine, theirs = Match.Score(m, 1), Match.Score(m, 2)
+	if mine ~= theirs then m.over = mine > theirs and 1 or 2; return end
+	if m.replays < Match.REPLAYS then m.tie = true; return end
+	m.over = m.cost[1] < m.cost[2] and 1 or m.cost[2] < m.cost[1] and 2 or 0
+	m.cheap = m.over ~= 0
+end
+
+-- WHAT: Sudden death: the board is cleared, each side holds the five cards it owns, and the other side starts. The zone and
+--       the marked tiles stay. Returns true, or nil when the match isn't waiting for it.
+-- WHY:  At 5-5 each side always owns five, so both have a full hand again. A plate card can hold once more on the new board.
+function Match.Replay(m)
+	if not m.tie then return nil end
+	for i = 1, 9 do
+		local b = m.board[i]
+		table.insert(m.hands[b.owner], b.card)
+	end
+	m.first = 3 - m.first
+	m.board, m.placed, m.turn, m.tie, m.replays = {}, 0, m.first, nil, m.replays + 1
+	m.log[#m.log + 1] = { sudden = m.replays }
+	return true
+end
+
 -- WHAT: Places card number `index` of the hand of `side` on `tile`. Returns what happened, { side, card, tile, flips,
 --       chain, held }, which is also added to the log; or nil when the move isn't allowed. After the ninth card `over` is
---       the winning side, or 0 for a draw.
+--       the winning side or 0 for a draw, or `tie` is set (see Finish).
 function Match.Place(m, side, index, tile)
 	local card = m.hands[side][index]
-	if m.over or m.turn ~= side or not card or m.board[tile] or not Match.NEAR[tile] then return nil end
+	if m.over or m.tie or m.turn ~= side or not card or m.board[tile] or not Match.NEAR[tile] then return nil end
 	table.remove(m.hands[side], index)
 	m.board[tile] = { card = card, owner = side }
-	-- WHAT: Cunning: leather wins equal numbers, but only for the card just placed.
-	local flips, held = Step(m, { tile }, card.armor == LEATHER, side)
+	local rule = m.zone and m.zone.rule
+	-- WHAT: Cunning: leather wins equal numbers, and in Winterspring every card, but only the card just placed.
+	local flips, held = Step(m, { tile }, card.armor == LEATHER or rule == "equal", side)
 	local chain = {}
-	if card.armor == CLOTH and #flips > 0 then
-		-- WHAT: Chain: the flipped cards strike once more, with a higher number only.
+	if (card.armor == CLOTH or rule == "chain") and #flips > 0 then
+		-- WHAT: Chain (cloth, and in Stranglethorn Vale every card): the flipped cards strike once more,
+		--       with a higher number only.
 		local more
 		chain, more = Step(m, flips, false, side)
 		for _, t in ipairs(more) do held[#held + 1] = t end
 	end
 	m.placed, m.turn = m.placed + 1, 3 - side
-	if m.placed == 9 then
-		local mine, theirs = Match.Score(m, 1), Match.Score(m, 2)
-		m.over = mine > theirs and 1 or theirs > mine and 2 or 0
-	end
+	if m.placed == 9 then Finish(m) end
 	local event = { side = side, card = card, tile = tile, flips = flips, chain = chain, held = held }
 	m.log[#m.log + 1] = event
 	return event
@@ -162,8 +219,10 @@ function Match.Preview(m, side, index, tile)
 	return Match.Place(copy, side, index, tile), copy
 end
 
--- WHAT: One log line: "You placed The Pig Herder: 2 flipped (1 by chain), 1 held". `who` places it, `name` is the card's.
+-- WHAT: One log line: "You placed The Pig Herder: 2 flipped (1 by chain), 1 held", or that sudden death began. `who` places
+--       it, `name` is the card's.
 function Match.LogText(event, who, name)
+	if event.sudden then return "5-5: sudden death " .. event.sudden .. " of " .. Match.REPLAYS end
 	local parts, n = {}, #event.flips + #event.chain
 	if n > 0 then parts[1] = n .. " flipped" .. (#event.chain > 0 and " (" .. #event.chain .. " by chain)" or "") end
 	if #event.held > 0 then parts[#parts + 1] = #event.held .. " held" end
