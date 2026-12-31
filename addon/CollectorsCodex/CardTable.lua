@@ -1,8 +1,9 @@
--- Collector's Codex: the match page (PRD-004 #57, #58, #60).
+-- Collector's Codex: the match page (PRD-004 #57, #58, #60, #61).
 -- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
 --       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
 --       opened from the hand page (CardHand.lua).
--- WHY:  PRD-004: the match is played inside the Codex window. A match lasts until /reload for now (#61 saves it).
+-- WHY:  PRD-004: the match is played inside the Codex window. The match is saved after every move and the page closes when
+--       combat starts, so neither a reload nor a mob costs the player a match.
 local _, ns = ...
 
 -- WHAT: Nothing here on Retail. WHY: No Cards tab there, so nothing could open this page.
@@ -20,8 +21,9 @@ local DARK = { 0.25, 0.23, 0.2 }
 -- WHAT: The colours the hand page uses too.
 Table.MINE, Table.GOLD, Table.DARK = MINE, GOLD, DARK
 
--- WHAT: The match on the page, the hand card picked (its number), and the tile pointed at.
-local match, foe, picked, over
+-- WHAT: The match on the page, the opponent, the hand card picked (its number), the tile pointed at, and whether the page is
+--       asking if the player really gives up.
+local match, foe, picked, over, asking
 
 -- ---------------------------------------------------------------------------------------------
 -- Starting a match (no frames)
@@ -43,6 +45,62 @@ function Table.Setup()
 	return { foe = ns.CardOpponent.PESTLE, zone = zone, tiles = ns.CardMatch.Tiles(zone.armor, math.random) }
 end
 
+-- WHAT: The saved wins and losses against `foe`, { won, lost }, made when missing or damaged.
+local function Record(foe)
+	local s = ns.Cards.Settings()
+	if type(s.results) ~= "table" then s.results = {} end
+	local r = s.results[foe.id]
+	if type(r) ~= "table" then r = {}; s.results[foe.id] = r end
+	for _, k in ipairs({ "won", "lost" }) do if type(r[k]) ~= "number" then r[k] = 0 end end
+	return r
+end
+
+-- WHAT: "3 won, 1 lost" against `foe`. WHY: PRD story 49: see who is still to be beaten.
+function Table.RecordText(foe)
+	local r = Record(foe)
+	return r.won .. " won, " .. r.lost .. " lost"
+end
+
+-- WHAT: Saves the match as it stands. When it has just ended, the save is removed and the result counted; a draw is neither.
+-- WHY:  Called after every change, so a reload at any moment loses nothing. `counted` keeps one match from counting twice.
+local function Keep()
+	local s = ns.Cards.Settings()
+	if not match.over then
+		s.match = ns.CardMatch.Save(match)
+		s.match.foe = foe.id
+		return
+	end
+	s.match = nil
+	if match.counted then return end
+	match.counted = true
+	local r, k = Record(foe), match.over == 1 and "won" or match.over == 2 and "lost"
+	if k then r[k] = r[k] + 1 end
+end
+
+-- WHAT: Brings back the saved match, once the sets are ready. One that can't be read is dropped with a line in the chat.
+-- WHY:  The cards are made from the sets, so while those are being built the save must wait and not count as damaged. A card
+--       of a set that isn't finished any more stays in the match it began in.
+local function Restore()
+	local s = ns.Cards.Settings()
+	if match or s.match == nil then return end
+	local cat = ns.Album.Data(true)
+	if not cat then return end
+	local byKey = {}
+	for _, set in ipairs(cat.sets) do byKey[set.key] = set end
+	local found = type(s.match) == "table" and ns.CardOpponent.Find(s.match.foe)
+	local m = found and ns.CardMatch.Load(s.match, function(key, edition, grade)
+		if not byKey[key] or (edition ~= nil and not ns.CardRules.RAISED[edition]) then return nil end
+		return ns.Cards.Of(byKey[key], edition, type(grade) == "number" and grade or nil)
+	end)
+	if not m then
+		s.match = nil
+		ns.Print("your saved card match couldn't be read and was dropped. It doesn't count as a loss.")
+		return
+	end
+	-- WHAT: `fresh` makes the page start as for a new match. WHY: The opponent's pause was lost with the reload.
+	match, foe, Table.fresh = m, found, true
+end
+
 -- WHAT: Starts a match with the hand `mine` as `setup` says. Returns true, or nil and the reason there can't be one.
 function Table.Start(mine, setup)
 	local O = ns.CardOpponent
@@ -50,18 +108,27 @@ function Table.Start(mine, setup)
 	if not ok then return nil, why end
 	local _, sets, missing = Table.MyCards()
 	if missing then return nil, missing end
+	-- WHAT: No new match over one in progress. WHY: It would be a way out of losing.
+	local going = Table.Current()
+	if going and not going.over then return nil, "You have a match in progress. Continue it from the Cards tab." end
 	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random)
 	if not theirs then return nil, setup.foe.name .. " has no cards: scan your items with Global Alt Helper" end
 	foe, picked, over = setup.foe, nil, nil
 	match = ns.CardMatch.New(mine, theirs, setup.tiles, math.random(2), setup.zone)
+	Keep()
 	return true
 end
 
--- WHAT: The match now, or nil. WHY: The Cards tab's button says "Continue" while one is going.
-function Table.Current() return match end
+-- WHAT: The match now, also a saved one, or nil. WHY: The Cards tab's button says "Continue" while one is going.
+function Table.Current()
+	Restore()
+	return match
+end
 
 -- WHAT: What the page says about the match: whose turn, or the result.
 function Table.Status()
+	if asking then return "Giving up counts as a loss" end
+	if match.gaveUp then return "You gave up" end
 	if match.tie then return "5-5! Play on with the cards you own now" end
 	if match.cheap then return match.over == 1 and "You win: still 5-5, and your hand cost less" or "You lose: still 5-5, and his hand cost less" end
 	if match.over == 1 then return "You win!" end
@@ -224,11 +291,13 @@ local function DrawBoard(frame)
 	end
 end
 
--- WHAT: The newest log lines, newest first, "He" for the opponent. WHY: The column has room for about three.
+-- WHAT: The newest log lines, newest first, "He" for the opponent. After the match the wins and losses come first.
+-- WHY:  The column has room for about three, so the results take the place of one.
 local LOG_LINES = 3
 function Table.LogText()
-	local out = {}
-	for i = #match.log, math.max(1, #match.log - LOG_LINES + 1), -1 do
+	local out, lines = {}, LOG_LINES
+	if match.over then out[1], lines = "Against him: " .. Table.RecordText(foe), LOG_LINES - 1 end
+	for i = #match.log, math.max(1, #match.log - lines + 1), -1 do
 		local e = match.log[i]
 		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "He", e.card and ns.Cards.Title(e.card))
 	end
@@ -256,6 +325,8 @@ local function Draw(frame)
 	frame.zoneText:SetText(match.zone.text)
 	frame.again:SetText(match.tie and "Play on" or "Play again")
 	frame.again:SetShown(match.over ~= nil or match.tie == true)
+	frame.giveUp:SetText(asking and "Really give up?" or "Give up")
+	frame.giveUp:SetShown(not match.over and not match.tie)
 end
 
 -- WHAT: The opponent's move, after a pause. WHY: A match replaced or finished in the meantime, or waiting at 5-5, is left alone.
@@ -266,6 +337,8 @@ local function Answer(frame)
 		ns.Safe("card match", function()
 			if match ~= m or m.over or m.tie or m.turn ~= 2 then return end
 			ns.CardMatch.Place(m, 2, ns.CardOpponent.Move(m, 2, math.random))
+			if m.over or m.tie then asking = nil end
+			Keep()
 			Draw(frame)
 		end)
 	end)
@@ -278,14 +351,15 @@ end
 -- WHAT: Picks a hand card, or puts it back when it was picked already. Only on the player's turn.
 local function Pick(frame, i)
 	if match.over or match.tie or match.turn ~= 1 or not match.hands[1][i] then return end
-	picked = picked ~= i and i or nil
+	picked, asking = picked ~= i and i or nil, nil
 	Draw(frame)
 end
 
 -- WHAT: Places the picked card, then lets the opponent answer. A click on a taken tile does nothing.
 local function PlaceOn(frame, tile)
 	if not picked or not ns.CardMatch.Place(match, 1, picked, tile) then return end
-	picked, over = nil, nil
+	picked, over, asking = nil, nil, nil
+	Keep()
 	Draw(frame)
 	Answer(frame)
 end
@@ -315,8 +389,23 @@ local function Again(frame)
 		return
 	end
 	picked, over = nil, nil
+	Keep()
 	Draw(frame)
 	Answer(frame)
+end
+
+-- WHAT: The Give up button: the first click asks, the second one loses the match.
+-- WHY:  Asked on the button itself, so one stray click can't cost a match and no other window is needed.
+local function GiveUp(frame)
+	if match.over or match.tie then return end
+	if asking then
+		picked, over, asking = nil, nil, nil
+		ns.CardMatch.GiveUp(match, 1)
+		Keep()
+	else
+		asking = true
+	end
+	Draw(frame)
 end
 
 -- WHAT: Builds the page's widgets (once).
@@ -371,6 +460,10 @@ local function Build(frame)
 		return b
 	end
 	frame.again = Button("Play again", HAND_Y - 58, function() Again(frame) end)
+	-- WHAT: In the same place, because only one of the two is ever shown.
+	frame.giveUp = Button("Give up", HAND_Y - 58, function() if match then GiveUp(frame) end end)
+	-- WHAT: Leaving the page takes the question back. WHY: A click much later must ask again.
+	frame:SetScript("OnHide", function() asking = nil end)
 	frame.back = Button("Cards", HAND_Y - 32, function() ns.ShowPage("cards") end, 57)
 	frame.rules = Button("Rules", HAND_Y - 32, function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("match") end end, 57, 61)
 
@@ -382,15 +475,26 @@ local function Build(frame)
 	frame.explain:SetJustifyH("LEFT")
 end
 
--- WHAT: Shows the page. A new match shows the first card of the hand, and the opponent moves if it's his turn to start.
+-- WHAT: Shows the page. A new or restored match shows the first card of the hand, and the opponent moves if it's his turn.
+--       With an empty hand (a restored 5-5) it shows the card on the first tile, as the board is full then.
 local function Refresh(frame)
 	if not match then return end
 	Draw(frame)
 	if Table.fresh then
 		Table.fresh = nil
-		ShowWhole(frame, match.hands[1][1], Table.Explain(match, match.hands[1][1]))
+		local card = match.hands[1][1]
+		if card then ShowWhole(frame, card, Table.Explain(match, card))
+		else ShowWhole(frame, match.board[1].card, Table.Explain(match, match.board[1].card, 1)) end
 		Answer(frame)
 	end
 end
+
+-- WHAT: Closes the window when combat starts with the match on it. WHY: PRD story 33: the board mustn't cover a fight. Other
+--       pages stay, as the player may want them. It isn't reopened: that is the player's choice, and nothing is lost.
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
+events:SetScript("OnEvent", function()
+	if ns.CurrentPage() == "match" then ns.CloseWindow() end
+end)
 
 ns.RegisterPage({ id = "match", title = "Match", noTab = true, Build = Build, Refresh = Refresh })

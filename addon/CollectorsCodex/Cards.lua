@@ -60,6 +60,14 @@ function Cards.Filter(list, armor)
 	return out
 end
 
+-- WHAT: The card of one set with that edition and grade (both may be nil).
+-- WHY:  A saved match (#61) makes its cards again the same way as the Cards tab does.
+function Cards.Of(s, edition, grade)
+	local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, edition)
+	card.set, card.person, card.edition, card.grade = s, ns.People.Of(s), edition, grade
+	return card
+end
+
 -- WHAT: The cards the sets give, cheapest first: a list of { set, person, edition, grade, cost, sides, up, trait } (the
 --       last four from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for.
 -- WHY:  Worked out on every showing and never saved, so the cards always match the finished sets and their editions.
@@ -68,17 +76,15 @@ function Cards.List(sets, gradeOf)
 	for _, s in ipairs(sets) do
 		if ns.People.GivesCard(s) then
 			local g = gradeOf(s)
-			local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, g and g.edition)
-			card.set, card.person, card.edition, card.grade = s, ns.People.Of(s), g and g.edition, g and g.grade
-			out[#out + 1] = card
+			out[#out + 1] = Cards.Of(s, g and g.edition, g and g.grade)
 		end
 	end
 	return Cards.Sort(out, "cost")
 end
 
 -- WHAT: The saved filter and order, { armor, sort }, with anything unknown set back to the first choice.
--- WHY:  The tab reopens as it was left, like the Album. The last hand is kept beside them as set keys (CardHand.lua),
---       never a card.
+-- WHY:  The tab reopens as it was left, like the Album. The last hand (CardHand.lua), the match in progress and the
+--       results (CardTable.lua) are kept beside them; cards only as set keys.
 function Cards.Settings()
 	local db = ns.InitDB()
 	db.setCards = db.setCards or {}
@@ -433,7 +439,7 @@ local function Refresh(frame)
 	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
 	frame.sort:SetShown(all > 0)
 	local text, can = Cards.PlayText(all)
-	frame.play:SetText(text); frame.play:SetEnabled(can); frame.play:SetShown(all > 0)
+	frame.play:SetText(text); frame.play:SetEnabled(can); frame.play:SetShown(all > 0 or Cards.MatchGoing())
 	frame.sort:SetText("Sort: " .. SORT_TEXT[choice.sort])
 	-- WHAT: Why there are no cards. WHY: An empty tab must say how to get one, or that the sets are still being built.
 	frame.message:SetText(n > 0 and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS

@@ -114,4 +114,11 @@ ns.SettingsPage = { Open = function() openedSettings = openedSettings + 1 end }
 gear.scripts.OnClick(gear)
 check("the gear opens the Settings page", openedSettings == 1)
 
+-- WHAT: The card match closes the window when combat starts (#61); the page stays the current one.
+ns.OpenPage("b")
+ns.CloseWindow()
+check("CloseWindow closes it", not win:IsShown() and ns.CurrentPage() == nil)
+ns.ToggleWindow()
+check("and it reopens on the same page", win:IsShown() and ns.CurrentPage() == "b")
+
 Test.Done()

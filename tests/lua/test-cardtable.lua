@@ -1,12 +1,15 @@
--- Tests for CardTable.lua (#57, #58, #60): starting from the Cards tab, the preview, the whole card's explanation, the pause before
--- the opponent moves, and a whole match played by clicking through the window.
+-- Tests for CardTable.lua (#57, #58, #60, #61): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- the opponent moves, a whole match played by clicking through the window, combat, reloads, giving up and the results.
 -- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
 -- WHAT: Stand-in frames that keep pictures and colours. WHY: Owner, preview and raised numbers are shown by colour.
+-- WHAT: The frame listening to each game event. WHY: The test starts combat through it.
+local listening = {}
 local function Frame()
 	local f = Test.Frame()
+	rawset(f, "RegisterEvent", function(self, e) listening[e] = self end)
 	rawset(f, "SetTexture", function(self, t) self.texture = t end)
 	rawset(f, "SetColorTexture", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
 	rawset(f, "SetTextColor", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
@@ -43,8 +46,13 @@ local ns = Test.Namespace {
 	Print = function(t) printed[#printed + 1] = t end,
 	Need = function(x) return x ~= nil end,
 }
+-- WHAT: The window: open or closed. Closing hides the page on it, which runs its OnHide.
+local open = true
+ns.CurrentPage = function() if open then return shown end end
+ns.CloseWindow = function() open = false; local s = frames[shown].scripts.OnHide; if s then s() end end
 ns.ShowPage = function(id)
-	shown = id
+	if shown and shown ~= id and frames[shown] and frames[shown].scripts.OnHide then frames[shown].scripts.OnHide() end
+	shown, open = id, true
 	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
 	pages[id].Refresh(frames[id])
 end
@@ -170,6 +178,8 @@ m, f = StartWith(1)
 local function Level()
 	local c = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, set = m.hands[1][1].set, edition = "Bronze" }
 	m.zone, m.tiles = M.ZONES[1], {}
+	-- WHAT: Tile 9 is emptied. WHY: His first card may have landed there, and the last move below needs it.
+	m.board[9] = nil
 	for i = 1, 8 do m.board[i] = { card = c, owner = i <= 4 and 1 or 2 } end
 	m.hands, m.placed, m.turn = { { c }, { c } }, 8, 1
 	f.mine[1].scripts.OnClick(f.mine[1]); f.board[9].scripts.OnClick(f.board[9])
@@ -212,15 +222,124 @@ frames.hand.play.scripts.OnClick(frames.hand.play)
 check("and one click starts a new match", shown == "match" and T.Current() ~= m and not T.Current().over and #T.Current().log == 0)
 timers = {}
 m = T.Current(); m.turn = 1; f.mine[1].scripts.OnClick(f.mine[1]); f.board[1].scripts.OnClick(f.board[1])
+ok, reason = T.Play(Mine(), T.Setup())
+check("no new match over one in progress", not ok and reason:match("in progress") and T.Current() == m, reason)
+f.giveUp.scripts.OnClick(f.giveUp); f.giveUp.scripts.OnClick(f.giveUp)
 T.Play(Mine(), T.Setup())
 local new, placed = T.Current(), T.Current().placed
 new.turn = 1
 RunTimers()
 check("an answer meant for the old match doesn't touch the new one", new.placed == placed and new ~= m)
 check("no errors were printed", #printed == 0, printed[1])
-local saved = {}; for k in pairs(db) do saved[#saved + 1] = k end
-table.sort(saved)
-check("nothing about the match is saved", table.concat(saved, " "):match("match") == nil and db.setCards.match == nil, table.concat(saved, " "))
+
+-- WHAT: From here on: combat, reloads, giving up and the results (#61).
+local function Results() local r = db.setCards.results.pestle; return r.won .. "-" .. r.lost end
+local function Copy(x) if type(x) ~= "table" then return x end; local c = {}; for k, v in pairs(x) do c[k] = Copy(v) end return c end
+-- WHAT: A reload: the saved data goes to disk and back, the page's file is loaded anew, timers are gone.
+local function Reload()
+	db, frames.match, timers = Copy(db), nil, {}
+	assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+	T = ns.CardTable
+	ns.ShowPage("cards")
+end
+local function Continue() cards.play.scripts.OnClick(cards.play); m, f = T.Current(), frames.match end
+local function PlaceFirst() local t; for i = 9, 1, -1 do if not m.board[i] then t = i end end; f.mine[1].scripts.OnClick(f.mine[1]); f.board[t].scripts.OnClick(f.board[t]) end
+local function Look(x) local t = { x.turn, x.placed, x.zone.name }; for i = 1, 9 do local b = x.board[i]; t[#t + 1] = b and b.card.set.key .. b.owner .. table.concat(b.card.sides, ",") or "-" end return table.concat(t, " ") end
+
+T.Current().over = 0
+db.setCards.results = nil
+m, f = StartWith(1)
+check("while a match goes on it can be given up, not played again", f.giveUp.shown and f.giveUp.text == "Give up" and not f.again.shown)
+PlaceFirst()
+local combat = listening.PLAYER_REGEN_DISABLED
+combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED")
+check("combat closes the match", not open)
+RunTimers()
+check("his move still lands meanwhile", m.placed == 2 and not open)
+ns.ShowPage("cards")
+check("afterwards the Cards tab continues it", cards.play.text == "Continue your match")
+combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED")
+check("combat leaves other pages open", open and shown == "cards")
+Continue()
+check("it is the same match", shown == "match" and m.placed == 2 and m.turn == 1)
+
+-- WHAT: Reloads.
+local before = Look(m)
+Reload()
+check("after a reload the Cards tab still continues it", cards.play.text == "Continue your match")
+Continue()
+check("the match is as it was, log included", Look(m) == before and f.log.text:match("^He placed") and f.status.text:match("^Your turn") and #timers == 0, f.log.text)
+check("your cards keep edition and grade", m.hands[1][1].edition == "Silver" and m.hands[1][1].grade == 60)
+ns.Album.GradeOf = function() return { grade = 99, edition = "Masterwork" } end
+before = Look(m); Reload(); Continue()
+check("a better edition since then doesn't change the match", Look(m) == before and m.hands[1][1].edition == "Silver")
+ns.Album.GradeOf = function() return { grade = 60, edition = "Silver" } end
+PlaceFirst()
+Reload(); Continue()
+check("a reload while he thinks: he moves after reopening", m.turn == 2 and #timers == 1)
+RunTimers()
+check("once", m.turn == 1 and m.placed == 4)
+cat = nil
+Reload()
+check("while the sets are being built the save waits", T.Current() == nil and db.setCards.match ~= nil and #printed == 0)
+cat = { sets = sets, mode = "looks" }
+mineSets[1].collected = 4
+ns.ShowPage("cards")
+check("and is there when they are ready, also with fewer than five cards by now", cards.play.text == "Continue your match" and not cards.play.disabled and T.Current().placed == 4)
+mineSets[1].collected = 5
+
+-- WHAT: 5-5 across a reload.
+T.Current().over = 0
+repeat
+	T.Current().over = 0
+	m, f = StartWith(1)
+	while not m.over and not m.tie do if m.turn == 2 then RunTimers() else PlaceFirst() end end
+until m.tie
+Reload(); Continue()
+check("a reload at 5-5 comes back to Play on, with a card shown", m.tie and f.again.shown and f.again.text == "Play on" and not f.giveUp.shown and f.whole.title.text and #printed == 0, printed[1])
+f.again.scripts.OnClick(f.again)
+Reload(); Continue()
+check("and one after it to sudden death", m.replays == 1 and m.placed == 0 and not m.tie)
+
+-- WHAT: Giving up.
+m.turn = 1; timers = {}
+db.setCards.results = { pestle = { won = 2, lost = "x" } }
+f.giveUp.scripts.OnClick(f.giveUp)
+check("Give up asks first", not m.over and f.giveUp.text == "Really give up?" and f.status.text == "Giving up counts as a loss", f.status.text)
+ns.ShowPage("cards"); Continue()
+check("leaving the page takes the question back", f.giveUp.text == "Give up")
+f.giveUp.scripts.OnClick(f.giveUp); f.mine[1].scripts.OnClick(f.mine[1])
+check("so does picking a card", f.giveUp.text == "Give up" and not m.over)
+f.giveUp.scripts.OnClick(f.giveUp); f.giveUp.scripts.OnClick(f.giveUp)
+check("a second click gives up: a loss, shown, damaged count mended", m.over == 2 and f.status.text == "You gave up" and Results() == "2-1" and f.log.text:match("^Against him: 2 won, 1 lost") and f.again.shown and not f.giveUp.shown, f.log.text)
+f.giveUp.scripts.OnClick(f.giveUp); ns.ShowPage("match")
+check("it counts once", Results() == "2-1")
+Reload()
+check("a finished match isn't saved, its result is", db.setCards.match == nil and T.Current() == nil and cards.play.text == "Play cards with William Pestle" and Results() == "2-1")
+cards.play.scripts.OnClick(cards.play)
+check("the hand page shows wins and losses", frames.hand.record.text == "2 won, 1 lost", frames.hand.record.text)
+
+-- WHAT: Results of matches played to the end.
+db.setCards.results = nil
+local want = { [0] = 0, 0, 0 }
+for _ = 1, 12 do
+	m, f = StartWith(1)
+	while not m.over do if m.tie then f.again.scripts.OnClick(f.again) elseif m.turn == 2 then RunTimers() else PlaceFirst() end end
+	want[m.over] = want[m.over] + 1
+end
+check("every match played counts as won or lost, a draw as neither", Results() == want[1] .. "-" .. want[2] and want[1] + want[2] > 0, Results())
+
+-- WHAT: Damaged saves in the saved data.
+for name, spoil in pairs({ ["text"] = function() return "x" end, ["unknown opponent"] = function(d) d.foe = "nobody" return d end, ["unknown edition"] = function(d) d.hands[1][1].edition = "Paper" return d end,
+	["a set that is gone"] = function(d) d.hands[2][1].key = "stem:Gone:1:1" return d end, ["a move that isn't allowed"] = function(d) d.moves = { { 1, 5 }, { 1, 5 } } return d end }) do
+	StartWith(1)
+	local results = Results()
+	db.setCards.match = spoil(db.setCards.match)
+	printed = {}
+	Reload()
+	check("damaged save (" .. name .. ") is dropped, one line, no loss", T.Current() == nil and db.setCards.match == nil and #printed == 1 and printed[1]:match("dropped") and Results() == results
+		and cards.play.text == "Play cards with William Pestle", printed[1])
+end
 
 -- WHAT: On Retail the file adds nothing.
 local page

@@ -222,4 +222,67 @@ m = On(Card(5), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 6, 1, Card(9) } })
 m.turn = 2; m.hands[2] = { Card(5) }
 local _, tile = O.Move(m, 2, function() return 0 end)
 check("without luck he takes the move that flips the most", tile == 1 or tile == 5, tile)
+
+-- WHAT: Giving up.
+m = On(Card(5), {})
+check("giving up: the other side wins, once", M.GiveUp(m, 1) == true and m.over == 2 and m.gaveUp and M.GiveUp(m, 2) == nil and m.over == 2 and M.Place(m, 1, 1, 1) == nil)
+
+-- WHAT: Saving and loading (#61). Cards by key: ten of them, with numbers that differ.
+local known = {}
+for i = 1, 10 do known["s" .. i] = Card(i % 7 + 1, i % 4 + 1, i % 5 + 2, i % 3 + 3, i % 6 + 1); known["s" .. i].set = { key = "s" .. i } end
+local function CardOf(key) return known[key] end
+local function Five(from) local h = {}; for i = 1, 5 do h[i] = known["s" .. (from + i)] end return h end
+-- WHAT: Everything that makes up a match's state, as text.
+local function State(x)
+	local t = { x.turn, x.first, x.placed, x.replays, tostring(x.tie), x.cost[1], x.cost[2], x.zone.name, #x.log }
+	for i = 1, 9 do local b = x.board[i]; t[#t + 1] = (b and b.card.set.key .. b.owner .. tostring(b.held) or "-") .. (x.tiles[i] or "") end
+	for side = 1, 2 do for _, c in ipairs(x.hands[side]) do t[#t + 1] = c.set.key end end
+	return table.concat(t, " ")
+end
+-- WHAT: A copy holding only what the game can write to disk; anything else is an error.
+local function Disk(x)
+	if type(x) ~= "table" then assert(type(x) ~= "function" and type(x) ~= "userdata"); return x end
+	assert(getmetatable(x) == nil)
+	local c = {}; for k, v in pairs(x) do c[k] = Disk(v) end
+	return c
+end
+local same, points, ties, sudden = true, 0, 0, 0
+for n = 1, 60 do
+	local zone = M.ZONES[n % #M.ZONES + 1]
+	m = M.New(Five(0), Five(5), M.Tiles(zone.armor, math.random), n % 2 + 1, zone)
+	while not m.over do
+		local back = M.Load(Disk(M.Save(m)), CardOf)
+		points = points + 1
+		if not back or State(back) ~= State(m) then same = false end
+		if m.tie then
+			ties = ties + 1; M.Replay(m)
+			back = M.Load(Disk(M.Save(m)), CardOf)
+			sudden = sudden + 1
+			if not back or State(back) ~= State(m) then same = false end
+		end
+		M.Place(m, m.turn, math.random(#m.hands[m.turn]), (function() local t repeat t = math.random(9) until not m.board[t]; return t end)())
+	end
+end
+check("saved and loaded at every point of 60 matches, also at 5-5 and in sudden death, it is the same match", same and points > 500 and ties > 0 and sudden > 0, points .. " points, " .. ties .. " ties")
+
+-- WHAT: Damaged saves. Each change breaks one thing.
+m = M.New(Five(0), Five(5), { [1] = 1, [5] = 1, [9] = 2 }, 1, M.ZONES[2])
+M.Place(m, 1, 1, 5); M.Place(m, 2, 2, 1)
+check("the undamaged one loads", M.Load(Disk(M.Save(m)), CardOf) ~= nil)
+local bad = {
+	{ "no zone", function(d) d.zone = nil end }, { "unknown zone", function(d) d.zone = 99 end }, { "zone as text", function(d) d.zone = "2" end },
+	{ "first side 3", function(d) d.first = 3 end }, { "no tiles", function(d) d.tiles = nil end }, { "tile 10", function(d) d.tiles[10] = 1 end },
+	{ "tile named", function(d) d.tiles.x = 1 end }, { "armour 7", function(d) d.tiles[1] = 7 end }, { "no hands", function(d) d.hands = 5 end },
+	{ "one hand", function(d) d.hands[2] = nil end }, { "four cards", function(d) d.hands[1][5] = nil end }, { "a card twice", function(d) d.hands[1][5] = d.hands[1][1] end },
+	{ "unknown card", function(d) d.hands[1][3].key = "gone" end }, { "card as text", function(d) d.hands[1][3] = "s3" end },
+	{ "no moves", function(d) d.moves = nil end }, { "move as number", function(d) d.moves[2] = 4 end }, { "half a move", function(d) d.moves[2] = { 1 } end },
+	{ "taken tile", function(d) d.moves[2][2] = 5 end }, { "card not in hand", function(d) d.moves[3] = { 5, 2 } end }, { "half tile", function(d) d.moves[2][2] = 1.5 end },
+	{ "not a number", function(d) d.moves[2][2] = 0 / 0 end }, { "sudden death too early", function(d) d.replays = 1 end }, { "no replays", function(d) d.replays = nil end },
+}
+for _, x in ipairs(bad) do
+	local d = Disk(M.Save(m)); x[2](d)
+	local fine, got = pcall(M.Load, d, CardOf)
+	check("damaged save, " .. x[1] .. ": nothing loaded, no error", fine and got == nil, got)
+end
+check("a save that isn't a table", M.Load("x", CardOf) == nil and M.Load(nil, CardOf) == nil)
 Test.Done()

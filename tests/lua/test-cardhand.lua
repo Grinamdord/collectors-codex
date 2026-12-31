@@ -67,6 +67,7 @@ check("can't: in it already, too dear, too little left for the rest, full", No(O
 H.Open()
 local f = frames.hand
 check("a page without a tab opens", shown == "hand" and pages.hand.noTab)
+check("wins and losses against him show before a match", f.record.text == "0 won, 0 lost", f.record.text)
 local zone; for _, z in ipairs(M.ZONES) do if z.name == f.zone.text then zone = z end end
 local marks = 0; for _, t in ipairs(f.mini) do if t.badge.shown then marks = marks + 1 end end
 check("opponent, zone, rule and three marked tiles show before choosing", f.foe.text == "Against William Pestle" and zone and f.zoneText.text == zone.text and marks == 3, f.zone.text)

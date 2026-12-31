@@ -8,9 +8,15 @@ ns.CardOpponent = Opponent
 -- WHAT: The points a player's hand may cost.
 Opponent.BUDGET = 15
 
--- WHAT: The first opponent: name, points for a hand, favourite armour type, and how many hands he tries before he takes
---       the best. WHY: PRD-004: five points means five cards of level 1-10 sets, so a new player's cards can beat him.
-Opponent.PESTLE = { name = "William Pestle", budget = 5, armor = 1, tries = 1 }
+-- WHAT: The first opponent: the id his results are saved under (never change it), name, points for a hand,
+--       favourite armour type, and how many hands he tries before he takes the best. WHY: PRD-004: five points means five cards of level 1-10 sets, so a new player's cards can beat him.
+Opponent.PESTLE = { id = "pestle", name = "William Pestle", budget = 5, armor = 1, tries = 1 }
+Opponent.LIST = { Opponent.PESTLE }
+
+-- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
+function Opponent.Find(id)
+	for _, foe in ipairs(Opponent.LIST) do if foe.id == id then return foe end end
+end
 
 -- WHAT: The cards an opponent may use: every set of its armour type that has a person, in Bronze, collected or not.
 -- WHY:  The opponent needs cards the player may not have. They are made for the match only, so they never become the

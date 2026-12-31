@@ -1,6 +1,6 @@
--- Collector's Codex: the rules of a card match (PRD-004 #57, #58).
--- WHAT: The board, placing a card, flips, the armour rules, marked tiles, zone rules, the score, sudden death and a log.
---       Works on plain tables: no game calls, no frames, nothing saved.
+-- Collector's Codex: the rules of a card match (PRD-004 #57, #58, #61).
+-- WHAT: The board, placing a card, flips, the armour rules, marked tiles, zone rules, the score, sudden death, giving up and
+--       a log; and a match as a plain table to save, and back. No game calls, no frames; the match page does the saving.
 -- WHY:  The match page, the opponent and the tests all play by this one copy of the rules.
 local _, ns = ...
 local Match = {}
@@ -75,9 +75,13 @@ end
 -- WHAT: A new match. `mine` and `theirs` are hands of five cards (from CardRules.Of), `first` is the side to start, `zone`
 --       one of ZONES (none: no zone rule). Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held }.
 -- WHY:  `cost` keeps what each hand cost at the start: it settles a match that stays level, when cards have changed sides.
+--       `start` keeps the hands and the first side as they were, for Match.Save.
 function Match.New(mine, theirs, tiles, first, zone)
-	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { Match.HandCost(mine), Match.HandCost(theirs) }, turn = first, first = first, placed = 0, replays = 0, log = {} }
-	for i = 1, Match.HAND do m.hands[1][i], m.hands[2][i] = mine[i], theirs[i] end
+	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { Match.HandCost(mine), Match.HandCost(theirs) }, turn = first, first = first, placed = 0, replays = 0, log = {}, start = { {}, {}, first = first } }
+	for i = 1, Match.HAND do
+		m.hands[1][i], m.hands[2][i] = mine[i], theirs[i]
+		m.start[1][i], m.start[2][i] = mine[i], theirs[i]
+	end
 	return m
 end
 
@@ -205,7 +209,14 @@ function Match.Replay(m)
 	return true
 end
 
--- WHAT: Places card number `index` of the hand of `side` on `tile`. Returns what happened, { side, card, tile, flips,
+-- WHAT: `side` gives up: the other side wins. Returns true, or nil when the match is over already.
+function Match.GiveUp(m, side)
+	if m.over then return nil end
+	m.over, m.tie, m.gaveUp = 3 - side, nil, true
+	return true
+end
+
+-- WHAT: Places card number `index` of the hand of `side` on `tile`. Returns what happened, { side, card, index, tile, flips,
 --       chain, held }, which is also added to the log; or nil when the move isn't allowed. After the ninth card `over` is
 --       the winning side or 0 for a draw, or `tie` is set (see Finish).
 function Match.Place(m, side, index, tile)
@@ -226,7 +237,7 @@ function Match.Place(m, side, index, tile)
 	end
 	m.placed, m.turn = m.placed + 1, 3 - side
 	if m.placed == 9 then Finish(m) end
-	local event = { side = side, card = card, tile = tile, flips = flips, chain = chain, held = held }
+	local event = { side = side, card = card, index = index, tile = tile, flips = flips, chain = chain, held = held }
 	m.log[#m.log + 1] = event
 	return event
 end
@@ -235,6 +246,67 @@ end
 function Match.Preview(m, side, index, tile)
 	local copy = Match.Copy(m)
 	return Match.Place(copy, side, index, tile), copy
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Saving
+-- ---------------------------------------------------------------------------------------------
+
+-- WHAT: The match as a plain table: the zone's number, the marked tiles, the first side, both starting hands as
+--       { key, edition, grade } and every move as { hand index, tile }.
+-- WHY:  The start and the moves are enough to play the match again by the rules, so the board can't be saved wrong. A card is
+--       kept as its set's key (ADR-029), with the edition it had, so its numbers don't change during a match.
+function Match.Save(m)
+	local out = { first = m.start.first, replays = m.replays, tiles = {}, hands = { {}, {} }, moves = {} }
+	for i, z in ipairs(Match.ZONES) do if z == m.zone then out.zone = i end end
+	for tile, armor in pairs(m.tiles) do out.tiles[tile] = armor end
+	for side = 1, 2 do
+		for i, c in ipairs(m.start[side]) do out.hands[side][i] = { key = c.set.key, edition = c.edition, grade = c.grade } end
+	end
+	for _, e in ipairs(m.log) do if e.tile then out.moves[#out.moves + 1] = { e.index, e.tile } end end
+	return out
+end
+
+-- WHAT: True for a whole number from `low` to `high`. WHY: Saved data can hold anything, also text or nothing.
+local function Whole(x, low, high) return type(x) == "number" and x >= low and x <= high and x % 1 == 0 end
+
+-- WHAT: The saved hand as cards, or nil when it isn't five different known ones. `cardOf(key, edition, grade)` makes a card.
+local function LoadHand(saved, cardOf)
+	if type(saved) ~= "table" then return nil end
+	local hand, seen = {}, {}
+	for i = 1, Match.HAND do
+		local s = saved[i]
+		if type(s) ~= "table" or type(s.key) ~= "string" or seen[s.key] then return nil end
+		seen[s.key] = true
+		hand[i] = cardOf(s.key, s.edition, s.grade)
+		if not hand[i] then return nil end
+	end
+	return hand
+end
+
+-- WHAT: The match a saved table describes, or nil when anything in it is wrong.
+-- WHY:  The moves go through Match.Place, so a damaged save shows as a move that isn't allowed. A finished match is never
+--       saved, so one that ends here is damaged too.
+function Match.Load(data, cardOf)
+	if type(data) ~= "table" or type(data.tiles) ~= "table" or type(data.hands) ~= "table" or type(data.moves) ~= "table" then return nil end
+	if not Whole(data.first, 1, 2) or not Whole(data.zone, 1, #Match.ZONES) then return nil end
+	local tiles = {}
+	for tile, armor in pairs(data.tiles) do
+		if not Whole(tile, 1, 9) or not Whole(armor, CLOTH, PLATE) then return nil end
+		tiles[tile] = armor
+	end
+	local mine, theirs = LoadHand(data.hands[1], cardOf), LoadHand(data.hands[2], cardOf)
+	if not mine or not theirs then return nil end
+	local m = Match.New(mine, theirs, tiles, data.first, Match.ZONES[data.zone])
+	for _, move in ipairs(data.moves) do
+		-- WHAT: A move after a 5-5 means that sudden death had begun.
+		if m.tie then Match.Replay(m) end
+		if type(move) ~= "table" or not Whole(move[1], 1, Match.HAND) or not Whole(move[2], 1, 9) or not Match.Place(m, m.turn, move[1], move[2]) then return nil end
+	end
+	-- WHAT: Sudden death that had begun without a move yet.
+	if m.tie and data.replays == m.replays + 1 then Match.Replay(m) end
+	if m.over or data.replays ~= m.replays then return nil end
+	return m
 end
 
 -- WHAT: One log line: "You placed The Pig Herder: 2 flipped (1 by chain), 1 held", or that sudden death began. `who` places

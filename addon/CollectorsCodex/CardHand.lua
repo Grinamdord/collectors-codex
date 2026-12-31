@@ -137,6 +137,7 @@ end
 local function DrawSetup(frame)
 	local M = ns.CardMatch
 	frame.foe:SetText("Against " .. setup.foe.name)
+	frame.record:SetText(ns.CardTable.RecordText(setup.foe))
 	frame.zone:SetText(setup.zone.name)
 	frame.zoneText:SetText(setup.zone.text)
 	for i, t in ipairs(frame.mini) do
@@ -246,6 +247,9 @@ local function Build(frame)
 		return t
 	end
 	frame.foe = Line("GameFontNormalLarge", 2)
+	-- WHAT: Wins and losses against this opponent, at the right end of his line (PRD story 49).
+	frame.record = Line("GameFontHighlight", 5)
+	frame.record:SetJustifyH("RIGHT")
 	frame.zone = Line("GameFontNormal", 28)
 	frame.zoneText = Line("GameFontHighlight", 44)
 	frame.marks = Line("GameFontHighlightSmall", 74)

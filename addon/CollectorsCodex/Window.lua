@@ -147,6 +147,9 @@ function ns.ToggleWindow()
 	if id then ShowPage(id) end
 end
 
+-- WHAT: Closes the window; it reopens on the same page. WHY: The card match makes way when combat starts (#61).
+function ns.CloseWindow() if win then win:Hide() end end
+
 -- WHAT: Opens the window (if closed) on one page. WHY: The set-progress popup's click goes straight to a set.
 function ns.OpenPage(id)
 	if not win then Create() end
