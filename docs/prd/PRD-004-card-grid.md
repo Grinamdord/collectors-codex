@@ -246,7 +246,7 @@ These go into the glossary when the first issue that uses them is done.
   - It isn't an item in the loot window: the Codex notices the defeat and shows the card in its own window.
   - Few are in dungeons and none in raids in the first version.
   - Hints may lead to an enemy as well as to a player of cards.
-  - How the defeat is noticed is open: whose body was looted, or a message about a kill. The card preview tests this.
+  - The defeat is noticed by the game's message about a kill or by looting the body, whichever comes first (ADR-037).
 - A famous opponent plays only after the player has beaten a lesser-known one from the same level group.
 - The prototype has eight opponents and seven NPCs with hints. Their places are written from memory and must be
   checked in game.
@@ -287,7 +287,7 @@ These go into the glossary when the first issue that uses them is done.
 | ✅ | 009 | [#0061](https://github.com/Grinamdord/collectors-codex/issues/61) | Matches survive combat and reloads, and wins are kept | [#57](https://github.com/Grinamdord/collectors-codex/issues/57) |
 | ✅ | 010 | [#0062](https://github.com/Grinamdord/collectors-codex/issues/62) | Ask an NPC to play, get hints, and replay the ones you found | [#59](https://github.com/Grinamdord/collectors-codex/issues/59), [#61](https://github.com/Grinamdord/collectors-codex/issues/61) |
 | ✅ | 011 | [#0063](https://github.com/Grinamdord/collectors-codex/issues/63) | Win an opponent's character card | [#60](https://github.com/Grinamdord/collectors-codex/issues/60), [#62](https://github.com/Grinamdord/collectors-codex/issues/62) |
-| ⬜ | 012 | [#0064](https://github.com/Grinamdord/collectors-codex/issues/64) | Enemies drop their card, starting with Hogger | [#63](https://github.com/Grinamdord/collectors-codex/issues/63) |
+| ✅ | 012 | [#0064](https://github.com/Grinamdord/collectors-codex/issues/64) | Enemies drop their card, starting with Hogger | [#63](https://github.com/Grinamdord/collectors-codex/issues/63) |
 | ⬜ | 013 | [#0065](https://github.com/Grinamdord/collectors-codex/issues/65) | The eight opponents for levels 1-10 | [#64](https://github.com/Grinamdord/collectors-codex/issues/64) |
 | ⬜ | 014 | [#0066](https://github.com/Grinamdord/collectors-codex/issues/66) | First release of the card game | [#55](https://github.com/Grinamdord/collectors-codex/issues/55), [#56](https://github.com/Grinamdord/collectors-codex/issues/56), [#65](https://github.com/Grinamdord/collectors-codex/issues/65) |
 | ⬜ | 015 | [#0067](https://github.com/Grinamdord/collectors-codex/issues/67) | Opponents for levels 11-30 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |

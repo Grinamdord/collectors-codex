@@ -1,4 +1,4 @@
--- Collector's Codex: the NPCs who play cards, or know who does (PRD-004 #62, #63).
+-- Collector's Codex: the NPCs who play cards, know who does, or drop their card (PRD-004 #62, #63, #64).
 -- WHAT: One list of NPCs, with the opponents' character cards; asking the targeted one (/codex ask, or the button on the Cards tab); which opponents were found,
 --       which hints were given and which character cards were won; and the Opponents view of the Cards tab.
 -- WHY:  PRD-004: opponents are found by exploring. An NPC is known by its number, so this works in every language. Adding
@@ -16,10 +16,12 @@ ns.CardNpcs = Npcs
 --       - a player of cards: `id` (results and finds are saved under it, so never change it), `budget` for a hand, `armor`
 --         (favourite type), `tries` (hands tried before the best is taken) and `hard` (looks at replies);
 --         and `card`, the character card for beating them: `cost`, `sides`, `ability` (CardRules.ABILITIES), `line` and `art`,
---         the painting's file name (media/cards/<art>.jpg); or
+--         the painting's file name (media/cards/<art>.jpg);
+--       - an `enemy`: `id` and `card` as above and no `say`, as enemies aren't asked. Its first defeat gives the card
+--         (CardDrop.lua); or
 --       - someone with a `hint`, and `leads`, the id of the one it is about.
 --       A player's zone must be one of CardMatch.ZONES: the match is played there.
--- WHY:  The numbers give quests in Goldshire in ATT's Forever data. PRD-004: five points means five cards of level 1-10 sets,
+-- WHY:  The numbers are from ATT's Forever data: the first three give quests in Goldshire, 448 is the target of quest 176. PRD-004: five points means five cards of level 1-10 sets,
 --       so a new player's cards can beat William Pestle.
 Npcs.LIST = {
 	{ npc = 253, name = "William Pestle", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
@@ -28,15 +30,18 @@ Npcs.LIST = {
 	{ npc = 240, name = "Marshal Dughan", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
 		say = "No, I have kobolds in my mine.", hint = "Follow the smell of candle wax at the inn. That one always has a deck out.", leads = "pestle" },
 	{ npc = 295, name = "Innkeeper Farley", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
-		say = "I pour drinks. I don't play.", hint = "One of my guests makes candles all day and deals cards all night.", leads = "pestle" },
+		say = "I pour drinks. I don't play.", hint = "A deck was stolen from my bar last week. The tracks went south-west, and they were gnoll tracks.", leads = "hogger" },
+	{ npc = 448, name = "Hogger", zone = "Elwynn Forest", place = "South-west", side = "Both", id = "hogger", enemy = true,
+		card = { cost = 1, sides = { 5, 3, 5, 3 }, ability = "rampage", art = "hogger", line = "Grrr! Hogger flip! Hogger flip EVERYTHING!" } },
 }
 
--- WHAT: The entries by NPC number, and the players of cards added to the opponents.
+-- WHAT: The entries by NPC number, the players of cards added to the opponents, and everybody with a card to the owners.
 -- WHY:  CardOpponent.lua loads before this file, so without this one (no full restart yet) there are just no opponents.
 local byNumber = {}
 for _, e in ipairs(Npcs.LIST) do
 	byNumber[e.npc] = e
 	if e.budget then table.insert(ns.CardOpponent.LIST, e) end
+	if e.card then table.insert(ns.CardOpponent.OWNERS, e) end
 end
 
 -- WHAT: What everybody else says. WHY: PRD story 38: asking always gets an answer. A few, so that a town isn't one voice.
@@ -74,13 +79,20 @@ function Npcs.Won()
 	return out
 end
 
--- WHAT: Gives the player the card of `foe`, who was just beaten. Returns the card, or nil when they had it already.
+-- WHAT: Gives the player the card of `foe`, who was just beaten at cards or, an enemy, defeated. Returns the card, or nil when they had it already.
 -- WHY:  The only thing a win ever gives (PRD-004): never a set card. Only the opponent's id is saved.
 function Npcs.Win(foe)
 	local won = Saved("won")
 	if not foe.card or won[foe.id] then return nil end
 	won[foe.id] = true
 	return ns.CardOpponent.Own(foe)
+end
+
+-- WHAT: The NPC with that number (nil for none) was defeated. Returns the card it gives, or nil: not a listed enemy, or
+--       the player had the card already. WHY: Defeating someone who plays cards must not give their card.
+function Npcs.Defeat(npc)
+	local e = npc and byNumber[npc]
+	return e and e.enemy and Npcs.Win(e) or nil
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -110,7 +122,7 @@ function Npcs.Answer()
 	-- WHAT: The game's own name for the target. WHY: Only to show; on another language's client it is the one the player sees.
 	local name = Tell(UnitName, "target") or (e and e.name) or "They"
 	-- WHAT: An enemy always says no. WHY: PRD-004: enemies aren't asked. Neutral ones may be, though they can be attacked.
-	if Tell(UnitIsEnemy, "player", "target") then return "no", name .. " would rather fight than play cards." end
+	if (e and e.enemy) or Tell(UnitIsEnemy, "player", "target") then return "no", name .. " would rather fight than play cards." end
 	if not e then return "no", name .. ': "' .. NO[npc % #NO + 1] .. '"' end
 	if e.budget then return "plays", name .. ': "' .. e.say .. '"', e end
 	return "hint", name .. ': "' .. e.say .. " " .. e.hint .. '"', e
@@ -245,8 +257,8 @@ function Npcs.Refresh(panel)
 		r.play:SetEnabled(not why)
 	end)
 	FillColumn(panel.hints, Npcs.Hints(), HINT_H, NewHint, function(r, e)
-		-- WHAT: Marked once the one it's about is found. WHY: The player sees which trails are still open.
+		-- WHAT: Marked once the one it's about is found, or, an enemy, has given its card. WHY: The player sees which trails are still open.
 		r.text:SetText('"' .. e.hint .. '"')
-		r.from:SetText(e.name .. ", " .. e.place .. (Saved("found")[e.leads] and ns.C.DOT .. "found" or ""))
+		r.from:SetText(e.name .. ", " .. e.place .. (Saved("found")[e.leads] and ns.C.DOT .. "found" or Saved("won")[e.leads] and ns.C.DOT .. "defeated" or ""))
 	end)
 end

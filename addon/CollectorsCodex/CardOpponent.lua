@@ -10,6 +10,9 @@ Opponent.BUDGET = 15
 
 -- WHAT: The opponents; CardNpcs.lua adds them and says what an entry holds.
 Opponent.LIST = {}
+-- WHAT: Everybody with a character card: the opponents, and the enemies that drop theirs (#64). CardNpcs.lua adds these too.
+-- WHY:  An enemy can't be played against, but its card can be in a hand or a saved match.
+Opponent.OWNERS = {}
 
 -- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
 function Opponent.Find(id)
@@ -25,8 +28,8 @@ function Opponent.Own(foe)
 	return card
 end
 function Opponent.CardOf(key)
-	local foe = Opponent.Find(key:match("^npc:(.+)$"))
-	return foe and Opponent.Own(foe)
+	local id = key:match("^npc:(.+)$")
+	for _, foe in ipairs(Opponent.OWNERS) do if foe.id == id then return Opponent.Own(foe) end end
 end
 
 -- WHAT: The board (one of CardMatch.ZONES) an opponent plays on: the one of the zone he lives in; nil for an unknown zone.

@@ -393,7 +393,7 @@ end
 local settingsByKey, settingsList = {}, {}
 -- WHAT: The groups in the order the page shows them; any other group comes after these, by name.
 -- WHY:  A stable order (PRD-002 story 24): the same setting is always found in the same place.
-local GROUP_ORDER = { Sets = 1, Community = 2, Interface = 3 }
+local GROUP_ORDER = { Sets = 1, Cards = 2, Community = 3, Interface = 4 }
 
 -- WHAT: Adds a setting: { key, group, order, label, help, kind = "toggle" | "number", get(), set(value) }, and for a
 --       number also min, max and step. Returns true, or false when the key is taken or a part is missing.
@@ -575,7 +575,8 @@ ns.RegisterSetting({
 --       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
---       down, "/codex ask" asks the targeted NPC if they play cards, "/codex gameinfo" prints and saves the game report (#39).
+--       down, "/codex ask" asks the targeted NPC if they play cards, "/codex testcard" shows a sample of the window of a
+--       card won from an enemy, "/codex gameinfo" prints and saves the game report (#39).
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
@@ -637,6 +638,10 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		local _, line
 		if word == "post" then _, line = ns.Community.Post(rest, zone) else _, line = ns.Community.Unpost() end
 		ns.Print(line)
+	elseif word == "testcard" then
+		-- WHAT: A sample of the window for an enemy's card (#64). WHY: Its look can be checked without a defeat.
+		if ns.Game.IsRetail() then ns.Print("the card game is only in WoW: Forever."); return end
+		if Need(ns.CardDrop, "card window") then ns.CardDrop.Preview() end
 	elseif word == "ask" then
 		-- WHAT: Asks the targeted NPC if they play cards (#62). WHY: Works in a macro and with the window closed. On Retail the
 		--       file adds nothing, so a missing one would wrongly ask for a restart.

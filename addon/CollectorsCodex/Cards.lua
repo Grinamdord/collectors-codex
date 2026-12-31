@@ -1,6 +1,6 @@
--- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62, #63).
+-- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62, #63, #64).
 -- WHAT: One card for each finished set of five or more items: the painted person who wears it; and the character cards won
---       from opponents. Small cards on the left;
+--       from opponents and enemies. Small cards on the left;
 --       pointing at one shows the whole card on the right, and a click opens its set's page. Each card has a cost and
 --       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted. The tab's
 --       other view, the opponents and hints, is in CardNpcs.lua; the buttons to ask an NPC and to continue a match are here.
@@ -110,6 +110,18 @@ function Cards.Settings()
 	end
 	return s
 end
+
+-- WHAT: Whether the card game's messages are on (the default), and the switch for it on the Settings page.
+-- WHY:  PRD story 52. One setting for every message about a new card: the window of an enemy's card (CardDrop.lua) and
+--       later the new card of a set (#56). Only "off" is saved, so data from before it counts as on.
+function Cards.MessagesOn() return not Cards.Settings().quiet end
+ns.RegisterSetting({
+	key = "cards.messages", group = "Cards", order = 1, kind = "toggle",
+	label = "Card messages",
+	help = "Shows a card you win from an enemy in its own window. Without it you still get the card.",
+	get = Cards.MessagesOn,
+	set = function(on) Cards.Settings().quiet = not on or nil end,
+})
 
 -- WHAT: The badge picture of an armour type (a number). WHY: The match's marked tiles show it too.
 function Cards.Badge(armor) return MEDIA .. "badge-" .. ns.SetCatalogue.ARMOR[armor]:lower() .. ".png" end
@@ -323,11 +335,11 @@ local function NewTile(frame)
 	b.name:SetPoint("TOP", b, "TOP", 0, -TILE - 4)
 	b.name:SetWidth(TILE + 4)
 	b:SetScript("OnEnter", function(self) if self.card then Show(frame, self.card) end end)
-	-- WHAT: Opens the set's page, whose back button then leads here; for a character card the opponents.
-	-- WHY:  The pieces and grades behind the card are there, or the one it was won from.
+	-- WHAT: Opens the set's page, whose back button then leads here; for a character card the opponents. The card of an
+	--       enemy leads nowhere. WHY: The pieces and grades behind the card are there, or the one it was won from.
 	b:SetScript("OnClick", function(self)
 		if not self.card then return end
-		if self.card.char then Cards.View(true) elseif ns.ShowSet then ns.ShowSet(self.card.key) end
+		if self.card.char then if self.card.foe.budget then Cards.View(true) end elseif ns.ShowSet then ns.ShowSet(self.card.key) end
 	end)
 	return b
 end

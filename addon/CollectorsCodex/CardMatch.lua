@@ -245,10 +245,12 @@ function Match.Place(m, side, index, tile)
 	m.board[tile] = { card = card, owner = side }
 	local rule = m.zone and m.zone.rule
 	-- WHAT: Cunning: leather wins equal numbers, and in Winterspring every card, but only the card just placed.
-	local flips, held = Step(m, { tile }, card.armor == LEATHER or rule == "equal", side)
+	--       Rampage does this and the chain below.
+	local rampage = card.ability == "rampage"
+	local flips, held = Step(m, { tile }, card.armor == LEATHER or rampage or rule == "equal", side)
 	local chain = {}
-	if (card.armor == CLOTH or rule == "chain") and #flips > 0 then
-		-- WHAT: Chain (cloth, and in Stranglethorn Vale every card): the flipped cards strike once more,
+	if (card.armor == CLOTH or rampage or rule == "chain") and #flips > 0 then
+		-- WHAT: Chain (cloth, Rampage, and in Stranglethorn Vale every card): the flipped cards strike once more,
 		--       with a higher number only.
 		local more
 		chain, more = Step(m, flips, false, side)

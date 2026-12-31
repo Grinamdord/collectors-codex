@@ -1,4 +1,4 @@
--- Tests for CardNpcs.lua (#62, #63): the list's entries, every answer an asked target can give, what is remembered, the way into a
+-- Tests for CardNpcs.lua (#62, #63, #64): the list's entries, every answer an asked target can give, what is remembered, the way into a
 -- match, the Opponents view, and nothing on Retail.
 -- Usage: node tests/lua/run.js test-cardnpcs.lua addon/CollectorsCodex/CardNpcs.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -73,16 +73,20 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 	local function Need(ok, what) if not ok then bad[#bad + 1] = who .. ": " .. what end end
 	Need(type(e.npc) == "number" and e.npc > 0 and e.npc % 1 == 0 and not numbers[e.npc], "number")
 	numbers[e.npc or 0] = true
-	for _, k in ipairs({ "name", "zone", "place", "say" }) do Need(type(e[k]) == "string" and #e[k] > 2, k) end
+	for _, k in ipairs(e.enemy and { "name", "zone", "place" } or { "name", "zone", "place", "say" }) do Need(type(e[k]) == "string" and #e[k] > 2, k) end
 	Need(e.side == "Alliance" or e.side == "Horde" or e.side == "Both", "side")
-	Need((e.budget ~= nil) ~= (e.hint ~= nil), "plays or hints, one of the two")
+	Need((e.budget and 1 or 0) + (e.hint and 1 or 0) + (e.enemy and 1 or 0) == 1, "plays, hints or is an enemy, one of the three")
 	if e.budget then
 		Need(type(e.id) == "string" and ns.CardOpponent.Find(e.id) == e, "id")
 		Need(e.budget >= 5 and e.budget <= 30 and ns.SetCatalogue.ARMOR[e.armor] and e.tries >= 1 and type(e.hard) == "boolean", "playing style")
 		Need(ns.CardOpponent.Zone(e), "a zone with a board")
+		Need(e.card and e.card.cost + 4 <= e.budget, "a card he can afford")
+	end
+	if e.budget or e.enemy then
 		-- WHAT: The character card. The painting itself is checked by run-all.js.
 		local c = e.card or {}
-		Need(type(c.cost) == "number" and c.cost >= 1 and c.cost <= 6 and c.cost % 1 == 0 and c.cost + 4 <= e.budget, "a card he can afford")
+		Need(type(e.id) == "string" and ns.CardOpponent.CardOf("npc:" .. e.id), "a card found by its key")
+		Need(type(c.cost) == "number" and c.cost >= 1 and c.cost <= 6 and c.cost % 1 == 0, "cost")
 		Need(type(c.sides) == "table" and #c.sides == 4, "four numbers")
 		for _, s in ipairs(c.sides or {}) do Need(s >= 1 and s <= 10 and s % 1 == 0, "a number from 1 to 10") end
 		Need(ns.CardRules.ABILITIES[c.ability], "ability")
@@ -94,7 +98,7 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 	end
 end
 check("every entry is complete, and every hint leads to someone in the list", #bad == 0, table.concat(bad, "; "))
-check("loading the files again adds nobody twice", #ns.CardOpponent.LIST == 1)
+check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 1 and #ns.CardOpponent.OWNERS == 2 and ns.CardOpponent.Find("hogger") == nil)
 
 -- WHAT: Before anyone is found.
 ns.OpenPage("cards")
@@ -139,6 +143,8 @@ Npc(9999, HIDDEN)
 check("a hidden name isn't touched", Ask():match('^They: "'), printed[1])
 Npc(253, "William Pestle", { enemy = true })
 check("an enemy won't play, also a listed one", Ask():match("would rather fight") and Count(db.setCards.found) == 0, printed[1])
+Npc(448, "Hogger")
+check("nor one that drops its card, whatever the game says of it", Ask():match("^Hogger would rather fight") and #printed == 1, printed[1])
 UnitIsEnemy = nil
 Npc(9999, "Some Guard")
 check("a missing game function does no harm", Ask() == no)
@@ -190,7 +196,7 @@ check("the switch brings the cards back", not cards.npcs.shown and cards.whole.s
 Npc(295, "Innkeeper Farley")
 printed = {}
 cards.ask.scripts.OnClick(cards.ask)
-check("the Ask button shows the answer on the opponents' view", cards.npcs.shown and panel.answer.text:match("makes candles") and panel.hints.rows[2].shown and #printed == 1, panel.answer.text)
+check("the Ask button shows the answer on the opponents' view", cards.npcs.shown and panel.answer.text:match("gnoll tracks") and panel.hints.rows[2].shown and #printed == 1, panel.answer.text)
 
 -- WHAT: Character cards (#63).
 local N, pestle, keep = ns.CardNpcs, ns.CardOpponent.Find("pestle"), db.setCards.won
@@ -216,6 +222,32 @@ db.setCards.won = 5
 check("damaged wins start empty", #ns.CardNpcs.Won() == 0)
 db.setCards.won = { nobody = true }
 check("an unknown one shows nothing", #ns.CardNpcs.Won() == 0)
+
+-- WHAT: An enemy's card (#64). How a defeat is noticed is in test-carddrop.lua.
+db.setCards.won = nil
+ns.ShowPage("cards")
+check("a hint about an enemy says nothing more before the defeat", panel.hints.rows[2].text.text:match("gnoll") and not panel.hints.rows[2].from.text:match("defeated"), panel.hints.rows[2].from.text)
+check("numbers of nobody, a stranger or an opponent give nothing", ns.CardNpcs.Defeat(nil) == nil and ns.CardNpcs.Defeat(1) == nil and ns.CardNpcs.Defeat(253) == nil and Count(db.setCards.won) == 0)
+local hog = ns.CardNpcs.Defeat(448)
+check("the first defeat gives the card, the second nothing", hog and hog.key == "npc:hogger" and ns.CardNpcs.Defeat(448) == nil and db.setCards.won.hogger == true)
+local ht = ns.Cards.Texts(hog)
+check("his card shows name, place, ability and line", ht.title == "Hogger" and ht.set:match("South%-west.*Elwynn") and ht.rule == "Rampage" and ht.line:match("^Grrr"), ht.set)
+ns.ShowPage("cards")
+check("he is no opponent, and the hint about him is marked", #ns.CardNpcs.Found() == 1 and panel.hints.rows[2].from.text:match("defeated$"), panel.hints.rows[2].from.text)
+ns.Cards.View(false)
+check("his card is on the Cards tab", cards.tiles[1].card.key == "npc:hogger")
+cards.tiles[1].scripts.OnClick(cards.tiles[1])
+check("a click on it leads nowhere", not panel.shown and shown == "cards")
+-- WHAT: A match with his card in the player's hand, read back from the saved data.
+ns.CardTable.Current().over = 0
+local mine = { hog }
+for _, c in ipairs(ns.Cards.Mine(cat)) do if c.set and #mine < 5 then mine[#mine + 1] = c end end
+ns.CardTable.Play(mine, ns.CardTable.Setup(ns.CardOpponent.Find("pestle")))
+Load(); ns.OpenPage("match")
+local again = ns.CardTable.Current()
+check("a saved match with his card comes back", again and again.start[1][1].key == "npc:hogger" and again.start[1][1].ability == "rampage")
+again.over = 0
+ns.Cards.View(true); cards = frames.cards; panel = cards.npcs; row = panel.found.rows[1]
 
 -- WHAT: Damaged saved data, and names the list doesn't know.
 db.setCards.found, db.setCards.hints = "x", 7

@@ -85,7 +85,19 @@ check("/codex ask asks the target", asked == 1 and #printed == 1 and toggled == 
 ns.Game.IsRetail = function() return true end
 SlashCmdList.COLLECTORSCODEX("ask")
 check("on Retail it says the card game is only in Forever", asked == 1 and #printed == 2 and printed[2]:find("Forever", 1, true))
+SlashCmdList.COLLECTORSCODEX("testcard")
+check("testcard says so there too", #printed == 3 and printed[3]:find("Forever", 1, true))
 ns.Game.IsRetail, ns.CardNpcs = isRetail, nil
+
+-- WHAT: "/codex testcard" (#64) shows a sample of the window for an enemy's card, or says the file didn't load.
+printed = {}
+SlashCmdList.COLLECTORSCODEX("testcard")
+check("missing card window file reported", #printed == 1 and printed[1]:find("restart", 1, true) and toggled == 3)
+local sampled = 0
+ns.CardDrop = { Preview = function() sampled = sampled + 1 end }
+SlashCmdList.COLLECTORSCODEX("TestCard")
+check("testcard shows the sample", sampled == 1 and #printed == 1 and toggled == 3)
+ns.CardDrop = nil
 
 -- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 3 (#16).
 check("minimum set size defaults to 3", ns.InitDB().sets.minPieces == 3 and CollectorsCodexDB.sets.threeReviewed == true)
@@ -297,8 +309,9 @@ check("a number without limits is refused", ns.RegisterSetting({ key = "t.bad", 
 	and ns.Setting("t.bad") == nil)
 check("a toggle gets true or false", ns.ChangeSetting("t.flag", 1) == true and flag == true
 	and ns.ChangeSetting("t.flag", nil) == false and flag == false)
--- WHAT: Listing order: Sets, Community, Interface, then other groups by name; within a group by order, then label.
+-- WHAT: Listing order: Sets, Cards, Community, Interface, then other groups by name; within a group by order, then label.
 ns.RegisterSetting(Toggle("t.z", "Zeta", 1, "Z"))
+ns.RegisterSetting(Toggle("t.card", "Cards", 1, "Cards"))
 ns.RegisterSetting(Toggle("t.ui", "Interface", 1, "Button"))
 ns.RegisterSetting(Toggle("t.alpha", "Alpha", 1, "A"))
 ns.RegisterSetting(Toggle("t.c1b", "Community", 1, "B"))
@@ -306,7 +319,7 @@ ns.RegisterSetting(Toggle("t.c1a", "Community", 1, "A"))
 local keys = {}
 for _, s in ipairs(ns.Settings()) do keys[#keys + 1] = s.key end
 check("settings listed by group, order, then label", table.concat(keys, ",")
-	== "sets.minPieces,t.c1a,t.c1b,community.on,t.flag,card.hidden,t.ui,minimap.shown,t.alpha,t.z", table.concat(keys, ","))
+	== "sets.minPieces,t.card,t.c1a,t.c1b,community.on,t.flag,card.hidden,t.ui,minimap.shown,t.alpha,t.z", table.concat(keys, ","))
 local list = ns.Settings()
 list[1] = nil
 check("the listing is a copy", ns.Settings()[1].key == "sets.minPieces")

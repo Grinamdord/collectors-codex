@@ -158,7 +158,10 @@ check("and is the same one", shown == "match" and T.Current() == m)
 m.zone = M.ZONES[6]; m.tiles[5] = nil
 f.board[5].scripts.OnEnter(f.board[5])
 check("the zone's name and rule are shown", f.zone.text == "Burning Steppes" and f.zoneText.text == M.ZONES[6].text)
-check("its bonus is in the numbers and explained", f.board[5].sides[1].text == leather.sides[1] + 2 and f.explain.text:match("Every side: %+2 for the centre%."), f.explain.text)
+-- WHAT: `lit` is what Candlelight adds. WHY: The opponent chooses at random; his own card may lie next to this one after
+--       taking it, and then rightly adds 1.
+local lit = select(4, M.Effects(m, leather, 5, m.board[5].owner))
+check("its bonus is in the numbers and explained", f.board[5].sides[1].text == leather.sides[1] + 2 + lit and f.explain.text:match("Every side: %+2 for the centre[%.,]"), f.explain.text)
 m.zone = M.ZONES[3]
 f.board[5].scripts.OnEnter(f.board[5])
 local corner; for _, i in ipairs({ 1, 3, 7, 9 }) do if not m.board[i] then corner = i end end

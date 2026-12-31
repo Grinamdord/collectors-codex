@@ -35,6 +35,7 @@ Rules.TRAITS = {
 --       What each one does is in CardMatch.lua. WHY: One list, so an unknown ability fails a test and doesn't reach a match.
 Rules.ABILITIES = {
 	candlelight = { "Candlelight", "Your cards next to this one get +1 to every side." },
+	rampage = { "Rampage", "When placed, it also wins against equal numbers, and its flips chain." },
 }
 
 -- WHAT: A card's cost: 1 point per 10 levels of the set, rounded up, from 1 to 6.

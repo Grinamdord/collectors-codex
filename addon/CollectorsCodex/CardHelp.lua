@@ -29,7 +29,7 @@ function Help.Columns()
 		{
 			{ "Armour types", table.concat(armors, "\n") },
 			{ "Marked tiles", "Three tiles carry an armour type. Cards of that type get +1 on every side there, others -1." },
-			{ "Character cards", "Beat an opponent and you win their own card, once. It has an ability in place of an armour rule, and marked tiles don't change it. A hand has room for one." },
+			{ "Character cards", "Beat an opponent and you win their own card, once. Some enemies in the world drop theirs the first time you defeat them. Each has an ability in place of an armour rule, and marked tiles don't change it. A hand has room for one." },
 			{ "Zones", "Each match is played in a zone. Two of its marked tiles have the armour type in brackets.\n" .. table.concat(zones, "\n") },
 		},
 	}

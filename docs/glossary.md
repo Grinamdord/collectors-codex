@@ -98,13 +98,13 @@ An NPC who plays card matches. The player finds one by asking them, and can play
 
 ## Character card
 
-An opponent's own card, won by beating them the first time. It has a special ability in place of an armour rule and no edition, and a chosen hand has room for one. Never a set card. See also: Opponent, Ability, Set card.
+The own card of an opponent, won by beating them at cards the first time, or of an enemy, won by defeating it in the world the first time. It has a special ability in place of an armour rule and no edition, and a chosen hand has room for one. Never a set card. See also: Opponent, Ability, Set card.
 
 ---
 
 ## Ability
 
-What a character card does in a match that no other card does, such as Candlelight. See also: Character card, Armour rule.
+What a character card does in a match that no other card does, such as Candlelight or Rampage. See also: Character card, Armour rule.
 
 ---
 

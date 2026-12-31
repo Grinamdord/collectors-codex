@@ -30,7 +30,8 @@
 #       (CardOpponent.lua), the NPCs who play or give hints (CardNpcs.lua: adds the players to the opponents, so after
 #       them), the page (CardTable.lua: uses the Cards tab's card pictures, so after it), choosing a hand
 #       (CardHand.lua: uses the match page's small cards when its own page is built) and the rules page
-#       (CardHelp.lua: prints the rules' own texts); Forever only),
+#       (CardHelp.lua: prints the rules' own texts), and the cards enemies drop (CardDrop.lua: asks CardNpcs.lua whose card
+#       it is and draws it with the Cards tab's card; reads Luck.lua only at run time); Forever only),
 #       the set-progress popup (uses the Album's catalogue, so after Album.lua), the luck score (Luck.lua: the mob each
 #       looted item came from, and the item-tooltip line; before the tracker, which asks it at each drop), the piece
 #       tracker (Tracker.lua: grades pieces as they're obtained, using the Album's catalogue and the grade engine), the
@@ -68,6 +69,7 @@ Cards.lua
 CardTable.lua
 CardHand.lua
 CardHelp.lua
+CardDrop.lua
 Toast.lua
 Luck.lua
 Tracker.lua
