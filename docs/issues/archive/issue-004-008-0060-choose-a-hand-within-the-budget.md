@@ -1,6 +1,6 @@
 # Issue #60: Choose a hand within the budget
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 008
