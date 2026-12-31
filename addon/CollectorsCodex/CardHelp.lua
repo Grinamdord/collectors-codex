@@ -1,6 +1,6 @@
 -- Collector's Codex: the card game's rules page (PRD-004 #58).
 -- WHAT: One page of text: the game, sudden death, marked tiles, the armour types and the zones. A page without a tab, opened
---       from the Cards tab and from a match; "Back" returns to whichever it was.
+--       from the Cards tab, the hand page and a match; "Back" returns to whichever it was.
 -- WHY:  PRD-004 story 31: look something up in the middle of a match without losing it.
 local _, ns = ...
 
@@ -70,7 +70,8 @@ local function Build(frame)
 	frame.back:SetScript("OnClick", function() ns.ShowPage(Help.back) end)
 end
 
--- WHAT: Names the way back. WHY: The page can be opened from two places.
-local function Refresh(frame) frame.back:SetText(Help.back == "match" and "Back to match" or "Back to cards") end
+-- WHAT: Names the way back. WHY: The page can be opened from three places.
+local BACK = { match = "Back to match", hand = "Back to your hand", cards = "Back to cards" }
+local function Refresh(frame) frame.back:SetText(BACK[Help.back]) end
 
 ns.RegisterPage({ id = "cardrules", title = "Card rules", noTab = true, Build = Build, Refresh = Refresh })

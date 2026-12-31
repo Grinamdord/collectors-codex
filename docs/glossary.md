@@ -78,6 +78,12 @@ What a set card does in a match because of its armour type: Chain (cloth), Cunni
 
 ---
 
+## Hand
+
+The five different cards a side brings to a match. A player's hand may cost at most 15 points. See also: Match, Set card.
+
+---
+
 ## Match
 
 One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever owns the most cards at the end wins, counting the one left in hand. See also: Set card, Opponent, Marked tile.

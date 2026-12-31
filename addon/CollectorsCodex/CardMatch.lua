@@ -41,6 +41,27 @@ Match.REPLAYS = 2
 -- Starting
 -- ---------------------------------------------------------------------------------------------
 
+-- WHAT: What the cards of a hand cost together.
+function Match.HandCost(hand)
+	local cost = 0
+	for _, c in ipairs(hand) do cost = cost + c.cost end
+	return cost
+end
+
+-- WHAT: Whether a hand may be played: true, or nil and the reason. It needs five different cards within the budget.
+-- WHY:  The hand page greys out its button by this, and starting a match asks again, so no other way in can skip it.
+function Match.CheckHand(hand, budget)
+	if #hand ~= Match.HAND then return nil, "A hand is " .. Match.HAND .. " cards; this one has " .. #hand .. "." end
+	local seen = {}
+	for _, c in ipairs(hand) do
+		if seen[c.set.key] then return nil, "The same card is in this hand twice." end
+		seen[c.set.key] = true
+	end
+	local cost = Match.HandCost(hand)
+	if cost > budget then return nil, "This hand costs " .. cost .. " points; " .. budget .. " is the most." end
+	return true
+end
+
 -- WHAT: Three marked tiles, { [tile] = armour type }: two of `armor` and one of another type. `random(n)` gives 1 to n.
 -- WHY:  The random numbers are passed in so that a test can fix them.
 function Match.Tiles(armor, random)
@@ -55,11 +76,8 @@ end
 --       one of ZONES (none: no zone rule). Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held }.
 -- WHY:  `cost` keeps what each hand cost at the start: it settles a match that stays level, when cards have changed sides.
 function Match.New(mine, theirs, tiles, first, zone)
-	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { 0, 0 }, turn = first, first = first, placed = 0, replays = 0, log = {} }
-	for i = 1, Match.HAND do
-		m.hands[1][i], m.hands[2][i] = mine[i], theirs[i]
-		m.cost[1], m.cost[2] = m.cost[1] + mine[i].cost, m.cost[2] + theirs[i].cost
-	end
+	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { Match.HandCost(mine), Match.HandCost(theirs) }, turn = first, first = first, placed = 0, replays = 0, log = {} }
+	for i = 1, Match.HAND do m.hands[1][i], m.hands[2][i] = mine[i], theirs[i] end
 	return m
 end
 

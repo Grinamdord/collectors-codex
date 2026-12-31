@@ -24,7 +24,7 @@ const LUA_TESTS = {
 	'test-comms.lua': 'Comms.lua', 'test-cardview.lua': 'CardView.lua',
 	'test-records.lua': 'Records.lua', 'test-calendar.lua': 'Calendar.lua', 'test-community.lua': 'Community.lua', 'test-season.lua': 'Season.lua',
 	'test-settings.lua': 'Settings.lua', 'test-transmogsets.lua': 'TransmogSets.lua', 'test-retail.lua': 'Community.lua',
-	'test-setbuild.lua': 'Album.lua', 'test-cards.lua': 'Cards.lua', 'test-cardrules.lua': 'CardRules.lua', 'test-cardmatch.lua': 'CardMatch.lua', 'test-cardtable.lua': 'CardTable.lua', 'test-cardhelp.lua': 'CardHelp.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
+	'test-setbuild.lua': 'Album.lua', 'test-cards.lua': 'Cards.lua', 'test-cardrules.lua': 'CardRules.lua', 'test-cardmatch.lua': 'CardMatch.lua', 'test-cardtable.lua': 'CardTable.lua', 'test-cardhand.lua': 'CardHand.lua', 'test-cardhelp.lua': 'CardHelp.lua', 'test-realmdata.lua': 'Core.lua', 'test-twoplayers.lua': 'Comms.lua',
 };
 // WHAT: Globals each addon file is meant to create, besides those check-globals.lua always allows.
 // WHY:  Anything else a file writes is an accidental global, which taints Blizzard's UI ("blocked from an action").

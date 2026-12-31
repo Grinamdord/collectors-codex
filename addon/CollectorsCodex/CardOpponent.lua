@@ -28,14 +28,21 @@ function Opponent.Cards(sets, foe)
 	return out
 end
 
--- WHAT: A card's worth for a hand: its four numbers added up.
-local function Worth(card) return card.sides[1] + card.sides[2] + card.sides[3] + card.sides[4] end
+-- WHAT: A card's worth for a hand: its four numbers added up, and with a zone what it can gain there: 4 for a low cost
+--       where that gives +1 on every side, 3 for the armour type of two of the marked tiles.
+-- WHY:  A suggested hand should suit the zone. 3 and not 4, because the card must first get to such a tile.
+local function Worth(card, zone)
+	local worth = card.sides[1] + card.sides[2] + card.sides[3] + card.sides[4]
+	if zone and zone.rule == "low" and card.cost <= 2 then worth = worth + 4 end
+	if zone and zone.armor == card.armor then worth = worth + 3 end
+	return worth
+end
 
 -- WHAT: A hand of five different cards costing at most `budget`: the best of `tries` random ones, or nil when even the
---       five cheapest cost too much or there are fewer than five. `random(n)` gives 1 to n.
+--       five cheapest cost too much or there are fewer than five. `random(n)` gives 1 to n; `zone` (if any) counts in the worth.
 -- WHY:  Few tries give a weaker and more varied hand, many a strong one. Each card leaves one point for every card still
 --       to come, and a try that gets stuck is dropped.
-function Opponent.Hand(cards, budget, tries, random)
+function Opponent.Hand(cards, budget, tries, random, zone)
 	local size = ns.CardMatch.HAND
 	local best, most
 	for _ = 1, tries do
@@ -44,7 +51,7 @@ function Opponent.Hand(cards, budget, tries, random)
 		while #pile > 0 and #hand < size do
 			local c = table.remove(pile, random(#pile))
 			if c.cost <= left - (size - 1 - #hand) then
-				hand[#hand + 1], left, worth = c, left - c.cost, worth + Worth(c)
+				hand[#hand + 1], left, worth = c, left - c.cost, worth + Worth(c, zone)
 			end
 		end
 		if #hand == size and (not most or worth > most) then best, most = hand, worth end

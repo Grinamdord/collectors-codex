@@ -77,7 +77,8 @@ function Cards.List(sets, gradeOf)
 end
 
 -- WHAT: The saved filter and order, { armor, sort }, with anything unknown set back to the first choice.
--- WHY:  The tab reopens as it was left, like the Album. Only these two choices are saved, never a card.
+-- WHY:  The tab reopens as it was left, like the Album. The last hand is kept beside them as set keys (CardHand.lua),
+--       never a card.
 function Cards.Settings()
 	local db = ns.InitDB()
 	db.setCards = db.setCards or {}
@@ -371,10 +372,8 @@ local function BuildControls(frame)
 	frame.play:SetPoint("TOPRIGHT", -4, 0)
 	frame.play:SetScript("OnClick", function()
 		-- WHAT: The match files are new: without a full restart they aren't loaded, and the button says so (ADR-019).
-		if not ns.Need(ns.CardTable, "card match") then return end
-		if Cards.MatchGoing() then ns.ShowPage("match"); return end
-		local ok, reason = ns.CardTable.Play()
-		if not ok then ns.Print(reason) end
+		if not (ns.Need(ns.CardTable, "card match") and ns.Need(ns.CardHand, "card hand")) then return end
+		if Cards.MatchGoing() then ns.ShowPage("match") else ns.CardHand.Open() end
 	end)
 	-- WHAT: The rules page. WHY: Also there without a single card, so a new player can read what the cards are for.
 	frame.rules = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")

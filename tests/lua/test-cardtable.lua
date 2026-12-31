@@ -1,4 +1,4 @@
--- Tests for CardTable.lua (#57, #58): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- Tests for CardTable.lua (#57, #58, #60): starting from the Cards tab, the preview, the whole card's explanation, the pause before
 -- the opponent moves, and a whole match played by clicking through the window.
 -- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -48,7 +48,7 @@ ns.ShowPage = function(id)
 	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
 	pages[id].Refresh(frames[id])
 end
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua", "CardHelp.lua" }) do
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua", "CardHand.lua", "CardHelp.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -65,23 +65,35 @@ check("the Cards tab offers a match", cards.play.shown and cards.play.text == "P
 mineSets[1].collected, mineSets[2].collected = 4, 4
 ns.ShowPage("cards")
 check("with three cards it says two are missing", cards.play.text == "2 more cards needed to play" and cards.play.disabled, cards.play.text)
-local ok, reason = T.Play()
-check("and no match can start", not ok and reason == "2 more cards needed to play" and T.Current() == nil and shown == "cards", reason)
+-- WHAT: A legal hand of the player's cards.
+local function Mine() return ns.CardOpponent.Hand((T.MyCards()), 15, 40, math.random) end
+local ok, reason = T.Play((T.MyCards()), T.Setup())
+check("and no match can start", not ok and reason == "A hand is 5 cards; this one has 3." and T.Current() == nil and shown == "cards", reason)
 mineSets[1].collected, mineSets[2].collected = 5, 5
+local five = Mine()
 cat = nil
-check("sets not ready: no match", not T.Play())
+ok, reason = T.Play(five, T.Setup())
+check("sets not ready: no match, and why", not ok and reason == "Your sets aren't ready yet.", reason)
 cat = { sets = mineSets, mode = "looks" }
-ok, reason = T.Play()
+ok, reason = T.Play(five, T.Setup())
 check("no cards for him: says so", not ok and reason:match("^William Pestle has no cards"), reason)
 cat = { sets = sets, mode = "looks" }
 
 -- WHAT: A match that the player starts. `first` is fixed by trying until the wanted side starts.
 local function StartWith(first)
-	repeat timers = {}; cards.play.scripts.OnClick(cards.play); local m = T.Current(); if m.turn ~= first then m.over = 0 end until m.turn == first and not m.over
+	repeat
+		timers = {}
+		cards.play.scripts.OnClick(cards.play)
+		assert(shown == "hand", "the button leads to the hand page")
+		local h = frames.hand
+		h.suggest.scripts.OnClick(h.suggest); h.play.scripts.OnClick(h.play)
+		local m = T.Current()
+		if m.turn ~= first then m.over = 0 end
+	until m.turn == first and not m.over
 	return T.Current(), frames.match
 end
 local m, f = StartWith(1)
-check("the button opens the match with two hands of five", shown == "match" and #m.hands[1] == 5 and #m.hands[2] == 5 and f.mine[5].shown and f.theirs[5].shown)
+check("the button, a hand and Play open the match with two hands of five", shown == "match" and #m.hands[1] == 5 and #m.hands[2] == 5 and f.mine[5].shown and f.theirs[5].shown)
 check("the first card is shown whole, with printed numbers", f.whole.title.text == ns.Cards.Title(m.hands[1][1]) and f.explain.text:match("^In hand"), f.explain.text)
 check("your turn, 5-5, nothing to play again", f.status.text:match("^Your turn") and f.scoreMine.text == "You 5" and f.scoreTheirs.text == "He 5" and not f.again.shown, f.status.text)
 check("no opponent's card is the player's", (function() for _, c in ipairs(m.hands[2]) do if ns.People.GivesCard(c.set) then return false end end return true end)())
@@ -195,10 +207,12 @@ for first = 1, 2 do
 		and f.status.text:match(m.over == 1 and "^You win" or m.over == 2 and "^You lose" or "^A draw") and (a == b or m.over == (a > b and 1 or 2)) and f.again.shown, f.status.text)
 end
 f.again.scripts.OnClick(f.again)
-check("Play again starts a new match", T.Current() ~= m and not T.Current().over and #T.Current().log == 0)
+check("Play again leads to the hand page, with the last hand", shown == "hand" and T.Current() == m and frames.hand.slots[5].card and not frames.hand.play.disabled)
+frames.hand.play.scripts.OnClick(frames.hand.play)
+check("and one click starts a new match", shown == "match" and T.Current() ~= m and not T.Current().over and #T.Current().log == 0)
 timers = {}
 m = T.Current(); m.turn = 1; f.mine[1].scripts.OnClick(f.mine[1]); f.board[1].scripts.OnClick(f.board[1])
-T.Play()
+T.Play(Mine(), T.Setup())
 local new, placed = T.Current(), T.Current().placed
 new.turn = 1
 RunTimers()

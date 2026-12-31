@@ -1,7 +1,7 @@
--- Collector's Codex: the match page (PRD-004 #57, #58).
+-- Collector's Codex: the match page (PRD-004 #57, #58, #60).
 -- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
 --       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
---       opened from the Cards tab.
+--       opened from the hand page (CardHand.lua).
 -- WHY:  PRD-004: the match is played inside the Codex window. A match lasts until /reload for now (#61 saves it).
 local _, ns = ...
 
@@ -17,6 +17,8 @@ Table.WAIT = 1.2
 local MINE, THEIRS = { 0.2, 0.5, 1 }, { 0.95, 0.25, 0.2 }
 local PALE, GOLD, RED, GREEN = { 1, 1, 1 }, { 1, 0.85, 0.2 }, { 1, 0.4, 0.35 }, { 0.77, 1, 0.85 }
 local DARK = { 0.25, 0.23, 0.2 }
+-- WHAT: The colours the hand page uses too.
+Table.MINE, Table.GOLD, Table.DARK = MINE, GOLD, DARK
 
 -- WHAT: The match on the page, the hand card picked (its number), and the tile pointed at.
 local match, foe, picked, over
@@ -25,28 +27,33 @@ local match, foe, picked, over
 -- Starting a match (no frames)
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The player's cards from the finished sets, as the Cards tab has them, and all sets.
-local function MyCards()
-	local cat = ns.Album.Data(true)
-	if not cat then return {}, {} end
+-- WHAT: The player's cards from the finished sets, as the Cards tab has them, and all sets. While the sets aren't ready both
+--       are empty and the third value says why. WHY: The hand page chooses from the same cards.
+function Table.MyCards()
+	local cat, why = ns.Album.Data(true)
+	if not cat then return {}, {}, why or "Your sets aren't ready yet." end
 	return ns.Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end), cat.sets
 end
 
--- WHAT: Sets up a match against William Pestle. Returns true, or nil and the reason there can't be one.
--- WHY:  The hand is picked for the player until #60. A match that is still going is replaced only by asking for a new one.
-function Table.Start()
-	local cards, sets = MyCards()
-	local size = ns.CardMatch.HAND
-	if #cards < size then return nil, (size - #cards) .. " more card" .. (size - #cards == 1 and "" or "s") .. " needed to play" end
-	local O = ns.CardOpponent
-	local mine = O.Hand(cards, O.BUDGET, 40, math.random)
-	if not mine then return nil, "Your five cheapest cards cost more than " .. O.BUDGET .. " points" end
-	local theirs = O.Hand(O.Cards(sets, O.PESTLE), O.PESTLE.budget, O.PESTLE.tries, math.random)
-	if not theirs then return nil, O.PESTLE.name .. " has no cards: scan your items with Global Alt Helper" end
-	foe, picked, over = O.PESTLE, nil, nil
-	-- WHAT: A zone by chance. WHY: Until opponents live in a zone of their own (#62), every rule should come up.
+-- WHAT: The next match before it starts: { foe, zone, tiles }.
+-- WHY:  The player sees the zone and its marked tiles before choosing a hand. The zone comes by chance until opponents live
+--       in one of their own (#62).
+function Table.Setup()
 	local zone = ns.CardMatch.ZONES[math.random(#ns.CardMatch.ZONES)]
-	match = ns.CardMatch.New(mine, theirs, ns.CardMatch.Tiles(zone.armor, math.random), math.random(2), zone)
+	return { foe = ns.CardOpponent.PESTLE, zone = zone, tiles = ns.CardMatch.Tiles(zone.armor, math.random) }
+end
+
+-- WHAT: Starts a match with the hand `mine` as `setup` says. Returns true, or nil and the reason there can't be one.
+function Table.Start(mine, setup)
+	local O = ns.CardOpponent
+	local ok, why = ns.CardMatch.CheckHand(mine, O.BUDGET)
+	if not ok then return nil, why end
+	local _, sets, missing = Table.MyCards()
+	if missing then return nil, missing end
+	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random)
+	if not theirs then return nil, setup.foe.name .. " has no cards: scan your items with Global Alt Helper" end
+	foe, picked, over = setup.foe, nil, nil
+	match = ns.CardMatch.New(mine, theirs, setup.tiles, math.random(2), setup.zone)
 	return true
 end
 
@@ -186,6 +193,9 @@ local function ShowWhole(frame, card, text)
 	frame.explain:SetText(text)
 end
 
+-- WHAT: The small square card, for the hand page. WHY: One widget, so a card looks the same there.
+Table.NewSquare, Table.FillSquare, Table.EmptySquare, Table.Edge = NewSquare, FillSquare, EmptySquare, Edge
+
 -- WHAT: Draws the nine tiles. With a card picked and a tile pointed at, it draws the board as it would be then, with the
 --       cards that would flip in gold and those that would hold in white. WHY: PRD story 27: see it before placing.
 local function DrawBoard(frame)
@@ -289,17 +299,21 @@ local function PointAt(frame, tile)
 end
 
 -- WHAT: Starts a match and shows it. Returns what Table.Start does.
-function Table.Play()
-	local ok, why = Table.Start()
+function Table.Play(mine, setup)
+	local ok, why = Table.Start(mine, setup)
 	if not ok then return nil, why end
 	Table.fresh = true
 	ns.ShowPage("match")
 	return true
 end
 
--- WHAT: The button after a full board: at 5-5 it starts sudden death, otherwise a new match.
+-- WHAT: The button after a full board: at 5-5 it starts sudden death, otherwise it leads to the hand page for a new
+--       match. WHY: The next match has another zone, which the player should see before choosing.
 local function Again(frame)
-	if not ns.CardMatch.Replay(match) then return Table.Play() end
+	if not ns.CardMatch.Replay(match) then
+		if ns.Need(ns.CardHand, "card hand") then ns.CardHand.Open() end
+		return
+	end
 	picked, over = nil, nil
 	Draw(frame)
 	Answer(frame)
