@@ -92,7 +92,19 @@ One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever
 
 ## Opponent
 
-An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. An opponent's cards never become the player's set cards. See also: Match, Hint.
+An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. Beating one gives their character card, never a set card. See also: Match, Hint, Character card.
+
+---
+
+## Character card
+
+An opponent's own card, won by beating them the first time. It has a special ability in place of an armour rule and no edition, and a chosen hand has room for one. Never a set card. See also: Opponent, Ability, Set card.
+
+---
+
+## Ability
+
+What a character card does in a match that no other card does, such as Candlelight. See also: Character card, Armour rule.
 
 ---
 

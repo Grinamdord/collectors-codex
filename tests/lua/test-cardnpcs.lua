@@ -1,4 +1,4 @@
--- Tests for CardNpcs.lua (#62): the list's entries, every answer an asked target can give, what is remembered, the way into a
+-- Tests for CardNpcs.lua (#62, #63): the list's entries, every answer an asked target can give, what is remembered, the way into a
 -- match, the Opponents view, and nothing on Retail.
 -- Usage: node tests/lua/run.js test-cardnpcs.lua addon/CollectorsCodex/CardNpcs.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -80,6 +80,13 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 		Need(type(e.id) == "string" and ns.CardOpponent.Find(e.id) == e, "id")
 		Need(e.budget >= 5 and e.budget <= 30 and ns.SetCatalogue.ARMOR[e.armor] and e.tries >= 1 and type(e.hard) == "boolean", "playing style")
 		Need(ns.CardOpponent.Zone(e), "a zone with a board")
+		-- WHAT: The character card. The painting itself is checked by run-all.js.
+		local c = e.card or {}
+		Need(type(c.cost) == "number" and c.cost >= 1 and c.cost <= 6 and c.cost % 1 == 0 and c.cost + 4 <= e.budget, "a card he can afford")
+		Need(type(c.sides) == "table" and #c.sides == 4, "four numbers")
+		for _, s in ipairs(c.sides or {}) do Need(s >= 1 and s <= 10 and s % 1 == 0, "a number from 1 to 10") end
+		Need(ns.CardRules.ABILITIES[c.ability], "ability")
+		Need(type(c.line) == "string" and #c.line > 5 and #c.line <= 60 and type(c.art) == "string", "the card's line and painting")
 	else
 		Need(type(e.hint) == "string" and #e.hint > 10, "hint")
 		-- WHAT: A hint leads to one who plays, or to an enemy in the list (#64), and never to another hint.
@@ -184,6 +191,31 @@ Npc(295, "Innkeeper Farley")
 printed = {}
 cards.ask.scripts.OnClick(cards.ask)
 check("the Ask button shows the answer on the opponents' view", cards.npcs.shown and panel.answer.text:match("makes candles") and panel.hints.rows[2].shown and #printed == 1, panel.answer.text)
+
+-- WHAT: Character cards (#63).
+local N, pestle, keep = ns.CardNpcs, ns.CardOpponent.Find("pestle"), db.setCards.won
+db.setCards.won = nil
+check("nothing won: no character card", #N.Won() == 0)
+local first = N.Win(pestle)
+check("the first win gives his card, the second gives nothing", first and first.key == "npc:pestle" and N.Win(pestle) == nil and #N.Won() == 1 and N.Won()[1].key == "npc:pestle")
+check("only his id is saved", Count(db.setCards.won) == 1 and db.setCards.won.pestle == true)
+check("an opponent without a card gives none", N.Win({ id = "nocard" }) == nil and Count(db.setCards.won) == 1)
+local text, art = ns.Cards.Texts(first), ns.Cards.Art(first)
+check("the card shows his name, place, ability and line", text.title == "William Pestle" and text.set:match("Goldshire.*Elwynn") and text.rule == "Candlelight" and text.ruleText:match("get %+1") and text.line:match("^Never cheats"), text.set)
+for _, k in ipairs({ "body", "badge", "frame", "tile", "coin", "stone" }) do check("a picture of its own: " .. k, art[k]:match("%-character%.%a+$"), art[k]) end
+check("and his painting", art.painting:match("william%-pestle%.jpg$"), art.painting)
+check("a card's key leads back to it, others to nothing", ns.CardOpponent.CardOf("npc:pestle").char == "pestle" and ns.CardOpponent.CardOf("npc:nobody") == nil and ns.CardOpponent.CardOf("stem:Flax:1:5") == nil)
+Load()
+ns.Cards.opponents = false
+ns.OpenPage("cards"); cards = frames.cards
+check("after a reload it is on the Cards tab, before the sets of its cost", cards.tiles[1].card.key == "npc:pestle" and cards.tiles[2].card.set and cards.whole.title.text == "William Pestle" and cards.whole.rule.text == "Candlelight" and cards.summary.text:match("^6 cards from your finished sets and 1 won"), cards.summary.text)
+cards.tiles[1].scripts.OnClick(cards.tiles[1])
+panel = cards.npcs; row = panel.found.rows[1]
+check("a click on it shows the opponents", panel.shown and row.shown)
+db.setCards.won = 5
+check("damaged wins start empty", #ns.CardNpcs.Won() == 0)
+db.setCards.won = { nobody = true }
+check("an unknown one shows nothing", #ns.CardNpcs.Won() == 0)
 
 -- WHAT: Damaged saved data, and names the list doesn't know.
 db.setCards.found, db.setCards.hints = "x", 7

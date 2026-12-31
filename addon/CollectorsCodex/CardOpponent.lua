@@ -1,4 +1,4 @@
--- Collector's Codex: the computer player of the card game (PRD-004 #57, #59, #62).
+-- Collector's Codex: the computer player of the card game (PRD-004 #57, #59, #62, #63).
 -- WHAT: Picks a legal hand and chooses moves, as an easy opponent or a hard one. No game calls.
 -- WHY:  Kept apart from the rules and from the list of opponents (CardNpcs.lua), so each can change alone.
 local _, ns = ...
@@ -14,6 +14,19 @@ Opponent.LIST = {}
 -- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
 function Opponent.Find(id)
 	for _, foe in ipairs(Opponent.LIST) do if foe.id == id then return foe end end
+end
+
+-- WHAT: The opponent's own character card, or nil when they have none; and the character card with that card key, or nil.
+-- WHY:  Made new each time from their entry, like a set's card, so saved data holds only who was beaten.
+function Opponent.Own(foe)
+	if not foe.card then return nil end
+	local card = ns.CardRules.Character(foe.id, foe.card)
+	card.foe, card.person = foe, { role = foe.name, line = foe.card.line, art = foe.card.art }
+	return card
+end
+function Opponent.CardOf(key)
+	local foe = Opponent.Find(key:match("^npc:(.+)$"))
+	return foe and Opponent.Own(foe)
 end
 
 -- WHAT: The board (one of CardMatch.ZONES) an opponent plays on: the one of the zone he lives in; nil for an unknown zone.
@@ -38,42 +51,50 @@ function Opponent.Cards(sets, foe)
 end
 
 -- WHAT: A card's worth for a hand: its four numbers added up, and with a zone what it can gain there: 4 for a low cost
---       where that gives +1 on every side, 3 for the armour type of two of the marked tiles.
--- WHY:  A suggested hand should suit the zone. 3 and not 4, because the card must first get to such a tile.
+--       where that gives +1 on every side, 3 for the armour type of two of the marked tiles. An ability counts 4.
+-- WHY:  A suggested hand should suit the zone. 3 and not 4, because the card must first get to such a tile. An ability
+--       isn't in the four numbers, but is worth about one more on every side.
 local function Worth(card, zone)
 	local worth = card.sides[1] + card.sides[2] + card.sides[3] + card.sides[4]
 	if zone and zone.rule == "low" and card.cost <= 2 then worth = worth + 4 end
 	if zone and zone.armor == card.armor then worth = worth + 3 end
+	if card.ability then worth = worth + 4 end
 	return worth
 end
 
 -- WHAT: A hand of five different cards costing at most `budget`: the best of `tries` random ones, or nil when even the
 --       five cheapest cost too much or there are fewer than five. `random(n)` gives 1 to n; `zone` (if any) counts in the worth.
+--       At most one is a character card; `own`, if given, is that one and always in the hand.
 -- WHY:  Few tries give a weaker and more varied hand, many a strong one. Each card leaves one point for every card still
 --       to come, and a try that gets stuck is dropped.
-function Opponent.Hand(cards, budget, tries, random, zone)
+function Opponent.Hand(cards, budget, tries, random, zone, own)
 	local size = ns.CardMatch.HAND
+	-- WHAT: What is left for the other cards. WHY: An opponent's own card costs points like any other (PRD-004).
+	if own then budget = budget - own.cost end
 	local best, most
 	for _ = 1, tries do
-		local pile, hand, left, worth = {}, {}, budget, 0
+		local pile, hand, left, worth, char = {}, { own }, budget, 0, own ~= nil
 		for i, c in ipairs(cards) do pile[i] = c end
 		while #pile > 0 and #hand < size do
 			local c = table.remove(pile, random(#pile))
-			if c.cost <= left - (size - 1 - #hand) then
+			if c.cost <= left - (size - 1 - #hand) and not (char and c.char) then
 				hand[#hand + 1], left, worth = c, left - c.cost, worth + Worth(c, zone)
+				char = char or c.char ~= nil
 			end
 		end
 		if #hand == size and (not most or worth > most) then best, most = hand, worth end
 	end
 	if best then return best end
 	-- WHAT: The five cheapest. WHY: The only hand left to try when every random one got stuck.
-	local pile, hand, cost = {}, {}, 0
+	local pile, hand, cost, char = {}, { own }, 0, own ~= nil
 	for i, c in ipairs(cards) do pile[i] = c end
 	table.sort(pile, function(a, b)
 		if a.cost ~= b.cost then return a.cost < b.cost end
-		return a.set.key < b.set.key
+		return a.key < b.key
 	end)
-	for i = 1, math.min(size, #pile) do hand[i] = pile[i]; cost = cost + pile[i].cost end
+	for _, c in ipairs(pile) do
+		if #hand < size and not (char and c.char) then hand[#hand + 1], cost, char = c, cost + c.cost, char or c.char ~= nil end
+	end
 	return #hand == size and cost <= budget and hand or nil
 end
 

@@ -1,4 +1,4 @@
--- Tests for CardMatch.lua and CardOpponent.lua (#57 to #59, #61): placing, flips, armour rules, marked tiles, zone rules, the score,
+-- Tests for CardMatch.lua and CardOpponent.lua (#57 to #59, #61, #63): placing, flips, armour rules, marked tiles, zone rules, the score,
 -- sudden death, the log,
 -- legal hands and moves, and many whole matches played by the computer.
 -- Usage: node tests/lua/run.js test-cardmatch.lua addon/CollectorsCodex/CardMatch.lua
@@ -16,7 +16,7 @@ local M, O = ns.CardMatch, ns.CardOpponent
 local CLOTH, LEATHER, MAIL, PLATE = 1, 2, 3, 4
 
 -- WHAT: A card with four given numbers (one number: all sides). Without an armour type it has no rule.
-local function Card(a, armor, b, c, d) return { sides = { a, b or a, c or a, d or a }, up = {}, cost = 1, armor = armor, set = { key = "k" .. a } } end
+local function Card(a, armor, b, c, d) return { sides = { a, b or a, c or a, d or a }, up = {}, cost = 1, armor = armor, key = "k" .. a } end
 -- WHAT: A match with `cards` = { { tile, side, card } } already on the board and `mine` in the player's hand.
 local function On(mine, cards, tiles)
 	local m = M.New({ mine, Card(1), Card(1), Card(1), Card(1) }, { Card(1), Card(1), Card(1), Card(1), Card(1) }, tiles or {}, 1)
@@ -184,7 +184,7 @@ check("nothing can be placed after the end", M.Place(m, m.turn, 1, 9) == nil)
 
 -- WHAT: Hands.
 local pool = {}
-for i = 1, 20 do pool[i] = ns.CardRules.Of("stem:Pool " .. i, i * 3, i % 4 + 1, "Bronze"); pool[i].set = { key = "p" .. i } end
+for i = 1, 20 do pool[i] = ns.CardRules.Of("stem:Pool " .. i, i * 3, i % 4 + 1, "Bronze") end
 local function Legal(hand, budget)
 	local cost, seen = 0, {}
 	for _, c in ipairs(hand or {}) do cost = cost + c.cost; if seen[c] then return false end; seen[c] = true end
@@ -195,6 +195,51 @@ for budget = 8, 30 do for _ = 1, 20 do if not Legal(O.Hand(pool, budget, 3, math
 check("a hand is always five different cards within the budget", legal)
 check("the only possible hand is found", Legal(O.Hand(pool, 7, 1, math.random), 7), "budget 7")
 check("no hand: too few cards, or all too dear", O.Hand({ pool[1], pool[2] }, 15, 3, math.random) == nil and O.Hand(pool, 4, 3, math.random) == nil)
+
+-- WHAT: Character cards in hands (#63).
+local function Char(id, sides, cost) return ns.CardRules.Character(id, { cost = cost or 1, sides = sides or { 4, 4, 4, 4 }, ability = "candlelight" }) end
+local bob, eve = Char("bob"), Char("eve")
+local function Chars(hand) local n = 0; for _, c in ipairs(hand) do if c.char then n = n + 1 end end return n end
+check("a hand may hold one character card, not two", M.CheckHand({ bob, pool[1], pool[2], pool[3], pool[4] }, 15) == true
+	and select(2, M.CheckHand({ bob, eve, pool[1], pool[2], pool[3] }, 15)) == "A hand has room for one character card.")
+check("missing cards: character cards count as one", M.Missing({}) == 5 and M.Missing({ bob, eve }) == 4 and M.Missing({ pool[1], pool[2], pool[3], pool[4], eve, bob }) == 0)
+local some, withOne = { bob, eve }, 0
+for i = 1, 6 do some[#some + 1] = pool[i] end
+legal = true
+for budget = 5, 15 do for _ = 1, 30 do
+	local hand = O.Hand(some, budget, 2, math.random)
+	if hand then withOne = withOne + Chars(hand); if not M.CheckHand(hand, budget) then legal = false end end
+end end
+check("a worked-out hand never has two, but does use one", legal and withOne > 0, withOne)
+check("four sets and two character cards: one hand, with one of them", Chars(O.Hand({ bob, eve, pool[1], pool[2], pool[3], pool[4] }, 15, 1, math.random)) == 1)
+check("three sets and two character cards: no hand", O.Hand({ bob, eve, pool[1], pool[2], pool[3] }, 15, 20, math.random) == nil)
+legal = true
+for budget = 6, 12 do for _ = 1, 30 do
+	local hand = O.Hand(some, budget, 1, math.random, nil, bob)
+	if not hand or hand[1] ~= bob or Chars(hand) ~= 1 or not M.CheckHand(hand, budget) then legal = false end
+end end
+check("an opponent's own card is always in the hand and paid for", legal)
+check("also when it takes all but the least", (function() local h = O.Hand(some, 8, 1, math.random, nil, Char("dear", nil, 3)); return h and M.HandCost(h) == 8 end)())
+
+-- WHAT: The ability Candlelight, and marked tiles.
+m = On(Card(5), { { 2, 1, bob }, { 4, 2, Card(5) }, { 3, 1, Card(2) }, { 1, 1, Card(3) } })
+check("Candlelight: your cards next to it get +1 on every side", M.Value(m, 1, 1) == 4 and M.Value(m, 3, 4) == 3 and M.Reasons(m, m.board[1].card, 1, 1)[1] == "+1 for Candlelight")
+check("not enemies, not cards further off, not itself", M.Value(m, 4, 1) == 5 and M.Plus(m, Card(1), 9, 1) == 0 and M.Plus(m, Card(1), 5, 2) == 0 and M.Value(m, 2, 1) == 4)
+m.board[2].owner = 2
+check("flipped, it helps its new owner", M.Value(m, 1, 1) == 3 and M.Plus(m, Card(1), 5, 2) == 1)
+m = On(Card(5), { { 2, 1, bob }, { 4, 1, eve }, { 5, 2, Card(6) } })
+M.Place(m, 1, 1, 1)
+check("two of them add up", M.Value(m, 1, 2) == 7 and M.Reasons(m, m.board[1].card, 1, 1)[1] == "+2 for Candlelight")
+m = On(Card(5), { { 1, 1, bob }, { 3, 2, Card(5) }, { 6, 2, Card(6) } })
+M.Place(m, 1, 1, 2)
+check("the +1 wins a comparison that would be equal", Owners(m, 3) == "1")
+m = On(bob, {}, { [1] = CLOTH, [2] = PLATE })
+check("marked tiles don't change a character card", M.Effects(m, bob, 1, 1) == 0 and M.Effects(m, bob, 2, 1) == 0 and #M.Reasons(m, bob, 1, 1) == 0 and M.Effects(m, Card(4), 2, 1) == -1)
+m.zone = M.ZONES[2]
+check("a zone's rule does", M.Plus(m, bob, 1, 1) == 1)
+m = On(Card(5), { { 2, 2, bob } })
+M.Place(m, 1, 1, 1)
+check("it flips like any card", Owners(m, 2) == "1")
 
 -- WHAT: The opponent's cards: painted people of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end
@@ -294,11 +339,11 @@ local foes = { { armor = 1, budget = 6, tries = 5 }, { armor = 2, budget = 6, tr
 for _, foe in ipairs(O.LIST) do foes[#foes + 1] = foe end
 local fine = true
 for _, foe in ipairs(foes) do for _ = 1, 20 do
-	local hand = O.Hand(O.Cards(painted, foe), foe.budget, foe.tries, math.random)
+	local hand = O.Hand(O.Cards(painted, foe), foe.budget, foe.tries, math.random, nil, O.Own(foe))
 	if not hand or not M.CheckHand(hand, foe.budget) then fine = false break end
-	for _, c in ipairs(hand) do if c.armor ~= foe.armor or ns.People.GivesCard(c.set) then fine = false end end
+	for _, c in ipairs(hand) do if c.char ~= (foe.card and c == hand[1] and foe.id or nil) or (not c.char and (c.armor ~= foe.armor or ns.People.GivesCard(c.set))) then fine = false end end
 end end
-check("every opponent's hand: legal, within his budget, his armour type, and no card for the player", fine)
+check("every opponent's hand: legal, within his budget, his armour type, his own card if he has one, and no card for the player", fine)
 
 -- WHAT: Giving up.
 m = On(Card(5), {})
@@ -306,14 +351,17 @@ check("giving up: the other side wins, once", M.GiveUp(m, 1) == true and m.over 
 
 -- WHAT: Saving and loading (#61). Cards by key: ten of them, with numbers that differ.
 local known = {}
-for i = 1, 10 do known["s" .. i] = Card(i % 7 + 1, i % 4 + 1, i % 5 + 2, i % 3 + 3, i % 6 + 1); known["s" .. i].set = { key = "s" .. i } end
+for i = 1, 10 do known["s" .. i] = Card(i % 7 + 1, i % 4 + 1, i % 5 + 2, i % 3 + 3, i % 6 + 1); known["s" .. i].key = "s" .. i end
+-- WHAT: One of them is a character card. WHY: It has no set, and must come back like the others.
+known.s3.char, known.s3.armor, known.s3.ability = "three", nil, "candlelight"
 local function CardOf(key) return known[key] end
+known.c2 = Card(2); known.c2.key, known.c2.char = "c2", "two"
 local function Five(from) local h = {}; for i = 1, 5 do h[i] = known["s" .. (from + i)] end return h end
 -- WHAT: Everything that makes up a match's state, as text.
 local function State(x)
 	local t = { x.turn, x.first, x.placed, x.replays, tostring(x.tie), x.cost[1], x.cost[2], x.zone.name, #x.log }
-	for i = 1, 9 do local b = x.board[i]; t[#t + 1] = (b and b.card.set.key .. b.owner .. tostring(b.held) or "-") .. (x.tiles[i] or "") end
-	for side = 1, 2 do for _, c in ipairs(x.hands[side]) do t[#t + 1] = c.set.key end end
+	for i = 1, 9 do local b = x.board[i]; t[#t + 1] = (b and b.card.key .. b.owner .. tostring(b.held) or "-") .. (x.tiles[i] or "") end
+	for side = 1, 2 do for _, c in ipairs(x.hands[side]) do t[#t + 1] = c.key end end
 	return table.concat(t, " ")
 end
 -- WHAT: A copy holding only what the game can write to disk; anything else is an error.
@@ -351,6 +399,7 @@ local bad = {
 	{ "first side 3", function(d) d.first = 3 end }, { "no tiles", function(d) d.tiles = nil end }, { "tile 10", function(d) d.tiles[10] = 1 end },
 	{ "tile named", function(d) d.tiles.x = 1 end }, { "armour 7", function(d) d.tiles[1] = 7 end }, { "no hands", function(d) d.hands = 5 end },
 	{ "one hand", function(d) d.hands[2] = nil end }, { "four cards", function(d) d.hands[1][5] = nil end }, { "a card twice", function(d) d.hands[1][5] = d.hands[1][1] end },
+	{ "two character cards", function(d) d.hands[1][5].key = "c2" end },
 	{ "unknown card", function(d) d.hands[1][3].key = "gone" end }, { "card as text", function(d) d.hands[1][3] = "s3" end },
 	{ "no moves", function(d) d.moves = nil end }, { "move as number", function(d) d.moves[2] = 4 end }, { "half a move", function(d) d.moves[2] = { 1 } end },
 	{ "taken tile", function(d) d.moves[2][2] = 5 end }, { "card not in hand", function(d) d.moves[3] = { 5, 2 } end }, { "half tile", function(d) d.moves[2][2] = 1.5 end },

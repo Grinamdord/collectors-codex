@@ -1,5 +1,5 @@
--- Collector's Codex: the rules of a card match (PRD-004 #57, #58, #61).
--- WHAT: The board, placing a card, flips, the armour rules, marked tiles, zone rules, the score, sudden death, giving up and
+-- Collector's Codex: the rules of a card match (PRD-004 #57, #58, #61, #63).
+-- WHAT: The board, placing a card, flips, the armour rules, abilities, marked tiles, zone rules, the score, sudden death, giving up and
 --       a log; and a match as a plain table to save, and back. No game calls, no frames; the match page does the saving.
 -- WHY:  The match page, the opponent and the tests all play by this one copy of the rules.
 local _, ns = ...
@@ -48,14 +48,24 @@ function Match.HandCost(hand)
 	return cost
 end
 
--- WHAT: Whether a hand may be played: true, or nil and the reason. It needs five different cards within the budget.
+-- WHAT: How many more cards are needed to fill a hand from `cards`; 0 or less when there are enough.
+-- WHY:  Of the character cards only one counts, as a hand can't hold two.
+function Match.Missing(cards)
+	local sets, char = 0, 0
+	for _, c in ipairs(cards) do if c.char then char = 1 else sets = sets + 1 end end
+	return Match.HAND - sets - char
+end
+
+-- WHAT: Whether a hand may be played: true, or nil and the reason. It needs five different cards within the budget, and at
+--       most one of them a character card.
 -- WHY:  The hand page greys out its button by this, and starting a match asks again, so no other way in can skip it.
 function Match.CheckHand(hand, budget)
 	if #hand ~= Match.HAND then return nil, "A hand is " .. Match.HAND .. " cards; this one has " .. #hand .. "." end
-	local seen = {}
+	local seen, char = {}, false
 	for _, c in ipairs(hand) do
-		if seen[c.set.key] then return nil, "The same card is in this hand twice." end
-		seen[c.set.key] = true
+		if seen[c.key] then return nil, "The same card is in this hand twice." end
+		if c.char and char then return nil, "A hand has room for one character card." end
+		seen[c.key], char = true, char or c.char ~= nil
 	end
 	local cost = Match.HandCost(hand)
 	if cost > budget then return nil, "This hand costs " .. cost .. " points; " .. budget .. " is the most." end
@@ -111,37 +121,46 @@ function Match.TileBonus(m, tile)
 	return 0
 end
 
--- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0)
---       and from the zone's rule (0 to 2). WHY: Three numbers, so the page can say where each comes from.
+-- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0),
+--       from the zone's rule (0 to 2) and from Candlelight (+1 for each such card of the side next to it).
+-- WHY:  Four numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
+--       card alone. Candlelight works for whoever owns that card now.
 function Match.Effects(m, card, tile, side)
-	local mark, linked = m.tiles[tile], 0
-	local fromTile = not mark and 0 or mark == card.armor and 1 or -1
-	if card.armor == MAIL then
-		for _, n in ipairs(Match.NEAR[tile]) do
-			local b = m.board[n[1]]
-			if b and b.owner == side then linked = 1 end
+	local mark, linked, lit = m.tiles[tile], 0, 0
+	local fromTile = (not mark or card.char) and 0 or mark == card.armor and 1 or -1
+	for _, n in ipairs(Match.NEAR[tile]) do
+		local b = m.board[n[1]]
+		if b and b.owner == side then
+			if card.armor == MAIL then linked = 1 end
+			if b.card.ability == "candlelight" then lit = lit + 1 end
 		end
 	end
 	local zoned = Match.TileBonus(m, tile)
 	if m.zone and m.zone.rule == "low" and card.cost <= 2 then zoned = zoned + 1 end
-	return fromTile, linked, zoned
+	return fromTile, linked, zoned, lit
+end
+
+-- WHAT: All of that added up: what the board adds to every side of the card now.
+function Match.Plus(m, card, tile, side)
+	local fromTile, linked, zoned, lit = Match.Effects(m, card, tile, side)
+	return fromTile + linked + zoned + lit
 end
 
 -- WHAT: The number on side `s` of the card lying on `tile`, with everything that changes it now.
 function Match.Value(m, tile, s)
 	local b = m.board[tile]
-	local fromTile, linked, zoned = Match.Effects(m, b.card, tile, b.owner)
-	return b.card.sides[s] + fromTile + linked + zoned
+	return b.card.sides[s] + Match.Plus(m, b.card, tile, b.owner)
 end
 
 -- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list like "-1 for the Mail tile", empty when they
---       don't. WHY: Short parts, because up to three can apply at once and the page has room for two lines.
+--       don't. WHY: Short parts, because up to four can apply at once and the page has room for two lines.
 function Match.Reasons(m, card, tile, side)
-	local fromTile, linked, zoned = Match.Effects(m, card, tile, side)
+	local fromTile, linked, zoned, lit = Match.Effects(m, card, tile, side)
 	local out, mark = {}, ns.SetCatalogue.ARMOR[m.tiles[tile] or 0]
 	if fromTile ~= 0 then out[#out + 1] = (fromTile > 0 and "+1" or "-1") .. " for the " .. mark .. " tile" end
 	if linked > 0 then out[#out + 1] = "+1 for Linked" end
 	if zoned > 0 then out[#out + 1] = "+" .. zoned .. " for " .. m.zone.short end
+	if lit > 0 then out[#out + 1] = "+" .. lit .. " for Candlelight" end
 	return out
 end
 
@@ -255,13 +274,13 @@ end
 -- WHAT: The match as a plain table: the zone's number, the marked tiles, the first side, both starting hands as
 --       { key, edition, grade } and every move as { hand index, tile }.
 -- WHY:  The start and the moves are enough to play the match again by the rules, so the board can't be saved wrong. A card is
---       kept as its set's key (ADR-029), with the edition it had, so its numbers don't change during a match.
+--       kept as its key (ADR-029), with the edition it had, so its numbers don't change during a match.
 function Match.Save(m)
 	local out = { first = m.start.first, replays = m.replays, tiles = {}, hands = { {}, {} }, moves = {} }
 	for i, z in ipairs(Match.ZONES) do if z == m.zone then out.zone = i end end
 	for tile, armor in pairs(m.tiles) do out.tiles[tile] = armor end
 	for side = 1, 2 do
-		for i, c in ipairs(m.start[side]) do out.hands[side][i] = { key = c.set.key, edition = c.edition, grade = c.grade } end
+		for i, c in ipairs(m.start[side]) do out.hands[side][i] = { key = c.key, edition = c.edition, grade = c.grade } end
 	end
 	for _, e in ipairs(m.log) do if e.tile then out.moves[#out.moves + 1] = { e.index, e.tile } end end
 	return out
@@ -270,16 +289,17 @@ end
 -- WHAT: True for a whole number from `low` to `high`. WHY: Saved data can hold anything, also text or nothing.
 local function Whole(x, low, high) return type(x) == "number" and x >= low and x <= high and x % 1 == 0 end
 
--- WHAT: The saved hand as cards, or nil when it isn't five different known ones. `cardOf(key, edition, grade)` makes a card.
+-- WHAT: The saved hand as cards, or nil when it isn't five different known ones with at most one character card. `cardOf(key, edition, grade)` makes a card.
 local function LoadHand(saved, cardOf)
 	if type(saved) ~= "table" then return nil end
-	local hand, seen = {}, {}
+	local hand, seen, char = {}, {}, false
 	for i = 1, Match.HAND do
 		local s = saved[i]
 		if type(s) ~= "table" or type(s.key) ~= "string" or seen[s.key] then return nil end
 		seen[s.key] = true
 		hand[i] = cardOf(s.key, s.edition, s.grade)
-		if not hand[i] then return nil end
+		if not hand[i] or (hand[i].char and char) then return nil end
+		char = char or hand[i].char ~= nil
 	end
 	return hand
 end

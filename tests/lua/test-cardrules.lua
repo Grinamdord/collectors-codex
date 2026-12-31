@@ -70,5 +70,10 @@ check("not graded: nothing raised", Sum(R.Raise({ 4, 4, 4, 3 }, nil)) == 15)
 -- WHAT: The armour rules.
 check("each armour type has its rule", R.Of("a", 1, 1).trait[1] == "Chain" and R.Of("a", 1, 2).trait[1] == "Cunning"
 	and R.Of("a", 1, 3).trait[1] == "Linked" and R.Of("a", 1, 4).trait[1] == "Sturdy")
+-- WHAT: Character cards (#63).
+local ch = R.Character("bob", { cost = 2, sides = { 4, 5, 6, 7 }, ability = "candlelight" })
+check("a character card has the entry's numbers, no armour type, nothing raised, and its ability as its rule", ch.key == "npc:bob" and ch.char == "bob" and ch.cost == 2 and table.concat(ch.sides) == "4567"
+	and ch.armor == nil and next(ch.up) == nil and ch.ability == "candlelight" and ch.trait[1] == "Candlelight" and ch.trait[2] == "Your cards next to this one get +1 to every side.")
+check("a set's card carries its set's key", R.Of("a", 1, 1).key == "a")
 check("no armour type: numbers but no rule", R.Of("a", 1, nil).trait == nil and Sum(R.Of("a", 1, nil).sides) == 15)
 Test.Done()

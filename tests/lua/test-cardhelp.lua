@@ -23,6 +23,7 @@ check("each armour type with its rule", #missing == 0, table.concat(missing, ", 
 for _, z in ipairs(ns.CardMatch.ZONES) do if not (Has(z.name) and Has(z.text)) then missing[#missing + 1] = z.name end end
 check("each zone with its rule", #missing == 0, table.concat(missing, ", "))
 check("hand, turn, end, sudden death and marked tiles", Has("15 points") and Has("touching numbers") and Has("left in hand") and Has("after 2 of these") and Has("Marked tiles"))
+check("how character cards are won and what differs", Has("Character cards") and Has("Beat an opponent") and Has("room for one"))
 
 ns.CardHelp.Open("match"); page.Refresh(frame)
 check("opened from a match, Back leads there", shown == "cardrules" and frame.back.text == "Back to match")

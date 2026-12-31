@@ -1,8 +1,8 @@
--- Collector's Codex: choosing a hand (PRD-004 #60, #62).
+-- Collector's Codex: choosing a hand (PRD-004 #60, #62, #63).
 -- WHAT: The page before a match: the opponent, the zone's rule and marked tiles, the player's cards, the five chosen ones and
 --       the points left. A page without a tab, opened by asking an opponent, from the Cards tab and by "Play again".
 -- WHY:  PRD-004 stories 20 to 23. The rules of a hand are in CardMatch.lua; this page shows them and says why a card can't
---       go in. Only the sets' keys of the last hand are saved, never a card (ADR-029).
+--       go in. Only the keys of the last hand are saved, never a card (ADR-029).
 local _, ns = ...
 
 -- WHAT: Nothing here on Retail. WHY: No card game there.
@@ -11,7 +11,7 @@ if ns.Game.IsRetail() then return end
 local Hand = {}
 ns.CardHand = Hand
 
--- WHAT: The next match (from CardTable.Setup) by opponent id and the one on the page, the opponent, the chosen cards' set
+-- WHAT: The next match (from CardTable.Setup) by opponent id and the one on the page, the opponent, the chosen cards'
 --       keys, and the player's cards by now.
 -- WHY:  A match is set up once and kept until it starts, so neither closing the page nor asking another opponent in between
 --       can be used to look for better tiles. Keys are kept and not cards, because a card's numbers change with its set's edition.
@@ -23,17 +23,19 @@ local notice
 -- The hand (no frames)
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The card with that set key in `list`, or nil.
+-- WHAT: The card with that key in `list`, or nil.
 local function Find(list, key)
-	for _, c in ipairs(list) do if c.set.key == key then return c end end
+	for _, c in ipairs(list) do if c.key == key then return c end end
 end
 
 -- WHAT: Whether `card` can join `hand`: true, or nil and the reason.
 -- WHY:  Every card costs at least one point, so one that leaves too few for the empty places would block the hand.
 function Hand.CanAdd(hand, card)
-	if Find(hand, card.set.key) then return nil, "This card is in your hand already." end
+	if Find(hand, card.key) then return nil, "This card is in your hand already." end
 	local places = ns.CardMatch.HAND - #hand
 	if places == 0 then return nil, "Your hand is full. Click a card in it to take it out." end
+	-- WHAT: One character card. WHY: PRD story 48: the sets stay the heart of the game.
+	for _, c in ipairs(hand) do if card.char and c.char then return nil, "A hand has room for one character card. Take " .. ns.Cards.Title(c) .. " out first." end end
 	local left = ns.CardOpponent.BUDGET - ns.CardMatch.HandCost(hand)
 	if card.cost > left then return nil, "Costs " .. card.cost .. ", but you have " .. left .. " point" .. (left == 1 and "" or "s") .. " left." end
 	if card.cost > left - (places - 1) then
@@ -53,16 +55,16 @@ function Hand.Restore(keys, list)
 	return hand, lost
 end
 
--- WHAT: The last hand's set keys, from the account's saved data; an empty list when there is none.
+-- WHAT: The last hand's keys, from the account's saved data; an empty list when there is none.
 function Hand.Saved()
 	local keys = ns.Cards.Settings().hand
 	return type(keys) == "table" and keys or {}
 end
 
--- WHAT: The set keys of a hand, as a new list.
+-- WHAT: The keys of a hand, as a new list.
 local function Keys(hand)
 	local out = {}
-	for i, c in ipairs(hand) do out[i] = c.set.key end
+	for i, c in ipairs(hand) do out[i] = c.key end
 	return out
 end
 
@@ -125,7 +127,7 @@ local function DrawPool(frame, hand)
 		b:SetShown(card ~= nil)
 		b.card = card
 		if card then
-			local mine = Find(hand, card.set.key) ~= nil
+			local mine = Find(hand, card.key) ~= nil
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", ((n - 1) % COLS) * STEP, -math.floor((n - 1) / COLS) * STEP)
 			Fill(b, card, mine and ns.CardTable.GOLD or ns.CardTable.DARK)
@@ -164,7 +166,7 @@ local function Point(frame, card)
 	frame.whole:Show()
 	local hand = Now()
 	local ok, why = Hand.CanAdd(hand, card)
-	frame.message:SetText((ok or Find(hand, card.set.key)) and HINT or why)
+	frame.message:SetText((ok or Find(hand, card.key)) and HINT or why)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -181,7 +183,7 @@ end
 local function Toggle(frame, card)
 	local hand = Now()
 	for i, c in ipairs(hand) do
-		if c.set.key == card.set.key then table.remove(hand, i); Choose(frame, hand); Point(frame, card); return end
+		if c.key == card.key then table.remove(hand, i); Choose(frame, hand); Point(frame, card); return end
 	end
 	local ok, why = Hand.CanAdd(hand, card)
 	if not ok then frame.message:SetText(why); return end
@@ -194,7 +196,7 @@ local function Suggest(frame)
 	local O = ns.CardOpponent
 	local hand = O.Hand(cards, O.BUDGET, 40, math.random, setup.zone)
 	if not hand then
-		frame.message:SetText(#cards < ns.CardMatch.HAND and "You need " .. ns.CardMatch.HAND .. " cards to play." or "Your five cheapest cards cost more than " .. O.BUDGET .. " points.")
+		frame.message:SetText(ns.CardMatch.Missing(cards) > 0 and "You need " .. ns.CardMatch.HAND .. " cards to play." or "Your five cheapest cards cost more than " .. O.BUDGET .. " points.")
 		return
 	end
 	Choose(frame, hand)

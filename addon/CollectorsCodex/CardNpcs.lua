@@ -1,6 +1,6 @@
--- Collector's Codex: the NPCs who play cards, or know who does (PRD-004 #62).
--- WHAT: One list of NPCs; asking the targeted one (/codex ask, or the button on the Cards tab); which opponents were found
---       and which hints were given; and the Opponents view of the Cards tab.
+-- Collector's Codex: the NPCs who play cards, or know who does (PRD-004 #62, #63).
+-- WHAT: One list of NPCs, with the opponents' character cards; asking the targeted one (/codex ask, or the button on the Cards tab); which opponents were found,
+--       which hints were given and which character cards were won; and the Opponents view of the Cards tab.
 -- WHY:  PRD-004: opponents are found by exploring. An NPC is known by its number, so this works in every language. Adding
 --       one takes one entry here (story 54).
 local _, ns = ...
@@ -14,14 +14,17 @@ ns.CardNpcs = Npcs
 -- WHAT: The list. Everyone has `npc` (the number in the game's own ID), `name`, `zone`, `place`, `side` ("Alliance", "Horde"
 --       or "Both") and `say`, the answer in character. Then either
 --       - a player of cards: `id` (results and finds are saved under it, so never change it), `budget` for a hand, `armor`
---         (favourite type), `tries` (hands tried before the best is taken) and `hard` (looks at replies); or
+--         (favourite type), `tries` (hands tried before the best is taken) and `hard` (looks at replies);
+--         and `card`, the character card for beating them: `cost`, `sides`, `ability` (CardRules.ABILITIES), `line` and `art`,
+--         the painting's file name (media/cards/<art>.jpg); or
 --       - someone with a `hint`, and `leads`, the id of the one it is about.
 --       A player's zone must be one of CardMatch.ZONES: the match is played there.
 -- WHY:  The numbers give quests in Goldshire in ATT's Forever data. PRD-004: five points means five cards of level 1-10 sets,
 --       so a new player's cards can beat William Pestle.
 Npcs.LIST = {
 	{ npc = 253, name = "William Pestle", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
-		say = "Mind the candles. Cards first, wax later.", id = "pestle", budget = 5, armor = 1, tries = 1, hard = false },
+		say = "Mind the candles. Cards first, wax later.", id = "pestle", budget = 5, armor = 1, tries = 1, hard = false,
+		card = { cost = 1, sides = { 4, 4, 4, 4 }, ability = "candlelight", art = "william-pestle", line = "Never cheats. The candles just flicker a lot." } },
 	{ npc = 240, name = "Marshal Dughan", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
 		say = "No, I have kobolds in my mine.", hint = "Follow the smell of candle wax at the inn. That one always has a deck out.", leads = "pestle" },
 	{ npc = 295, name = "Innkeeper Farley", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
@@ -43,7 +46,7 @@ local NO = { "No.", "Cards? Not me.", "I don't play.", "Not today." }
 -- What is remembered
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The saved table `key` ("found" by opponent id, "hints" by NPC number), made when missing or damaged.
+-- WHAT: The saved table `key` ("found" and "won" by opponent id, "hints" by NPC number), made when missing or damaged.
 -- WHY:  In the card game's part of the account's data, so all alts share it (PRD story 50).
 local function Saved(key)
 	local s = ns.Cards.Settings()
@@ -62,6 +65,22 @@ function Npcs.Hints()
 	local out, heard = {}, Saved("hints")
 	for _, e in ipairs(Npcs.LIST) do if e.hint and heard[e.npc] then out[#out + 1] = e end end
 	return out
+end
+
+-- WHAT: The character cards the account has won, as cards, in the list's order.
+function Npcs.Won()
+	local out, won = {}, Saved("won")
+	for _, e in ipairs(Npcs.LIST) do if e.card and won[e.id] then out[#out + 1] = ns.CardOpponent.Own(e) end end
+	return out
+end
+
+-- WHAT: Gives the player the card of `foe`, who was just beaten. Returns the card, or nil when they had it already.
+-- WHY:  The only thing a win ever gives (PRD-004): never a set card. Only the opponent's id is saved.
+function Npcs.Win(foe)
+	local won = Saved("won")
+	if not foe.card or won[foe.id] then return nil end
+	won[foe.id] = true
+	return ns.CardOpponent.Own(foe)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -102,7 +121,7 @@ function Npcs.CantPlay()
 	if ns.Cards.MatchGoing() then return "Finish the match you're in first: click Continue on the Cards tab." end
 	local cards, _, why = ns.CardTable.MyCards()
 	if why then return why end
-	local short = ns.CardMatch.HAND - #cards
+	local short = ns.CardMatch.Missing(cards)
 	if short > 0 then
 		return "You need " .. short .. " more card" .. (short == 1 and "" or "s") .. " to play. Every finished set of " .. ns.People.MIN_ITEMS .. " or more items gives one."
 	end

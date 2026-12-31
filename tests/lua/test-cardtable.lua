@@ -1,4 +1,4 @@
--- Tests for CardTable.lua (#57 to #61): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- Tests for CardTable.lua (#57 to #61, #63): starting from the Cards tab, the preview, the whole card's explanation, the pause before
 -- the opponent moves, a whole match played by clicking through the window, combat, reloads, giving up and the results.
 -- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -93,6 +93,8 @@ cat = { sets = sets, mode = "looks" }
 local function StartWith(first)
 	repeat
 		timers = {}
+		-- WHAT: No character card yet. WHY: These checks are about hands of set cards; #63's come at the end.
+		ns.Cards.Settings().won = nil
 		ns.CardHand.Open(pestle)
 		assert(shown == "hand", "asking leads to the hand page")
 		local h = frames.hand
@@ -106,7 +108,7 @@ local m, f = StartWith(1)
 check("the button, a hand and Play open the match with two hands of five", shown == "match" and #m.hands[1] == 5 and #m.hands[2] == 5 and f.mine[5].shown and f.theirs[5].shown)
 check("the first card is shown whole, with printed numbers", f.whole.title.text == ns.Cards.Title(m.hands[1][1]) and f.explain.text:match("^In hand"), f.explain.text)
 check("your turn, 5-5, nothing to play again", f.status.text:match("^Your turn") and f.scoreMine.text == "You 5" and f.scoreTheirs.text == "He 5" and not f.again.shown, f.status.text)
-check("no opponent's card is the player's", (function() for _, c in ipairs(m.hands[2]) do if ns.People.GivesCard(c.set) then return false end end return true end)())
+check("no opponent's card is the player's", (function() for _, c in ipairs(m.hands[2]) do if c.set and ns.People.GivesCard(c.set) then return false end end return true end)())
 local n = 0; for _, t in pairs(m.tiles) do n = n + 1 end
 check("three marked tiles", n == 3)
 f.theirs[2].scripts.OnEnter(f.theirs[2])
@@ -115,8 +117,8 @@ check("his card is shown whole too, without a grade", f.whole.title.text == ns.C
 -- WHAT: A board set up by hand for the preview: a weak enemy above the middle, and a leather tile in the middle.
 local BLUE, REDC, GOLD = "0.2,0.5,1", "0.95,0.25,0.2", "1,0.85,0.2"
 m.tiles, m.zone = { [5] = 2, [1] = 1 }, M.ZONES[1]
-m.board[2] = { card = m.hands[2][1], owner = 2 }
-m.board[2].card = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, armor = 1, set = m.hands[2][1].set, person = m.hands[2][1].person, edition = "Bronze" }
+m.board[2] = { owner = 2 }
+m.board[2].card = { key = "weak", sides = { 1, 1, 1, 1 }, up = {}, cost = 1, armor = 1, set = m.hands[2][2].set, person = m.hands[2][2].person, edition = "Bronze" }
 local li; for i, c in ipairs(m.hands[1]) do if c.armor == 2 then li = i end end
 local leather = m.hands[1][li]
 f.board[5].scripts.OnClick(f.board[5])
@@ -178,7 +180,7 @@ check("and go back there", shown == "cards")
 T.Current().over = 0
 m, f = StartWith(1)
 local function Level()
-	local c = { sides = { 1, 1, 1, 1 }, up = {}, cost = 1, set = m.hands[1][1].set, edition = "Bronze" }
+	local c = { key = "level", sides = { 1, 1, 1, 1 }, up = {}, cost = 1, set = mineSets[1], edition = "Bronze" }
 	m.zone, m.tiles = M.ZONES[1], {}
 	-- WHAT: Tile 9 is emptied. WHY: His first card may have landed there, and the last move below needs it.
 	m.board[9] = nil
@@ -246,7 +248,7 @@ local function Reload()
 end
 local function Continue() cards.going.scripts.OnClick(cards.going); m, f = T.Current(), frames.match end
 local function PlaceFirst() local t; for i = 9, 1, -1 do if not m.board[i] then t = i end end; f.mine[1].scripts.OnClick(f.mine[1]); f.board[t].scripts.OnClick(f.board[t]) end
-local function Look(x) local t = { x.turn, x.placed, x.zone.name }; for i = 1, 9 do local b = x.board[i]; t[#t + 1] = b and b.card.set.key .. b.owner .. table.concat(b.card.sides, ",") or "-" end return table.concat(t, " ") end
+local function Look(x) local t = { x.turn, x.placed, x.zone.name }; for i = 1, 9 do local b = x.board[i]; t[#t + 1] = b and b.card.key .. b.owner .. table.concat(b.card.sides, ",") or "-" end return table.concat(t, " ") end
 
 T.Current().over = 0
 db.setCards.results = nil
@@ -332,12 +334,17 @@ check("the hand page shows wins and losses", frames.hand.record.text == "2 won, 
 
 -- WHAT: Results of matches played to the end.
 db.setCards.results = nil
-local want = { [0] = 0, 0, 0 }
+local want, setsBefore, given = { [0] = 0, 0, 0 }, #(T.MyCards()), true
 for _ = 1, 12 do
 	m, f = StartWith(1)
 	while not m.over do if m.tie then f.again.scripts.OnClick(f.again) elseif m.turn == 2 then RunTimers() else PlaceFirst() end end
 	want[m.over] = want[m.over] + 1
+	-- WHAT: The cards by now are the sets' cards and, after a win only, his. WHY: No win may ever give a set card.
+	local cardsNow, sets = T.MyCards(), 0
+	for _, c in ipairs(cardsNow) do if c.set then sets = sets + 1; if not ns.People.GivesCard(c.set) then given = false end end end
+	if sets ~= setsBefore or #cardsNow - sets ~= (m.over == 1 and 1 or 0) or (m.prize ~= nil) ~= (m.over == 1) then given = false end
 end
+check("a win gives his card and never a set card; a loss or draw gives nothing", given)
 check("every match played counts as won or lost, a draw as neither", Results() == want[1] .. "-" .. want[2] and want[1] + want[2] > 0, Results())
 
 -- WHAT: A hard opponent on a slow computer (#59): each look at the clock is 1 ms later, and every card tried is counted.
@@ -347,7 +354,7 @@ M.Preview = function(...) tried = tried + 1; return preview(...) end
 debugprofilestop = function() ms = ms + 1; return ms end
 pestle.hard = true
 local function HisTurn() m, f = StartWith(1); tried = 0; PlaceFirst() end
-local function MyKeys() local k = {}; for i, c in ipairs((T.MyCards())) do k[i] = c.set.key end; table.sort(k); return table.concat(k, " ") end
+local function MyKeys() local k = {}; for _, c in ipairs((T.MyCards())) do if c.set then k[#k + 1] = c.set.key end end; table.sort(k); return table.concat(k, " ") end
 local mineBefore = MyKeys()
 HisTurn()
 check("a hard search doesn't end in its first frame", m.turn == 2 and #timers == 2 and tried > 0 and tried <= 16 * (T.THINK_MS + 1), tried)
@@ -388,6 +395,52 @@ for _ = 1, 5000 do
 end
 check("a whole match against a hard opponent ends", m.over and #m.log == 9 + 10 * m.replays and #timers == 0)
 check("his hands never gave the player a card", MyKeys() == mineBefore)
+
+-- WHAT: Winning his card (#63). The last move is set up: side 1 owns all but one tile, so it wins; side 2 loses that way.
+local function EndWith(winner)
+	if T.Current() then T.Current().over = 0 end
+	m, f = StartWith(1)
+	local c = { key = "end", sides = { 1, 1, 1, 1 }, up = {}, cost = 1, set = mineSets[1], edition = "Bronze" }
+	m.zone, m.tiles = M.ZONES[1], {}
+	m.board[9] = nil
+	for i = 1, 8 do m.board[i] = { card = c, owner = winner } end
+	m.hands, m.placed, m.turn = { { c }, { c } }, 8, 1
+end
+local function LastMove() f.mine[1].scripts.OnClick(f.mine[1]); f.board[9].scripts.OnEnter(f.board[9]); f.board[9].scripts.OnClick(f.board[9]) end
+local function Has() for _, c in ipairs((T.MyCards())) do if c.key == "npc:pestle" then return true end end return false end
+check("his own card is in his hand", (function() EndWith(2); return ns.CardMatch.Save(m).hands[2][1].key == "npc:pestle" end)())
+LastMove()
+check("a loss gives no card", m.over == 2 and not m.prize and not Has())
+EndWith(1); LastMove()
+check("the first win gives his card and shows it whole, with the mouse still on the board", m.over == 1 and Has() and f.whole.title.text == "William Pestle" and f.whole.rule.text == "Candlelight" and f.explain.text:match("^You won William Pestle's card!"), f.explain.text)
+f.board[1].scripts.OnEnter(f.board[1])
+check("other cards can still be looked at", f.whole.title.text ~= "William Pestle")
+f.board[1].scripts.OnLeave(f.board[1])
+check("and then his is back", f.whole.title.text == "William Pestle")
+check("it is saved for the account by id", db.setCards.won.pestle == true)
+Reload()
+check("and there after a reload", Has())
+-- WHAT: The second win: StartWith forgets the card, so it is put back before the last move.
+EndWith(1); db.setCards.won = { pestle = true }; LastMove()
+check("a second win gives nothing new", m.over == 1 and not m.prize and Has() and not (f.explain.text or ""):match("You won"), f.explain.text)
+
+-- WHAT: Playing with it, also across a reload; both sides may have one.
+repeat
+	T.Current().over = 0; timers = {}
+	ns.CardHand.Open(pestle)
+	local h = frames.hand
+	h.clear.scripts.OnClick(h.clear)
+	for i = 1, 5 do h.pool[i].scripts.OnClick(h.pool[i]) end
+	h.play.scripts.OnClick(h.play)
+	m, f = T.Current(), frames.match
+until m.turn == 1 and not m.over
+check("a hand with it can be played", m.hands[1][1].key == "npc:pestle" and m.hands[2][1].key == "npc:pestle")
+m.tiles = { [1] = 2, [5] = 4, [9] = 2 }; m.start = { m.start[1], m.start[2], first = m.first }
+PlaceFirst(); RunTimers()
+before = Look(m); Reload(); Continue()
+check("a match with it is the same after a reload", Look(m) == before and m.board[1].card.char == "pestle" and #printed == 0, printed[1])
+f.board[1].scripts.OnEnter(f.board[1])
+check("the marked tile under it changes nothing", f.whole.title.text == "William Pestle" and not f.explain.text:match("tile"), f.explain.text)
 
 -- WHAT: A bug in the search: one chat line, and the page can be opened again.
 -- WHAT: Broken only once the match has started. WHY: StartWith may start several, and he moves in some.

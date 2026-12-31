@@ -1,6 +1,6 @@
--- Collector's Codex: the card game's numbers (PRD-004 #54).
--- WHAT: What a set's card is worth: its cost, its four side numbers, the sides its edition raises, and its armour rule.
---       No game calls and nothing saved.
+-- Collector's Codex: the card game's numbers (PRD-004 #54, #63).
+-- WHAT: What a set's card is worth: its cost, its four side numbers, the sides its edition raises, and its armour rule; and
+--       the same for a character card, with its ability. No game calls and nothing saved.
 -- WHY:  The Cards tab shows these and the match (#57) plays with them, so both must get them from one place. The same
 --       set, level, armour type and edition give the same numbers on every client.
 local _, ns = ...
@@ -29,6 +29,12 @@ Rules.TRAITS = {
 	{ "Cunning", "When placed, it also wins against equal numbers." },
 	{ "Linked", "+1 to every side while next to another of your cards." },
 	{ "Sturdy", "Shrugs off the first flip." },
+}
+
+-- WHAT: The special abilities of character cards: name and what it does in a match, by the word an entry in CardNpcs.lua uses.
+--       What each one does is in CardMatch.lua. WHY: One list, so an unknown ability fails a test and doesn't reach a match.
+Rules.ABILITIES = {
+	candlelight = { "Candlelight", "Your cards next to this one get +1 to every side." },
 }
 
 -- WHAT: A card's cost: 1 point per 10 levels of the set, rounded up, from 1 to 6.
@@ -99,9 +105,18 @@ function Rules.Raise(base, edition)
 	return sides, up
 end
 
--- WHAT: Everything a set's card is worth: { cost, sides, up, trait, armor }. `trait` is nil without an armour type.
+-- WHAT: Everything a set's card is worth: { key, cost, sides, up, trait, armor }. `trait` is nil without an armour type.
+-- WHY:  `key` tells cards apart everywhere: the set's key here, "npc:<id>" for a character card, which has no set.
 function Rules.Of(key, level, armor, edition)
 	local cost = Rules.Cost(level)
 	local sides, up = Rules.Raise(Rules.Base(key, cost, armor), edition)
-	return { cost = cost, sides = sides, up = up, trait = Rules.TRAITS[armor], armor = armor }
+	return { key = key, cost = cost, sides = sides, up = up, trait = Rules.TRAITS[armor], armor = armor }
+end
+
+-- WHAT: What the character card of the opponent `id` is worth, from the `card` part of its entry: { key, char, cost, sides,
+--       up, trait, ability }. No side is raised and there is no `armor`.
+-- WHY:  The numbers are written in the entry, because no set stands behind them. `trait` is the ability's text, so it
+--       shows where a set card has its armour rule.
+function Rules.Character(id, c)
+	return { key = "npc:" .. id, char = id, cost = c.cost, sides = c.sides, up = {}, trait = Rules.ABILITIES[c.ability], ability = c.ability }
 end

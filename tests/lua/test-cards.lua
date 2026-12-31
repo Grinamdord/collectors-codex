@@ -1,4 +1,4 @@
--- Tests for People.lua and Cards.lua (#53, #54): which sets give a card, who is on it, its pictures and texts, and the page
+-- Tests for People.lua and Cards.lua (#53, #54, #63): which sets give a card, who is on it, its pictures and texts, and the page
 -- against stand-in frames: pointing shows the whole card, a click opens the set, nothing is saved, no tab on Retail.
 -- Usage: node tests/lua/run.js test-cards.lua addon/CollectorsCodex/Cards.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -68,16 +68,18 @@ check("the body follows the armour type, the metal the edition", a.body:match("b
 	and a.frame:match("frame%-gold%.png$") and a.tile:match("tile%-gold%.png$") and a.painting:match("tanned%-leather%.jpg$"), a.body .. a.frame)
 a = C.Art(list[3])
 check("no person: no painting, still a frame", a.painting == nil and a.frame:match("frame%-bronze%.png$") and a.body:match("body%-plate%.jpg$"), a.body)
-check("no armour type of its own: the neutral body", C.Art({ set = { pieces = {} } }).body:match("body%-any%.jpg$") ~= nil)
+check("no armour type of its own: the neutral body", C.Art({ set = { pieces = {} }, key = "x" }).body:match("body%-any%.jpg$") ~= nil)
 local t = C.Texts(list[2])
 check("texts: role, set, grade, items, line", t.title == "The Young Ranger" and t.set:match("^Tanned Leather.*Leather.*Level 17$")
 	and t.grade == "Gold, grade 80: +1 on two sides" and t.rule == "Cunning" and t.ruleText:match("equal numbers") and t.line:match("They were mine"), t.set .. t.grade)
 t = C.Texts(list[3])
 check("texts without a person: the set's own name, not graded", t.title == "Someday" and t.grade == "Not graded yet" and t.set:match("^Plate"), t.title .. t.grade)
 check("a set without an armour type says it has no rule", C.Texts({ set = Set("x", "Rings", 5, 5, 5, nil) }).rule == "No armour rule")
-check("summary: none, one, more, filtered", C.Summary(0, 0) == "" and C.Summary(1, 1):match("^1 card from") and C.Summary(3, 3):match("^3 cards from")
-	and C.Summary(1, 3):match("^1 of 3 cards from") and C.Summary(0, 3):match("^0 of 3 cards"))
-check("summary: fewer than five say how many are missing", C.Summary(3, 3):match("2 more needed to play$") and C.Summary(5, 5):match("click a card to open its set$"), C.Summary(3, 3))
+local function S(n, all, won) local l = {}; for i = 1, all do l[i] = {} end; for i = 1, won or 0 do l[all + i] = { char = "c" .. i } end return C.Summary(n, l) end
+check("summary: none, one, more, filtered", S(0, 0) == "" and S(1, 1):match("^1 card from") and S(3, 3):match("^3 cards from")
+	and S(1, 3):match("^1 of 3 cards") and S(0, 3):match("^0 of 3 cards"))
+check("summary: fewer than five say how many are missing", S(3, 3):match("2 more needed to play$") and S(5, 5):match("click a card to open its set$"), S(3, 3))
+check("summary: character cards are counted apart, and one of them helps to fill a hand", S(27, 25, 2):match("^25 cards from your finished sets and 2 won") and S(5, 3, 2):match("1 more needed") and S(2, 25, 1):match("^2 of 26 cards"), S(5, 3, 2))
 
 -- WHAT: The orders and the filter.
 local function Order(l) local out = {}; for i, c in ipairs(l) do out[i] = c.set.name end; return table.concat(out, ", ") end
@@ -86,6 +88,7 @@ check("by edition: best first, not graded last", Order(C.Sort(list, "edition")) 
 check("by name: the name on the card", Order(C.Sort(list, "name")) == "Someday, Flax, Tanned Leather", Order(list))
 check("one armour type only", Order(C.Filter(list, "Leather")) == "Tanned Leather" and #C.Filter(list, "Mail") == 0 and #C.Filter(list, "all") == 3)
 check("other: sets without an armour type", #C.Filter({ { set = { } }, list[1] }, "other") == 1)
+check("other: also character cards, which come first of their cost", #C.Filter({ { char = "x" }, list[1] }, "other") == 1 and C.Sort({ list[2], { char = "x", key = "npc:x", cost = list[2].cost, person = { role = "X" } } }, "cost")[1].char == "x")
 
 -- WHAT: The page.
 local before = 0; for _ in pairs(db) do before = before + 1 end

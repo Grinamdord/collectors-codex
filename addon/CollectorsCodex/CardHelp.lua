@@ -1,5 +1,5 @@
--- Collector's Codex: the card game's rules page (PRD-004 #58).
--- WHAT: One page of text: the game, sudden death, marked tiles, the armour types and the zones. A page without a tab, opened
+-- Collector's Codex: the card game's rules page (PRD-004 #58, #63).
+-- WHAT: One page of text: the game, sudden death, marked tiles, the armour types, character cards and the zones. A page without a tab, opened
 --       from the Cards tab, the hand page and a match; "Back" returns to whichever it was.
 -- WHY:  PRD-004 story 31: look something up in the middle of a match without losing it.
 local _, ns = ...
@@ -29,6 +29,7 @@ function Help.Columns()
 		{
 			{ "Armour types", table.concat(armors, "\n") },
 			{ "Marked tiles", "Three tiles carry an armour type. Cards of that type get +1 on every side there, others -1." },
+			{ "Character cards", "Beat an opponent and you win their own card, once. It has an ability in place of an armour rule, and marked tiles don't change it. A hand has room for one." },
 			{ "Zones", "Each match is played in a zone. Two of its marked tiles have the armour type in brackets.\n" .. table.concat(zones, "\n") },
 		},
 	}

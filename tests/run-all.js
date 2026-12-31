@@ -38,10 +38,11 @@ const results = [];
 // WHY:  The game shows a missing or odd-sized picture as a green square and says nothing (PRD-004 #53).
 {
 	const dir = path.join(ADDON, 'media', 'cards'), have = fs.readdirSync(dir), want = [];
-	const people = fs.readFileSync(path.join(ADDON, 'People.lua'), 'utf8');
+	const people = ['People.lua', 'CardNpcs.lua'].map(f => fs.readFileSync(path.join(ADDON, f), 'utf8')).join('\n');
 	for (const m of people.matchAll(/art = "([^"]+)"/g)) want.push(m[1] + '.jpg');
 	for (const a of ['cloth', 'leather', 'mail', 'plate', 'any']) want.push(`body-${a}.jpg`, `badge-${a}.png`);
-	for (const e of ['bronze', 'silver', 'gold', 'masterwork']) want.push(`frame-${e}.png`, `tile-${e}.png`, `coin-${e}.png`);
+	want.push('body-character.jpg', 'badge-character.png', 'stone-character.png');
+	for (const e of ['bronze', 'silver', 'gold', 'masterwork', 'character']) want.push(`frame-${e}.png`, `tile-${e}.png`, `coin-${e}.png`);
 	// WHAT: No stone-masterwork: that edition raises every side, so its stones are all green.
 	want.push('stone-bronze.png', 'stone-silver.png', 'stone-gold.png', 'stone-raised.png');
 	// WHAT: Width and height from the file's own header (PNG: fixed place; JPEG: its frame segment).

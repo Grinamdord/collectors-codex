@@ -1,5 +1,6 @@
--- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62).
--- WHAT: One card for each finished set of five or more items: the painted person who wears it. Small cards on the left;
+-- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62, #63).
+-- WHAT: One card for each finished set of five or more items: the painted person who wears it; and the character cards won
+--       from opponents. Small cards on the left;
 --       pointing at one shows the whole card on the right, and a click opens its set's page. Each card has a cost and
 --       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted. The tab's
 --       other view, the opponents and hints, is in CardNpcs.lua; the buttons to ask an NPC and to continue a match are here.
@@ -24,9 +25,13 @@ Cards.SORTS = { "cost", "edition", "name" }
 local SORT_TEXT = { cost = "Cost", edition = "Edition", name = "Name" }
 local EDITION_RANK = { Masterwork = 1, Gold = 2, Silver = 3, Bronze = 4 }
 
--- WHAT: The name a card goes by: its person's role, or the set's name without one.
+-- WHAT: The name a card goes by: its person's role (an opponent's name on a character card), or the set's name without one.
 local function Title(card) return card.person and card.person.role or card.set.name end
 Cards.Title = Title -- WHAT: Shared with the match page, whose log names cards.
+
+-- WHAT: What orders equal cards: a set's level and name. WHY: A character card has no set; level 0 puts it before them.
+local function Level(card) return card.set and ns.Album.SetLevel(card.set) or 0 end
+local function SetName(card) return card.set and card.set.name or "" end
 
 -- WHAT: Sorts the cards in place: "cost" (cheapest first), "edition" (best first, then the higher grade, not graded last)
 --       or "name" (the name on the card). Equal cards go by set level, set name and key.
@@ -43,20 +48,20 @@ function Cards.Sort(list, by)
 		elseif a.cost ~= b.cost then
 			return a.cost < b.cost
 		end
-		local la, lb = ns.Album.SetLevel(a.set), ns.Album.SetLevel(b.set)
+		local la, lb = Level(a), Level(b)
 		if la ~= lb then return la < lb end
-		if a.set.name ~= b.set.name then return a.set.name < b.set.name end
-		return a.set.key < b.set.key
+		if SetName(a) ~= SetName(b) then return SetName(a) < SetName(b) end
+		return a.key < b.key
 	end)
 	return list
 end
 
--- WHAT: The cards of one armour type: "all", a type's name, or "other" for sets without one.
+-- WHAT: The cards of one armour type: "all", a type's name, or "other" for sets without one and character cards.
 function Cards.Filter(list, armor)
 	if armor == "all" then return list end
 	local out = {}
 	for _, c in ipairs(list) do
-		if (c.set.armor and ns.SetCatalogue.ARMOR[c.set.armor] or "other") == armor then out[#out + 1] = c end
+		if (c.armor and ns.SetCatalogue.ARMOR[c.armor] or "other") == armor then out[#out + 1] = c end
 	end
 	return out
 end
@@ -69,8 +74,8 @@ function Cards.Of(s, edition, grade)
 	return card
 end
 
--- WHAT: The cards the sets give, cheapest first: a list of { set, person, edition, grade, cost, sides, up, trait } (the
---       last four from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for.
+-- WHAT: The cards the sets give, cheapest first: a list of { set, person, edition, grade, key, cost, sides, up, trait } (the
+--       last five from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for.
 -- WHY:  Worked out on every showing and never saved, so the cards always match the finished sets and their editions.
 function Cards.List(sets, gradeOf)
 	local out = {}
@@ -80,6 +85,14 @@ function Cards.List(sets, gradeOf)
 			out[#out + 1] = Cards.Of(s, g and g.edition, g and g.grade)
 		end
 	end
+	return Cards.Sort(out, "cost")
+end
+
+-- WHAT: All cards the player has, cheapest first: those the sets of `cat` (from Album.Data) give, and the character cards won.
+-- WHY:  The Cards tab and the hand page show the same cards. Without CardNpcs.lua (no full restart yet) there are only sets.
+function Cards.Mine(cat)
+	local out = Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end)
+	for _, c in ipairs(ns.CardNpcs and ns.CardNpcs.Won() or {}) do out[#out + 1] = c end
 	return Cards.Sort(out, "cost")
 end
 
@@ -104,11 +117,11 @@ function Cards.Badge(armor) return MEDIA .. "badge-" .. ns.SetCatalogue.ARMOR[ar
 -- WHAT: A card's pictures: body, badge, the two frames, the cost's coin, the stones under a plain and a raised number,
 --       and the painting (nil without a person).
 -- WHY:  The body's colour tells the armour type and the metal the edition. A finished set without a graded piece has no
---       edition yet and gets the plainest metal.
+--       edition yet and gets the plainest metal. A character card has a body, badge and metal that no set card has.
 function Cards.Art(card)
-	local armor = card.set.armor and ns.SetCatalogue.ARMOR[card.set.armor]
-	armor = (armor or "any"):lower()
-	local edition = (card.edition or "Bronze"):lower()
+	local armor = card.armor and ns.SetCatalogue.ARMOR[card.armor]
+	armor = card.char and "character" or (armor or "any"):lower()
+	local edition = card.char and "character" or (card.edition or "Bronze"):lower()
 	return {
 		body = MEDIA .. "body-" .. armor .. ".jpg", badge = MEDIA .. "badge-" .. armor .. ".png",
 		frame = MEDIA .. "frame-" .. edition .. ".png", tile = MEDIA .. "tile-" .. edition .. ".png",
@@ -124,9 +137,14 @@ local ADDS = { [0] = "adds nothing", "+1 on one side", "+1 on two sides", [4] = 
 
 -- WHAT: A card's texts: title, the set's name with armour type and level, the armour rule's name and text, the edition
 --       with its grade (an opponent's card has none) and what it adds, the line.
+--       A character card has its ability in place of the armour rule and says where its owner lives.
 -- WHY:  A set without a person shows its own name as the title, so the card still says what it is.
 function Cards.Texts(card)
 	local s, p = card.set, card.person
+	if card.char then
+		return { title = Title(card), set = card.foe.place .. DOT .. card.foe.zone, rule = card.trait[1], ruleText = card.trait[2],
+			grade = "Character card: a hand has room for one.", line = p.line }
+	end
 	local a = ns.Album.Card(s)
 	return {
 		title = Title(card),
@@ -138,18 +156,23 @@ function Cards.Texts(card)
 	}
 end
 
--- WHAT: The line above the cards: "25 cards from your finished sets", or "6 of 25 cards" while filtered.
+-- WHAT: The line above the cards, of which `n` are shown: "25 cards from your finished sets", with character cards "and 1 won"
+--       after it, or "6 of 26 cards" while filtered.
 --       With fewer than a hand it says how many are missing to play (PRD story 51).
-function Cards.Summary(n, all)
+function Cards.Summary(n, cards)
+	local all, won = #cards, 0
 	if all == 0 then return "" end
-	local count = n < all and (n .. " of " .. all .. " cards") or (n == 1 and "1 card" or n .. " cards")
-	local short = ns.CardMatch and ns.CardMatch.HAND - all or 0
-	return count .. " from your finished sets" .. DOT .. (short > 0 and short .. " more needed to play" or "click a card to open its set")
+	for _, c in ipairs(cards) do if c.char then won = won + 1 end end
+	local sets = all - won
+	local count = n < all and (n .. " of " .. all .. " cards")
+		or (sets == 1 and "1 card" or sets .. " cards") .. " from your finished sets" .. (won > 0 and " and " .. won .. " won" or "")
+	local short = ns.CardMatch and ns.CardMatch.Missing(cards) or 0
+	return count .. DOT .. (short > 0 and short .. " more needed to play" or "click a card to open its set")
 end
 
--- WHAT: The card with set key `key`, else the first one. WHY: The whole card stays on the one last pointed at.
+-- WHAT: The card with key `key`, else the first one. WHY: The whole card stays on the one last pointed at.
 function Cards.Pick(list, key)
-	for _, c in ipairs(list) do if c.set.key == key then return c end end
+	for _, c in ipairs(list) do if c.key == key then return c end end
 	return list[1]
 end
 
@@ -270,9 +293,9 @@ local POOL_ROWS = 5
 
 -- WHAT: Shows one card whole and marks its tile.
 local function Show(frame, card)
-	Cards.key = card.set.key
+	Cards.key = card.key
 	Cards.Fill(frame.whole, card)
-	for _, b in ipairs(frame.tiles) do b.glow:SetShown(b.card ~= nil and b.card.set.key == Cards.key) end
+	for _, b in ipairs(frame.tiles) do b.glow:SetShown(b.card ~= nil and b.card.key == Cards.key) end
 end
 
 -- WHAT: One small card: the painting in its edition's metal, with the role under it.
@@ -300,8 +323,12 @@ local function NewTile(frame)
 	b.name:SetPoint("TOP", b, "TOP", 0, -TILE - 4)
 	b.name:SetWidth(TILE + 4)
 	b:SetScript("OnEnter", function(self) if self.card then Show(frame, self.card) end end)
-	-- WHAT: Opens the set's page, whose back button then leads here. WHY: The pieces and grades behind the card are there.
-	b:SetScript("OnClick", function(self) if self.card and ns.ShowSet then ns.ShowSet(self.card.set.key) end end)
+	-- WHAT: Opens the set's page, whose back button then leads here; for a character card the opponents.
+	-- WHY:  The pieces and grades behind the card are there, or the one it was won from.
+	b:SetScript("OnClick", function(self)
+		if not self.card then return end
+		if self.card.char then Cards.View(true) elseif ns.ShowSet then ns.ShowSet(self.card.key) end
+	end)
 	return b
 end
 
@@ -322,7 +349,7 @@ local function FillTile(b, card)
 		b.painting:SetTexture(ns.Album.ItemIcon(p and p.id))
 		b.painting:SetTexCoord(0, 1, 0, 1)
 	end
-	b.glow:SetShown(card.set.key == Cards.key)
+	b.glow:SetShown(card.key == Cards.key)
 end
 
 -- WHAT: Places the kept tiles on the rows in view. WHY: Only visible paintings are loaded, however many cards there are.
@@ -456,10 +483,10 @@ local function Refresh(frame)
 	frame.message:Show()
 	local cat, why = ns.Album.Data(frame.filterOnly)
 	frame.filterOnly = nil
-	local cards, choice = cat and Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end) or {}, Cards.Settings()
+	local cards, choice = cat and Cards.Mine(cat) or {}, Cards.Settings()
 	frame.list = Cards.Sort(Cards.Filter(cards, choice.armor), choice.sort)
 	local n, all = #frame.list, #cards
-	frame.summary:SetText(Cards.Summary(n, all))
+	frame.summary:SetText(Cards.Summary(n, cards))
 	-- WHAT: The filter row stays while a filter hides every card. WHY: It's the way back.
 	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
 	frame.sort:SetShown(all > 0)

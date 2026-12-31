@@ -1,4 +1,4 @@
--- Collector's Codex: the match page (PRD-004 #57 to #62).
+-- Collector's Codex: the match page (PRD-004 #57 to #63).
 -- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
 --       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
 --       opened from the hand page (CardHand.lua).
@@ -37,12 +37,12 @@ local thinking
 -- Starting a match (no frames)
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: The player's cards from the finished sets, as the Cards tab has them, and all sets. While the sets aren't ready both
+-- WHAT: The player's cards, as the Cards tab has them, and all sets. While the sets aren't ready both
 --       are empty and the third value says why. WHY: The hand page chooses from the same cards.
 function Table.MyCards()
 	local cat, why = ns.Album.Data(true)
 	if not cat then return {}, {}, why or "Your sets aren't ready yet." end
-	return ns.Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end), cat.sets
+	return ns.Cards.Mine(cat), cat.sets
 end
 
 -- WHAT: The next match against `foe` before it starts: { foe, zone, tiles }. The zone is the opponent's own.
@@ -69,6 +69,7 @@ function Table.RecordText(foe)
 end
 
 -- WHAT: Saves the match as it stands. When it has just ended, the save is removed and the result counted; a draw is neither.
+--       The first win gives the opponent's character card, kept as `prize` for the page to show.
 -- WHY:  Called after every change, so a reload at any moment loses nothing. `counted` keeps one match from counting twice.
 local function Keep()
 	local s = ns.Cards.Settings()
@@ -82,6 +83,8 @@ local function Keep()
 	match.counted = true
 	local r, k = Record(foe), match.over == 1 and "won" or match.over == 2 and "lost"
 	if k then r[k] = r[k] + 1 end
+	-- WHAT: Lets go of the tile pointed at. WHY: Draw shows the prize only then, and the mouse may rest on the board.
+	if match.over == 1 then match.prize = ns.CardNpcs.Win(foe); if match.prize then over = nil end end
 end
 
 -- WHAT: Brings back the saved match, once the sets are ready. One that can't be read is dropped with a line in the chat.
@@ -98,6 +101,8 @@ local function Restore()
 	for _, set in ipairs(cat.sets) do byKey[set.key] = set end
 	local found = type(s.match) == "table" and ns.CardOpponent.Find(s.match.foe)
 	local m = found and ns.CardMatch.Load(s.match, function(key, edition, grade)
+		local char = ns.CardOpponent.CardOf(key)
+		if char then return char end
 		if not byKey[key] or (edition ~= nil and not ns.CardRules.RAISED[edition]) then return nil end
 		return ns.Cards.Of(byKey[key], edition, type(grade) == "number" and grade or nil)
 	end)
@@ -120,7 +125,7 @@ function Table.Start(mine, setup)
 	-- WHAT: No new match over one in progress. WHY: It would be a way out of losing.
 	local going = Table.Current()
 	if going and not going.over then return nil, "You have a match in progress. Continue it from the Cards tab." end
-	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random)
+	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random, nil, O.Own(setup.foe))
 	if not theirs then return nil, setup.foe.name .. " has no cards: scan your items with Global Alt Helper" end
 	foe, picked, over, thinking = setup.foe, nil, nil, nil
 	match = ns.CardMatch.New(mine, theirs, setup.tiles, math.random(2), setup.zone)
@@ -284,8 +289,7 @@ local function DrawBoard(frame)
 	for i = 1, 9 do
 		local b, at = frame.board[i], shown.board[i]
 		if at then
-			local fromTile, linked, zoned = M.Effects(shown, at.card, i, at.owner)
-			FillSquare(b, at.card, at.owner, fromTile + linked + zoned)
+			FillSquare(b, at.card, at.owner, M.Plus(shown, at.card, i, at.owner))
 		else
 			EmptySquare(b, match.tiles[i], M.TileBonus(match, i))
 		end
@@ -313,7 +317,7 @@ function Table.LogText()
 	return table.concat(out, "\n\n")
 end
 
--- WHAT: Redraws everything from the match.
+-- WHAT: Redraws everything from the match. After a first win the card won is shown whole, unless a tile is pointed at.
 local function Draw(frame)
 	if not match then return end
 	for side, squares in ipairs({ frame.mine, frame.theirs }) do
@@ -336,6 +340,9 @@ local function Draw(frame)
 	frame.again:SetShown(match.over ~= nil or match.tie == true)
 	frame.giveUp:SetText(asking and "Really give up?" or "Give up")
 	frame.giveUp:SetShown(not match.over and not match.tie)
+	if match.prize and not over then
+		ShowWhole(frame, match.prize, "You won " .. foe.name .. "'s card! It is with your cards now, ready for your next hand.")
+	end
 end
 
 -- WHAT: True while turn `j` is the one being worked on and its match still waits for the opponent.

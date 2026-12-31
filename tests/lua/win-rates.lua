@@ -61,7 +61,7 @@ for g = 1, tonumber(matches) do
 	-- WHY:  So that few matches still cover all of them evenly.
 	local zone = O.Zone(foe) or M.ZONES[(g - 1) % #M.ZONES + 1]
 	local first = math.floor((g - 1) / #M.ZONES) % 2 + 1
-	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(O.Cards(sets, foe), foe.budget, foe.tries, R), M.Tiles(zone.armor, R), first, zone)
+	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(O.Cards(sets, foe), foe.budget, foe.tries, R, nil, O.Own(foe)), M.Tiles(zone.armor, R), first, zone)
 	while not m.over do
 		if m.tie then M.Replay(m)
 		elseif m.turn == 1 then M.Place(m, 1, O.Move(m, 1, player.hard and R or Steady, player.hard))

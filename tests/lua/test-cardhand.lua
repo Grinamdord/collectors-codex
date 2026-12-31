@@ -65,6 +65,14 @@ check("can join: yes, while points are left for the rest", H.CanAdd({}, byName.S
 check("can't: in it already, too dear, too little left for the rest, full", No(Of("Low1"), "Low1"):match("already") and No(Of("Six", "Five", "Low1"), "Four") == "Costs 4, but you have 3 points left."
 	and No(Of("Six", "Five"), "Mid1") == "Costs 3. Your 4 points must also pay for 2 more cards." and No(Of("Low1", "Low2", "Low3", "Low4", "Low5"), "Low6"):match("full"), No(Of("Six", "Five"), "Mid1"))
 
+-- WHAT: Character cards (#63).
+local bob, eve = ns.CardRules.Character("bob", { cost = 1, sides = { 1, 1, 1, 1 }, ability = "candlelight" }), ns.CardOpponent.Own(pestle)
+bob.person = { role = "Bob" }
+do
+	local ok, why = H.CanAdd({ bob, byName.Low1 }, eve)
+	check("a second character card can't join, and it says which one is in", not ok and why:match("room for one character card") and why:match("Take Bob out") and H.CanAdd(Of("Low1"), eve) == true, why)
+end
+
 -- WHAT: The page before anything is chosen.
 H.Open(pestle)
 local f = frames.hand
@@ -79,7 +87,7 @@ check("Play without a hand starts nothing and says why", shown == "hand" and T.C
 check("all cards are offered, cheapest first, with their cost", f.pool[1].card.set == list[1].set and f.pool[13].shown and not f.pool[14].shown and f.pool[13].cost.text == 6)
 
 -- WHAT: Choosing by clicks.
-local function Square(name) for _, b in ipairs(f.pool) do if b.shown and b.card.set.name == name then return b end end end
+local function Square(name) for _, b in ipairs(f.pool) do if b.shown and b.card.set and b.card.set.name == name then return b end end end
 local function Click(name) local b = Square(name); b.scripts.OnClick(b) end
 local GOLD = "1,0.85,0.2"
 Click("Six"); Click("Five")
@@ -173,6 +181,17 @@ cat = nil; ns.ShowPage("hand")
 check("while the sets are built it says so", f.message.text == "Building your sets..." and f.play.disabled and not f.whole.shown, f.message.text)
 cat = keep; ns.ShowPage("hand")
 check("and the choice is back afterwards", f.slots[5].card.set.name == "Low5" and not f.play.disabled and f.whole.shown)
+db.setCards.won = { pestle = true }
+ns.ShowPage("hand"); f.clear.scripts.OnClick(f.clear)
+check("a card won is offered with the others", f.pool[1].card.key == "npc:pestle" and f.pool[14].shown and not f.pool[15].shown)
+f.pool[1].scripts.OnClick(f.pool[1])
+for i = 1, 4 do Click("Low" .. i) end
+check("and can be chosen", f.slots[1].card.key == "npc:pestle" and f.slots[5].card and not f.play.disabled)
+ns.ShowPage("hand")
+check("it stays chosen", f.slots[1].card.key == "npc:pestle")
+db.setCards.won = nil
+ns.ShowPage("hand")
+check("a hand can't keep one that isn't won", f.slots[1].card.set and f.slots[5].card == nil and f.budget.text:match("1 of your chosen cards can't"), f.budget.text)
 for i = 5, 13 do sets[i].collected = 0 end
 ns.ShowPage("hand"); f.suggest.scripts.OnClick(f.suggest)
 check("fewer than five cards: no suggestion, and why", f.message.text == "You need 5 cards to play.", f.message.text)
