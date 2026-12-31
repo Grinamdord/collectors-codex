@@ -1,6 +1,6 @@
 # Issue #58: Armour types, zone rules, marked tiles, sudden death and a rules page
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 006
