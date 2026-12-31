@@ -1,6 +1,6 @@
 # Issue #59: Harder opponents that don't slow the game, and a win-rate check
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 007
