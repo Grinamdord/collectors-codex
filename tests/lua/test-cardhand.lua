@@ -36,7 +36,8 @@ ns.ShowPage = function(id)
 	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
 	pages[id].Refresh(frames[id])
 end
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua", "CardTable.lua", "CardHelp.lua" }) do
+ns.OpenPage = ns.ShowPage
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "CardNpcs.lua", "Cards.lua", "CardTable.lua", "CardHelp.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 -- WHAT: Loads the page anew, as after /reload. WHY: What is remembered must come from the saved data.
@@ -46,6 +47,7 @@ ns.Album.Data = function() if cat then return cat end return nil, "Building your
 ns.Album.GradeOf = function() return { grade = 60, edition = "Silver" } end
 ns.Album.ItemIcon = function(id) return "icon" .. tostring(id) end
 local M, T = ns.CardMatch, ns.CardTable
+local pestle = ns.CardOpponent.Find("pestle")
 local list = T.MyCards()
 local byName = {}
 for _, c in ipairs(list) do byName[c.set.name] = c end
@@ -64,7 +66,7 @@ check("can't: in it already, too dear, too little left for the rest, full", No(O
 	and No(Of("Six", "Five"), "Mid1") == "Costs 3. Your 4 points must also pay for 2 more cards." and No(Of("Low1", "Low2", "Low3", "Low4", "Low5"), "Low6"):match("full"), No(Of("Six", "Five"), "Mid1"))
 
 -- WHAT: The page before anything is chosen.
-H.Open()
+H.Open(pestle)
 local f = frames.hand
 check("a page without a tab opens", shown == "hand" and pages.hand.noTab)
 check("wins and losses against him show before a match", f.record.text == "0 won, 0 lost", f.record.text)
@@ -118,9 +120,21 @@ f.rules.scripts.OnClick(f.rules)
 check("the rules lead back to the hand", shown == "cardrules" and frames.cardrules.back.text == "Back to your hand")
 frames.cardrules.back.scripts.OnClick(frames.cardrules.back)
 local same = true
-for _ = 1, 20 do f.back.scripts.OnClick(f.back); H.Open(); if f.zone.text ~= before then same = false end end
+for _ = 1, 20 do f.back.scripts.OnClick(f.back); H.Open(pestle); if f.zone.text ~= before then same = false end end
 check("the zone and the choice stay", same and shown == "hand" and f.slots[1].card.set.key == first)
 check("nothing is saved before a match", db.setCards.hand == nil)
+-- WHAT: The marked tiles as text. WHY: Only they come by chance now, so they are what a player might try to change.
+local function Marks() local t = {}; for i, x in ipairs(f.mini) do t[i] = x.badge.shown and x.badge.texture or "-" end return table.concat(t, " ") end
+local tiles, other, kept = Marks(), {}, true
+for k, v in pairs(pestle) do other[k] = v end
+other.id, other.name, other.zone = "other", "Somebody Else", "Westfall"
+for _ = 1, 10 do
+	H.Open(other)
+	if f.foe.text ~= "Against Somebody Else" or f.zone.text ~= "Westfall" then kept = false end
+	H.Open(pestle)
+	if Marks() ~= tiles then kept = false end
+end
+check("each opponent has a zone of their own, and asking another in between changes no tiles", kept and f.zone.text == "Elwynn Forest")
 
 -- WHAT: Starting, and the last hand.
 f.clear.scripts.OnClick(f.clear)
@@ -132,12 +146,12 @@ local saved = db.setCards.hand
 local plainKeys = #saved == 5
 for _, k in ipairs(saved) do if type(k) ~= "string" then plainKeys = false end end
 check("the hand is saved for the account, as set keys only", plainKeys and saved[1] == "stem:Low1:2:5", saved[1])
-Load(); ns.CardHand.Open(); f = frames.hand
+Load(); ns.CardHand.Open(pestle); f = frames.hand
 check("after a reload the last hand is filled in and can be played", f.slots[1].card.set.name == "Low1" and f.slots[5].card.set.name == "Low5" and not f.play.disabled and f.budget.text == "Points left: 10 of 15", f.budget.text)
 
 -- WHAT: A set that lost its card.
 sets[2].collected = 4
-Load(); ns.CardHand.Open(); f = frames.hand
+Load(); ns.CardHand.Open(pestle); f = frames.hand
 check("a card that is gone is left out, and the page says so", f.slots[4].card.set.name == "Low5" and f.slots[5].card == nil and f.play.disabled
 	and f.budget.text == "Points left: 11 of 15. 1 of your chosen cards can't be used any more.", f.budget.text)
 ns.ShowPage("hand")
@@ -146,10 +160,10 @@ Click("Low6")
 check("until the hand changes", f.budget.text == "Points left: 10 of 15" and not f.play.disabled, f.budget.text)
 sets[2].collected = 5
 db.setCards.hand = { "stem:Low1:2:5", "stem:Low1:2:5", 7, "stem:Six:4:55", "stem:Five:4:45", "stem:Four:4:35" }
-Load(); ns.CardHand.Open(); f = frames.hand
+Load(); ns.CardHand.Open(pestle); f = frames.hand
 check("a damaged or too dear saved hand gives what still fits", f.slots[3].card.set.name == "Five" and f.slots[4].card == nil and f.budget.text:match("3 of your"), f.budget.text)
 db.setCards.hand = "x"
-Load(); ns.CardHand.Open(); f = frames.hand
+Load(); ns.CardHand.Open(pestle); f = frames.hand
 check("saved nonsense is no hand", f.slots[1].card == nil and f.budget.text == "Points left: 15 of 15", f.budget.text)
 
 -- WHAT: Sets not ready: the page says so, and the choice isn't lost.

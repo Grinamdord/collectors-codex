@@ -1,4 +1,4 @@
--- Collector's Codex: the match page (PRD-004 #57 to #61).
+-- Collector's Codex: the match page (PRD-004 #57 to #62).
 -- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
 --       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
 --       opened from the hand page (CardHand.lua).
@@ -45,12 +45,11 @@ function Table.MyCards()
 	return ns.Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end), cat.sets
 end
 
--- WHAT: The next match before it starts: { foe, zone, tiles }.
--- WHY:  The player sees the zone and its marked tiles before choosing a hand. The zone comes by chance until opponents live
---       in one of their own (#62).
-function Table.Setup()
-	local zone = ns.CardMatch.ZONES[math.random(#ns.CardMatch.ZONES)]
-	return { foe = ns.CardOpponent.PESTLE, zone = zone, tiles = ns.CardMatch.Tiles(zone.armor, math.random) }
+-- WHAT: The next match against `foe` before it starts: { foe, zone, tiles }. The zone is the opponent's own.
+-- WHY:  The player sees the zone and its marked tiles before choosing a hand.
+function Table.Setup(foe)
+	local zone = ns.CardOpponent.Zone(foe)
+	return { foe = foe, zone = zone, tiles = ns.CardMatch.Tiles(zone.armor, math.random) }
 end
 
 -- WHAT: The saved wins and losses against `foe`, { won, lost }, made when missing or damaged.
@@ -90,7 +89,9 @@ end
 --       of a set that isn't finished any more stays in the match it began in.
 local function Restore()
 	local s = ns.Cards.Settings()
-	if match or s.match == nil then return end
+	-- WHAT: Without CardNpcs.lua (a new file, not loaded by /reload) no opponent is known. WHY: The save must wait for a full
+	--       restart then, and not be dropped as damaged.
+	if match or s.match == nil or not ns.CardNpcs then return end
 	local cat = ns.Album.Data(true)
 	if not cat then return end
 	local byKey = {}
@@ -426,10 +427,10 @@ function Table.Play(mine, setup)
 end
 
 -- WHAT: The button after a full board: at 5-5 it starts sudden death, otherwise it leads to the hand page for a new
---       match. WHY: The next match has another zone, which the player should see before choosing.
+--       match against the same opponent. WHY: Other tiles are marked then, which the player should see before choosing.
 local function Again(frame)
 	if not ns.CardMatch.Replay(match) then
-		if ns.Need(ns.CardHand, "card hand") then ns.CardHand.Open() end
+		if ns.Need(ns.CardHand, "card hand") then ns.CardHand.Open(foe) end
 		return
 	end
 	picked, over = nil, nil

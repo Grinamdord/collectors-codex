@@ -11,6 +11,7 @@ for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua",
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 assert(loadfile(ADDON_DIR .. "CardOpponent.lua"))("CollectorsCodex", ns)
+assert(loadfile(ADDON_DIR .. "CardNpcs.lua"))("CollectorsCodex", ns)
 local M, O = ns.CardMatch, ns.CardOpponent
 local CLOTH, LEATHER, MAIL, PLATE = 1, 2, 3, 4
 
@@ -198,7 +199,7 @@ check("no hand: too few cards, or all too dear", O.Hand({ pool[1], pool[2] }, 15
 -- WHAT: The opponent's cards: painted people of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end
 local sets = { Set("stem:Flax:1:5", "Flax", 1, 5, 0), Set("stem:Nobody:1:5", "Nobody", 1, 5, 5), Set("stem:Rough Leather:2:10", "Rough Leather", 2, 5, 5) }
-local theirs = O.Cards(sets, O.PESTLE)
+local theirs = O.Cards(sets, O.Find("pestle"))
 check("his cards: his armour type, with a person, not collected by the player", #theirs == 1 and theirs[1].set == sets[1] and theirs[1].edition == "Bronze" and not ns.People.GivesCard(sets[1]))
 
 -- WHAT: Whole matches, computer against computer, ten in each zone, with sudden death when it comes to that.

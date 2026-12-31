@@ -74,6 +74,19 @@ check("/codex minimap goes through the registered setter, any case or spacing", 
 SlashCmdList.COLLECTORSCODEX("something else")
 check("other words still open the window", toggled == 3 and #switched == 2)
 
+-- WHAT: "/codex ask" (#62) asks the target through CardNpcs.lua, or explains why it can't.
+printed = {}
+SlashCmdList.COLLECTORSCODEX("ask")
+check("missing opponents file reported", #printed == 1 and printed[1]:find("restart", 1, true) and toggled == 3)
+local asked, isRetail = 0, ns.Game.IsRetail
+ns.CardNpcs = { Ask = function() asked = asked + 1 end }
+SlashCmdList.COLLECTORSCODEX("Ask")
+check("/codex ask asks the target", asked == 1 and #printed == 1 and toggled == 3)
+ns.Game.IsRetail = function() return true end
+SlashCmdList.COLLECTORSCODEX("ask")
+check("on Retail it says the card game is only in Forever", asked == 1 and #printed == 2 and printed[2]:find("Forever", 1, true))
+ns.Game.IsRetail, ns.CardNpcs = isRetail, nil
+
 -- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 3 (#16).
 check("minimum set size defaults to 3", ns.InitDB().sets.minPieces == 3 and CollectorsCodexDB.sets.threeReviewed == true)
 local refreshed = 0

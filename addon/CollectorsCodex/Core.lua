@@ -575,7 +575,7 @@ ns.RegisterSetting({
 --       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
---       down, "/codex gameinfo" prints and saves the game report (#39).
+--       down, "/codex ask" asks the targeted NPC if they play cards, "/codex gameinfo" prints and saves the game report (#39).
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
@@ -637,6 +637,11 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		local _, line
 		if word == "post" then _, line = ns.Community.Post(rest, zone) else _, line = ns.Community.Unpost() end
 		ns.Print(line)
+	elseif word == "ask" then
+		-- WHAT: Asks the targeted NPC if they play cards (#62). WHY: Works in a macro and with the window closed. On Retail the
+		--       file adds nothing, so a missing one would wrongly ask for a restart.
+		if ns.Game.IsRetail() then ns.Print("the card game is only in WoW: Forever."); return end
+		if Need(ns.CardNpcs, "card opponents") then ns.CardNpcs.Ask() end
 	elseif word == "gameinfo" then
 		-- WHAT: The game report (#39). WHY: Works in both games, so it isn't one of the community words.
 		ns.Game.ShowReport()

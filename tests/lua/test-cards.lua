@@ -34,7 +34,7 @@ local ns = Test.Namespace {
 	RegisterPage = function(p) if p.id == "cards" then page = p end end,
 	ShowSet = function(key) shown = key end,
 }
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua" }) do
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -77,6 +77,7 @@ check("texts without a person: the set's own name, not graded", t.title == "Some
 check("a set without an armour type says it has no rule", C.Texts({ set = Set("x", "Rings", 5, 5, 5, nil) }).rule == "No armour rule")
 check("summary: none, one, more, filtered", C.Summary(0, 0) == "" and C.Summary(1, 1):match("^1 card from") and C.Summary(3, 3):match("^3 cards from")
 	and C.Summary(1, 3):match("^1 of 3 cards from") and C.Summary(0, 3):match("^0 of 3 cards"))
+check("summary: fewer than five say how many are missing", C.Summary(3, 3):match("2 more needed to play$") and C.Summary(5, 5):match("click a card to open its set$"), C.Summary(3, 3))
 
 -- WHAT: The orders and the filter.
 local function Order(l) local out = {}; for i, c in ipairs(l) do out[i] = c.set.name end; return table.concat(out, ", ") end

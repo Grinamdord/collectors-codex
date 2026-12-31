@@ -1,7 +1,6 @@
--- Collector's Codex: the computer player of the card game (PRD-004 #57, #59).
--- WHAT: Picks a legal hand and chooses moves, as an easy opponent or a hard one. No game calls. For now the only opponent is
---       William Pestle, an easy one.
--- WHY:  Kept apart from the rules, so more opponents (#62) change only this file.
+-- Collector's Codex: the computer player of the card game (PRD-004 #57, #59, #62).
+-- WHAT: Picks a legal hand and chooses moves, as an easy opponent or a hard one. No game calls.
+-- WHY:  Kept apart from the rules and from the list of opponents (CardNpcs.lua), so each can change alone.
 local _, ns = ...
 local Opponent = {}
 ns.CardOpponent = Opponent
@@ -9,15 +8,17 @@ ns.CardOpponent = Opponent
 -- WHAT: The points a player's hand may cost.
 Opponent.BUDGET = 15
 
--- WHAT: The first opponent: the id his results are saved under (never change it), name, points for a hand,
---       favourite armour type, how many hands he tries before he takes the best, and whether he plays hard.
--- WHY:  PRD-004: five points means five cards of level 1-10 sets, so a new player's cards can beat him.
-Opponent.PESTLE = { id = "pestle", name = "William Pestle", budget = 5, armor = 1, tries = 1, hard = false }
-Opponent.LIST = { Opponent.PESTLE }
+-- WHAT: The opponents; CardNpcs.lua adds them and says what an entry holds.
+Opponent.LIST = {}
 
 -- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
 function Opponent.Find(id)
 	for _, foe in ipairs(Opponent.LIST) do if foe.id == id then return foe end end
+end
+
+-- WHAT: The board (one of CardMatch.ZONES) an opponent plays on: the one of the zone he lives in; nil for an unknown zone.
+function Opponent.Zone(foe)
+	for _, z in ipairs(ns.CardMatch.ZONES) do if z.name == foe.zone then return z end end
 end
 
 -- WHAT: The cards an opponent may use: every set of its armour type that has a person, in Bronze, collected or not.

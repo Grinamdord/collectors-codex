@@ -56,7 +56,8 @@ ns.ShowPage = function(id)
 	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
 	pages[id].Refresh(frames[id])
 end
-for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "Cards.lua", "CardHand.lua", "CardHelp.lua" }) do
+ns.OpenPage = ns.ShowPage
+for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua", "CardMatch.lua", "CardOpponent.lua", "CardNpcs.lua", "Cards.lua", "CardHand.lua", "CardHelp.lua" }) do
 	assert(loadfile(ADDON_DIR .. f))("CollectorsCodex", ns)
 end
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
@@ -64,26 +65,27 @@ ns.Album.Data = function() return cat end
 ns.Album.GradeOf = function() return { grade = 60, edition = "Silver" } end
 ns.Album.ItemIcon = function(id) return "icon" .. tostring(id) end
 local T, M = ns.CardTable, ns.CardMatch
+local pestle = ns.CardOpponent.Find("pestle")
 check("the match page has no tab", pages.match and pages.match.noTab)
 
 -- WHAT: The way in from the Cards tab.
 ns.ShowPage("cards")
 local cards = frames.cards
-check("the Cards tab offers a match", cards.play.shown and cards.play.text == "Play cards with William Pestle" and not cards.play.disabled, cards.play.text)
+check("without a match there is nothing to continue", not cards.going.shown)
 mineSets[1].collected, mineSets[2].collected = 4, 4
 ns.ShowPage("cards")
-check("with three cards it says two are missing", cards.play.text == "2 more cards needed to play" and cards.play.disabled, cards.play.text)
+check("with three cards it says two are missing", cards.summary.text:match("2 more needed to play$"), cards.summary.text)
 -- WHAT: A legal hand of the player's cards.
 local function Mine() return ns.CardOpponent.Hand((T.MyCards()), 15, 40, math.random) end
-local ok, reason = T.Play((T.MyCards()), T.Setup())
+local ok, reason = T.Play((T.MyCards()), T.Setup(pestle))
 check("and no match can start", not ok and reason == "A hand is 5 cards; this one has 3." and T.Current() == nil and shown == "cards", reason)
 mineSets[1].collected, mineSets[2].collected = 5, 5
 local five = Mine()
 cat = nil
-ok, reason = T.Play(five, T.Setup())
+ok, reason = T.Play(five, T.Setup(pestle))
 check("sets not ready: no match, and why", not ok and reason == "Your sets aren't ready yet.", reason)
 cat = { sets = mineSets, mode = "looks" }
-ok, reason = T.Play(five, T.Setup())
+ok, reason = T.Play(five, T.Setup(pestle))
 check("no cards for him: says so", not ok and reason:match("^William Pestle has no cards"), reason)
 cat = { sets = sets, mode = "looks" }
 
@@ -91,8 +93,8 @@ cat = { sets = sets, mode = "looks" }
 local function StartWith(first)
 	repeat
 		timers = {}
-		cards.play.scripts.OnClick(cards.play)
-		assert(shown == "hand", "the button leads to the hand page")
+		ns.CardHand.Open(pestle)
+		assert(shown == "hand", "asking leads to the hand page")
 		local h = frames.hand
 		h.suggest.scripts.OnClick(h.suggest); h.play.scripts.OnClick(h.play)
 		local m = T.Current()
@@ -146,8 +148,8 @@ check("no card can be picked meanwhile", f.mine[1].edge.colour == BLUE)
 RunTimers()
 check("then his card lands", m.turn == 1 and #m.hands[2] == 4 and f.log.text:match("^He placed"), f.log.text)
 f.back.scripts.OnClick(f.back)
-check("back on the Cards tab the match can be continued", shown == "cards" and cards.play.text == "Continue your match")
-cards.play.scripts.OnClick(cards.play)
+check("back on the Cards tab the match can be continued", shown == "cards" and cards.going.shown)
+cards.going.scripts.OnClick(cards.going)
 check("and is the same one", shown == "match" and T.Current() == m)
 
 -- WHAT: The zone on the page: its name and rule, the marks on empty tiles, and the numbers with their reason.
@@ -187,8 +189,8 @@ end
 Level()
 check("at 5-5 the page offers to play on", m.tie and f.status.text:match("^5%-5!") and f.again.shown and f.again.text == "Play on" and #timers == 0, f.status.text)
 ns.ShowPage("cards")
-check("and the Cards tab leads back to it", cards.play.text == "Continue your match")
-cards.play.scripts.OnClick(cards.play)
+check("and the Cards tab leads back to it", cards.going.shown)
+cards.going.scripts.OnClick(cards.going)
 f.again.scripts.OnClick(f.again)
 check("a click clears the board, hands are full, and he starts this time", T.Current() == m and next(m.board) == nil and f.mine[5].shown and f.theirs[5].shown
 	and not f.again.shown and #timers == 1 and m.turn == 2 and f.log.text:match("^5%-5: sudden death 1 of 2"), f.log.text)
@@ -222,10 +224,10 @@ frames.hand.play.scripts.OnClick(frames.hand.play)
 check("and one click starts a new match", shown == "match" and T.Current() ~= m and not T.Current().over and #T.Current().log == 0)
 timers = {}
 m = T.Current(); m.turn = 1; f.mine[1].scripts.OnClick(f.mine[1]); f.board[1].scripts.OnClick(f.board[1])
-ok, reason = T.Play(Mine(), T.Setup())
+ok, reason = T.Play(Mine(), T.Setup(pestle))
 check("no new match over one in progress", not ok and reason:match("in progress") and T.Current() == m, reason)
 f.giveUp.scripts.OnClick(f.giveUp); f.giveUp.scripts.OnClick(f.giveUp)
-T.Play(Mine(), T.Setup())
+T.Play(Mine(), T.Setup(pestle))
 local new, placed = T.Current(), T.Current().placed
 new.turn = 1
 RunTimers()
@@ -242,7 +244,7 @@ local function Reload()
 	T = ns.CardTable
 	ns.ShowPage("cards")
 end
-local function Continue() cards.play.scripts.OnClick(cards.play); m, f = T.Current(), frames.match end
+local function Continue() cards.going.scripts.OnClick(cards.going); m, f = T.Current(), frames.match end
 local function PlaceFirst() local t; for i = 9, 1, -1 do if not m.board[i] then t = i end end; f.mine[1].scripts.OnClick(f.mine[1]); f.board[t].scripts.OnClick(f.board[t]) end
 local function Look(x) local t = { x.turn, x.placed, x.zone.name }; for i = 1, 9 do local b = x.board[i]; t[#t + 1] = b and b.card.set.key .. b.owner .. table.concat(b.card.sides, ",") or "-" end return table.concat(t, " ") end
 
@@ -257,7 +259,7 @@ check("combat closes the match", not open)
 RunTimers()
 check("his card doesn't land while the window is closed", m.placed == 1 and m.turn == 2 and not open and #timers == 0)
 ns.ShowPage("cards")
-check("afterwards the Cards tab continues it", cards.play.text == "Continue your match")
+check("afterwards the Cards tab continues it", cards.going.shown)
 combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED")
 check("combat leaves other pages open", open and shown == "cards")
 Continue()
@@ -270,7 +272,7 @@ check("then his card lands", m.placed == 2 and m.turn == 1)
 -- WHAT: Reloads.
 local before = Look(m)
 Reload()
-check("after a reload the Cards tab still continues it", cards.play.text == "Continue your match")
+check("after a reload the Cards tab still continues it", cards.going.shown)
 Continue()
 check("the match is as it was, log included", Look(m) == before and f.log.text:match("^He placed") and f.status.text:match("^Your turn") and #timers == 0, f.log.text)
 check("your cards keep edition and grade", m.hands[1][1].edition == "Silver" and m.hands[1][1].grade == 60)
@@ -283,13 +285,18 @@ Reload(); Continue()
 check("a reload while he thinks: he moves after reopening", m.turn == 2 and #timers == 1)
 RunTimers()
 check("once", m.turn == 1 and m.placed == 4)
+local npcs = ns.CardNpcs
+ns.CardNpcs = nil
+Reload()
+check("without the opponents' file the save waits too", T.Current() == nil and db.setCards.match ~= nil and #printed == 0)
+ns.CardNpcs = npcs
 cat = nil
 Reload()
 check("while the sets are being built the save waits", T.Current() == nil and db.setCards.match ~= nil and #printed == 0)
 cat = { sets = sets, mode = "looks" }
 mineSets[1].collected = 4
 ns.ShowPage("cards")
-check("and is there when they are ready, also with fewer than five cards by now", cards.play.text == "Continue your match" and not cards.play.disabled and T.Current().placed == 4)
+check("and is there when they are ready, also with fewer than five cards by now", cards.going.shown and T.Current().placed == 4)
 mineSets[1].collected = 5
 
 -- WHAT: 5-5 across a reload.
@@ -319,8 +326,8 @@ check("a second click gives up: a loss, shown, damaged count mended", m.over == 
 f.giveUp.scripts.OnClick(f.giveUp); ns.ShowPage("match")
 check("it counts once", Results() == "2-1")
 Reload()
-check("a finished match isn't saved, its result is", db.setCards.match == nil and T.Current() == nil and cards.play.text == "Play cards with William Pestle" and Results() == "2-1")
-cards.play.scripts.OnClick(cards.play)
+check("a finished match isn't saved, its result is", db.setCards.match == nil and T.Current() == nil and not cards.going.shown and Results() == "2-1")
+ns.CardHand.Open(pestle)
 check("the hand page shows wins and losses", frames.hand.record.text == "2 won, 1 lost", frames.hand.record.text)
 
 -- WHAT: Results of matches played to the end.
@@ -334,7 +341,7 @@ end
 check("every match played counts as won or lost, a draw as neither", Results() == want[1] .. "-" .. want[2] and want[1] + want[2] > 0, Results())
 
 -- WHAT: A hard opponent on a slow computer (#59): each look at the clock is 1 ms later, and every card tried is counted.
-local pestle, ms, tried = ns.CardOpponent.PESTLE, 0, 0
+local ms, tried = 0, 0
 local preview = M.Preview
 M.Preview = function(...) tried = tried + 1; return preview(...) end
 debugprofilestop = function() ms = ms + 1; return ms end
@@ -406,7 +413,7 @@ for name, spoil in pairs({ ["text"] = function() return "x" end, ["unknown oppon
 	printed = {}
 	Reload()
 	check("damaged save (" .. name .. ") is dropped, one line, no loss", T.Current() == nil and db.setCards.match == nil and #printed == 1 and printed[1]:match("dropped") and Results() == results
-		and cards.play.text == "Play cards with William Pestle", printed[1])
+		and not cards.going.shown, printed[1])
 end
 
 -- WHAT: On Retail the file adds nothing.

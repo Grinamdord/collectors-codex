@@ -92,7 +92,13 @@ One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever
 
 ## Opponent
 
-An NPC who plays card matches. An opponent's cards never become the player's set cards. See also: Match.
+An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. An opponent's cards never become the player's set cards. See also: Match, Hint.
+
+---
+
+## Hint
+
+What some NPCs who don't play cards say when asked: a clue to someone who does. See also: Opponent.
 
 ---
 

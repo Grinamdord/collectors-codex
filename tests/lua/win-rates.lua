@@ -4,7 +4,7 @@
 -- WHY:  PRD-004 #59: the difficulty is measured with the addon's own rules and opponents, not a copy of them.
 local Test = dofile(TEST_DIR .. "harness.lua")
 local ns = Test.Namespace { RegisterPage = function() end }
-for _, f in ipairs({ "SetCatalogue", "Grades", "Zones", "Album", "People", "CardRules", "CardMatch", "CardOpponent" }) do
+for _, f in ipairs({ "SetCatalogue", "Grades", "Zones", "Album", "People", "CardRules", "CardMatch", "CardOpponent", "CardNpcs" }) do
 	assert(loadfile(ADDON_DIR .. f .. ".lua"))("CollectorsCodex", ns)
 end
 local M, O, R = ns.CardMatch, ns.CardOpponent, math.random
@@ -57,8 +57,9 @@ local function Steady() return R() * 0.02 end
 
 local won = { [0] = 0, 0, 0 }
 for g = 1, tonumber(matches) do
-	-- WHAT: The zones and the first side take turns. WHY: So that few matches still cover all of them evenly.
-	local zone = M.ZONES[(g - 1) % #M.ZONES + 1]
+	-- WHAT: An opponent's own zone; trial ones have none, so the zones take turns, and so does the first side.
+	-- WHY:  So that few matches still cover all of them evenly.
+	local zone = O.Zone(foe) or M.ZONES[(g - 1) % #M.ZONES + 1]
 	local first = math.floor((g - 1) / #M.ZONES) % 2 + 1
 	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(O.Cards(sets, foe), foe.budget, foe.tries, R), M.Tiles(zone.armor, R), first, zone)
 	while not m.over do

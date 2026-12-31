@@ -1,0 +1,201 @@
+-- Tests for CardNpcs.lua (#62): the list's entries, every answer an asked target can give, what is remembered, the way into a
+-- match, the Opponents view, and nothing on Retail.
+-- Usage: node tests/lua/run.js test-cardnpcs.lua addon/CollectorsCodex/CardNpcs.lua
+local Test = dofile(TEST_DIR .. "harness.lua")
+local check = Test.check
+local function Frame()
+	local f = Test.Frame()
+	rawset(f, "CreateTexture", function() return Frame() end)
+	rawset(f, "CreateFontString", function() return Frame() end)
+	return f
+end
+function CreateFrame() return Frame() end
+C_Timer = { After = function() end }
+
+-- WHAT: The player's target and what the game says about it. HIDDEN stands for a value 12.x hides: any use of it but the
+--       game's own check is an error. WHY: A hidden value may not be compared or read, and the test must notice if it is.
+local target, combat = nil, false
+local HIDDEN = setmetatable({}, { __eq = function() error("compared a hidden value") end, __index = function() error("read a hidden value") end,
+	__concat = function() error("joined a hidden value") end, __tostring = function() error("printed a hidden value") end })
+function issecretvalue(v) return rawequal(v, HIDDEN) end
+function UnitGUID(unit) assert(unit == "target"); return target and target.guid end
+function UnitName() return target and target.name end
+function UnitIsEnemy() return target ~= nil and target.enemy end
+function InCombatLockdown() return combat end
+local function Npc(id, name, more)
+	target = { guid = "Creature-0-1-0-1-" .. id .. "-00001", name = name }
+	for k, v in pairs(more or {}) do target[k] = v end
+end
+
+-- WHAT: Six finished leather sets for the player and six cloth sets for William Pestle.
+local function Set(name, armor, level, have)
+	local s = { key = "stem:" .. name .. ":" .. armor .. ":" .. level, name = name, total = 5, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
+	for i = 1, 5 do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
+	return s
+end
+local sets = {}
+for i = 1, 6 do sets[i] = Set("Mine" .. i, 2, 5, 5) end
+for _, k in ipairs({ { "Flax", 5 }, { "Frayed", 2 }, { "Knitted", 10 }, { "Tattered Cloth", 5 }, { "Thin Cloth", 5 }, { "Patchwork", 7 } }) do sets[#sets + 1] = Set(k[1], 1, k[2], 0) end
+local cat = { sets = sets, mode = "looks" }
+
+local db, pages, frames, shown, open, printed = {}, {}, {}, nil, false, {}
+local ns = Test.Namespace { InitDB = function() return db end, RegisterPage = function(p) pages[p.id] = p end, Print = function(t) printed[#printed + 1] = t end, Need = function(x) return x ~= nil end }
+ns.ShowPage = function(id)
+	shown = id
+	if not frames[id] then frames[id] = Frame(); pages[id].Build(frames[id]) end
+	pages[id].Refresh(frames[id])
+end
+ns.OpenPage = function(id) open = true; ns.ShowPage(id) end
+ns.CurrentPage = function() if open then return shown end end
+ns.RefreshOpenPage = function() if open then ns.ShowPage(shown) end end
+local before, after = { "SetCatalogue", "Grades", "Zones", "Album", "People", "CardRules", "CardMatch", "CardOpponent" }, { "Cards", "CardTable", "CardHand", "CardHelp", "Luck" }
+-- WHAT: Loads the card files anew, as after /reload.
+local function Load()
+	frames = {}
+	for _, f in ipairs(before) do assert(loadfile(ADDON_DIR .. f .. ".lua"))("CollectorsCodex", ns) end
+	assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
+	for _, f in ipairs(after) do assert(loadfile(ADDON_DIR .. f .. ".lua"))("CollectorsCodex", ns) end
+	ns.Album.Data = function() if cat then return cat end return nil, "Building your sets..." end
+	ns.Album.GradeOf = function() return { grade = 60, edition = "Silver" } end
+	ns.Album.ItemIcon = function(id) return "icon" .. tostring(id) end
+end
+Load()
+local function Ask() printed = {}; ns.CardNpcs.Ask(); return table.concat(printed, "\n") end
+local function Count(t) local n = 0; for _ in pairs(t or {}) do n = n + 1 end return n end
+
+-- WHAT: The list. A bad entry must fail here and not reach players (PRD story 55).
+local numbers, ids, bad = {}, {}, {}
+for _, e in ipairs(ns.CardNpcs.LIST) do
+	if e.id then if ids[e.id] then bad[#bad + 1] = "id twice: " .. e.id end; ids[e.id] = e end
+end
+for _, e in ipairs(ns.CardNpcs.LIST) do
+	local who = tostring(e.name)
+	local function Need(ok, what) if not ok then bad[#bad + 1] = who .. ": " .. what end end
+	Need(type(e.npc) == "number" and e.npc > 0 and e.npc % 1 == 0 and not numbers[e.npc], "number")
+	numbers[e.npc or 0] = true
+	for _, k in ipairs({ "name", "zone", "place", "say" }) do Need(type(e[k]) == "string" and #e[k] > 2, k) end
+	Need(e.side == "Alliance" or e.side == "Horde" or e.side == "Both", "side")
+	Need((e.budget ~= nil) ~= (e.hint ~= nil), "plays or hints, one of the two")
+	if e.budget then
+		Need(type(e.id) == "string" and ns.CardOpponent.Find(e.id) == e, "id")
+		Need(e.budget >= 5 and e.budget <= 30 and ns.SetCatalogue.ARMOR[e.armor] and e.tries >= 1 and type(e.hard) == "boolean", "playing style")
+		Need(ns.CardOpponent.Zone(e), "a zone with a board")
+	else
+		Need(type(e.hint) == "string" and #e.hint > 10, "hint")
+		-- WHAT: A hint leads to one who plays, or to an enemy in the list (#64), and never to another hint.
+		Need(ids[e.leads] and not ids[e.leads].hint, "a hint that leads nowhere")
+	end
+end
+check("every entry is complete, and every hint leads to someone in the list", #bad == 0, table.concat(bad, "; "))
+check("loading the files again adds nobody twice", #ns.CardOpponent.LIST == 1)
+
+-- WHAT: Before anyone is found.
+ns.OpenPage("cards")
+local cards = frames.cards
+cards.switch.scripts.OnClick(cards.switch)
+local panel = cards.npcs
+-- WHAT: Every text now on the view. WHY: A name anywhere on it would give the surprise away.
+local function Texts()
+	local out = { panel.answer.text or "" }
+	for _, c in ipairs({ panel.found, panel.hints }) do
+		if c.empty.shown then out[#out + 1] = c.empty.text end
+		for _, r in ipairs(c.rows) do if r.shown then for _, k in ipairs({ "name", "record", "style", "text", "from" }) do if r[k] then out[#out + 1] = r[k].text end end end end
+	end
+	return table.concat(out, "\n")
+end
+check("the switch shows the opponents in place of the cards", panel.shown and cards.switch.text == "Cards" and not cards.whole.shown and not cards.scroll.shown and not cards.sort.shown and not cards.chips[1].shown)
+check("nobody found: nothing about who there is to find", not Texts():match("Pestle") and not Texts():match("Goldshire") and not Texts():match("%d") and panel.found.empty.shown and panel.hints.empty.shown, Texts())
+
+-- WHAT: Targets that can't be asked.
+target = nil
+check("no target: says to target an NPC", Ask():match("^target an NPC first") and #printed == 1, printed[1])
+check("the answer is on the page too", panel.answer.text == printed[1])
+target = { guid = "Player-1-00000001", name = "Somebody" }
+check("a player: only NPCs can be asked", Ask():match("^only NPCs"), printed[1])
+target = { guid = "Pet-0-1-0-1-253-00001", name = "Cat" }
+check("a pet with a listed number is no NPC", Ask():match("^only NPCs"), printed[1])
+target = { guid = HIDDEN, name = HIDDEN, enemy = HIDDEN }
+check("a hidden ID: the player is told", Ask():match("hides who your target is") and #printed == 1, printed[1])
+combat = true
+Npc(253, "William Pestle")
+check("in combat it only says so", Ask():match("^you're in a fight") and #printed == 1 and shown == "cards" and Count(db.setCards.found) == 0, printed[1])
+combat = false
+
+-- WHAT: A short no.
+Npc(9999, "Some Guard")
+local no = Ask()
+check("an NPC who isn't in the list: a short no", no:match('^Some Guard: "[^"]+"$') and #no < 40 and #printed == 1, no)
+check("the same one every time", Ask() == no)
+Npc(9999, "William Pestle")
+check("the name alone makes nobody an opponent", Ask():match('^William Pestle: "') and shown == "cards" and Count(db.setCards.found) == 0, printed[1])
+Npc(9999, HIDDEN)
+check("a hidden name isn't touched", Ask():match('^They: "'), printed[1])
+Npc(253, "William Pestle", { enemy = true })
+check("an enemy won't play, also a listed one", Ask():match("would rather fight") and Count(db.setCards.found) == 0, printed[1])
+UnitIsEnemy = nil
+Npc(9999, "Some Guard")
+check("a missing game function does no harm", Ask() == no)
+function UnitIsEnemy() return target ~= nil and target.enemy end
+
+-- WHAT: A hint.
+Npc(240, "Marschall")
+check("a hint, in character and under the game's own name", Ask():match('^Marschall: "No, I have kobolds.*candle wax') and #printed == 1, printed[1])
+check("it is kept and shown, still without the name of the one it's about", db.setCards.hints[240] == true and Texts():match("candle wax") and Texts():match("Marshal Dughan, Goldshire") and not Texts():match("Pestle") and not Texts():match("found$"), Texts())
+Ask()
+check("asked twice, it's there once", panel.hints.rows[1].shown and not panel.hints.rows[2])
+
+-- WHAT: One who plays, asked with too few cards, before the sets are ready, and then for real.
+for i = 1, 3 do sets[i].collected = 4 end
+Npc(253, "Wilhelm")
+local line = Ask()
+check("too few cards: the answer, found, and how many are missing", line:match('^Wilhelm: "Mind the candles') and line:match("you found an opponent") and line:match("You need 2 more cards to play") and shown == "cards", line)
+local row = panel.found.rows[1]
+check("found, but Play is grey and the view says why", row.shown and row.play.disabled and panel.answer.text:match("2 more cards"), panel.answer.text)
+for i = 1, 3 do sets[i].collected = 5 end
+local keep = cat; cat = nil
+check("sets not ready: says so", Ask():match("Building your sets") and shown == "cards", printed[2])
+cat = keep
+open, shown = false, "album"
+line = Ask()
+check("with five cards the hand page opens against him, also from a closed window", open and shown == "hand" and frames.hand.foe.text == "Against William Pestle" and #printed == 1, line)
+check("he plays in his own zone", frames.hand.zone.text == "Elwynn Forest", frames.hand.zone.text)
+
+-- WHAT: Replaying from the Cards tab, after a reload and far away.
+target = nil
+Load()
+ns.OpenPage("cards"); cards = frames.cards
+cards.switch.scripts.OnClick(cards.switch); panel = cards.npcs; row = panel.found.rows[1]
+check("found opponents and hints are there after a reload", row.shown and row.name.text == "William Pestle" and row.record.text == "0 won, 0 lost" and row.style.text:match("Goldshire.*Elwynn Forest.*Cloth.*5 points") and panel.hints.rows[1].shown, row.style.text)
+check("a hint about someone found is marked", panel.hints.rows[1].from.text:match("found$"), panel.hints.rows[1].from.text)
+row.play.scripts.OnClick(row.play)
+check("Play leads to the hand page without a target", shown == "hand" and frames.hand.foe.text == "Against William Pestle")
+frames.hand.suggest.scripts.OnClick(frames.hand.suggest); frames.hand.play.scripts.OnClick(frames.hand.play)
+check("and a match starts", shown == "match" and ns.CardTable.Current() ~= nil)
+ns.ShowPage("cards")
+check("back on the tab the opponents are still on show, with Continue", cards.npcs.shown and cards.going.shown and row.play.disabled and panel.answer.text:match("Finish the match"), panel.answer.text)
+Npc(253, "William Pestle")
+check("asking during a match says to finish it first", Ask():match("Finish the match you're in") and shown == "cards", printed[2])
+cards.going.scripts.OnClick(cards.going)
+check("Continue leads back to the match", shown == "match")
+ns.ShowPage("cards")
+cards.switch.scripts.OnClick(cards.switch)
+check("the switch brings the cards back", not cards.npcs.shown and cards.whole.shown and cards.scroll.shown and cards.sort.shown and cards.chips[1].shown and cards.summary.shown and cards.switch.text == "Opponents")
+Npc(295, "Innkeeper Farley")
+printed = {}
+cards.ask.scripts.OnClick(cards.ask)
+check("the Ask button shows the answer on the opponents' view", cards.npcs.shown and panel.answer.text:match("makes candles") and panel.hints.rows[2].shown and #printed == 1, panel.answer.text)
+
+-- WHAT: Damaged saved data, and names the list doesn't know.
+db.setCards.found, db.setCards.hints = "x", 7
+ns.ShowPage("cards")
+check("damaged finds and hints start empty", panel.found.empty.shown and panel.hints.empty.shown and not row.shown)
+db.setCards.found, db.setCards.hints = { nobody = true }, { [1] = true, [253] = true }
+ns.ShowPage("cards")
+check("unknown ones show nothing", panel.found.empty.shown and panel.hints.empty.shown)
+
+-- WHAT: On Retail the file adds nothing. /codex ask itself is in test-core.lua.
+local retail = Test.Namespace { RegisterPage = function() end }
+retail.Game.IsRetail = function() return true end
+assert(loadfile(ADDON_FILE))("CollectorsCodex", retail)
+check("Retail: no card NPCs", retail.CardNpcs == nil)
+Test.Done()

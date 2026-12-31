@@ -1,7 +1,8 @@
--- Collector's Codex: the Cards tab (PRD-004 #53, #54).
+-- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62).
 -- WHAT: One card for each finished set of five or more items: the painted person who wears it. Small cards on the left;
 --       pointing at one shows the whole card on the right, and a click opens its set's page. Each card has a cost and
---       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted.
+--       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted. The tab's
+--       other view, the opponents and hints, is in CardNpcs.lua; the buttons to ask an NPC and to continue a match are here.
 -- WHY:  Gives finished sets a use and a face. The card game (later issues) is played with these cards.
 local _, ns = ...
 
@@ -138,10 +139,12 @@ function Cards.Texts(card)
 end
 
 -- WHAT: The line above the cards: "25 cards from your finished sets", or "6 of 25 cards" while filtered.
+--       With fewer than a hand it says how many are missing to play (PRD story 51).
 function Cards.Summary(n, all)
 	if all == 0 then return "" end
 	local count = n < all and (n .. " of " .. all .. " cards") or (n == 1 and "1 card" or n .. " cards")
-	return count .. " from your finished sets" .. DOT .. "click a card to open its set"
+	local short = ns.CardMatch and ns.CardMatch.HAND - all or 0
+	return count .. " from your finished sets" .. DOT .. (short > 0 and short .. " more needed to play" or "click a card to open its set")
 end
 
 -- WHAT: The card with set key `key`, else the first one. WHY: The whole card stays on the one last pointed at.
@@ -372,35 +375,44 @@ local function BuildControls(frame)
 		Reorder(frame)
 	end)
 	frame.sort = sort
-	-- WHAT: The way into a match. While one is going it leads back to it. WHY: The match page has no tab of its own.
-	frame.play = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	frame.play:SetSize(CARD_W - 64, 22)
-	frame.play:SetPoint("TOPRIGHT", -4, 0)
-	frame.play:SetScript("OnClick", function()
-		-- WHAT: The match files are new: without a full restart they aren't loaded, and the button says so (ADR-019).
-		if not (ns.Need(ns.CardTable, "card match") and ns.Need(ns.CardHand, "card hand")) then return end
-		if Cards.MatchGoing() then ns.ShowPage("match") else ns.CardHand.Open() end
-	end)
+	-- WHAT: The buttons above the whole card, from right to left; `right` is the button beside it. Both views have them.
+	local right
+	local function Button(text, width, click)
+		local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+		b:SetSize(width, 22)
+		if right then b:SetPoint("TOPRIGHT", right, "TOPLEFT", -4, 0) else b:SetPoint("TOPRIGHT", -4, 0) end
+		b:SetText(text)
+		b:SetScript("OnClick", click)
+		right = b
+		return b
+	end
 	-- WHAT: The rules page. WHY: Also there without a single card, so a new player can read what the cards are for.
-	frame.rules = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	frame.rules:SetSize(60, 22)
-	frame.rules:SetPoint("TOPRIGHT", frame.play, "TOPLEFT", -4, 0)
-	frame.rules:SetText("Rules")
-	frame.rules:SetScript("OnClick", function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("cards") end end)
+	frame.rules = Button("Rules", 52, function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("cards") end end)
+	-- WHAT: Changes between the cards and the opponents. CardNpcs.lua is a new file: without a full restart it isn't loaded,
+	--       and the buttons say so (ADR-019).
+	frame.switch = Button("Opponents", 84, function()
+		if ns.Need(ns.CardNpcs, "card opponents") then Cards.View(not Cards.opponents) end
+	end)
+	-- WHAT: Asks the target, with the opponents on show. WHY: The answer is shown there too.
+	frame.ask = Button("Ask your target", 112, function()
+		if not ns.Need(ns.CardNpcs, "card opponents") then return end
+		Cards.opponents = true
+		ns.CardNpcs.Ask()
+	end)
+	-- WHAT: Back to the match that is going on. WHY: The match page has no tab of its own.
+	frame.going = Button("Continue", 70, function() ns.ShowPage("match") end)
+end
+
+-- WHAT: Shows the opponents (true) or the cards. WHY: Kept until the next login, so leaving a match returns to the same view.
+function Cards.View(opponents)
+	Cards.opponents = opponents
+	ns.ShowPage("cards")
 end
 
 -- WHAT: True while a match has been started and isn't finished.
 function Cards.MatchGoing()
 	local m = ns.CardTable and ns.CardTable.Current()
 	return m ~= nil and not m.over
-end
-
--- WHAT: The match button's text for `n` cards, and whether it can be clicked. WHY: PRD story 51: with fewer than five
---       cards it says how many are missing.
-function Cards.PlayText(n)
-	if Cards.MatchGoing() then return "Continue your match", true end
-	if n < 5 then return (5 - n) .. " more card" .. (n == 4 and "" or "s") .. " needed to play", false end
-	return "Play cards with William Pestle", true
 end
 
 -- WHAT: Builds the page's widgets (once).
@@ -429,6 +441,19 @@ end
 -- WHAT: Fills the page. WHY: Called on every showing; the sets are re-checked with ATT, so a set finished a moment ago
 --       has its card. A click on a filter only reorders what is known, so it skips that check, as in the Album.
 local function Refresh(frame)
+	local opponents = Cards.opponents and ns.CardNpcs ~= nil
+	frame.switch:SetText(opponents and "Cards" or "Opponents")
+	frame.going:SetShown(Cards.MatchGoing())
+	if opponents and not frame.npcs then frame.npcs = ns.CardNpcs.Build(frame) end
+	if frame.npcs then frame.npcs:SetShown(opponents) end
+	if opponents then
+		for _, b in ipairs(frame.chips) do b:Hide() end
+		for _, w in ipairs({ frame.sort, frame.summary, frame.message, frame.scroll, frame.whole }) do w:Hide() end
+		ns.CardNpcs.Refresh(frame.npcs)
+		return
+	end
+	frame.summary:Show()
+	frame.message:Show()
 	local cat, why = ns.Album.Data(frame.filterOnly)
 	frame.filterOnly = nil
 	local cards, choice = cat and Cards.List(cat.sets, function(s) return ns.Album.GradeOf(s, cat.mode) end) or {}, Cards.Settings()
@@ -438,8 +463,6 @@ local function Refresh(frame)
 	-- WHAT: The filter row stays while a filter hides every card. WHY: It's the way back.
 	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
 	frame.sort:SetShown(all > 0)
-	local text, can = Cards.PlayText(all)
-	frame.play:SetText(text); frame.play:SetEnabled(can); frame.play:SetShown(all > 0 or Cards.MatchGoing())
 	frame.sort:SetText("Sort: " .. SORT_TEXT[choice.sort])
 	-- WHAT: Why there are no cards. WHY: An empty tab must say how to get one, or that the sets are still being built.
 	frame.message:SetText(n > 0 and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS

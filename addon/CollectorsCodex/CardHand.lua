@@ -1,6 +1,6 @@
--- Collector's Codex: choosing a hand (PRD-004 #60).
+-- Collector's Codex: choosing a hand (PRD-004 #60, #62).
 -- WHAT: The page before a match: the opponent, the zone's rule and marked tiles, the player's cards, the five chosen ones and
---       the points left. A page without a tab, opened from the Cards tab and by "Play again".
+--       the points left. A page without a tab, opened by asking an opponent, from the Cards tab and by "Play again".
 -- WHY:  PRD-004 stories 20 to 23. The rules of a hand are in CardMatch.lua; this page shows them and says why a card can't
 --       go in. Only the sets' keys of the last hand are saved, never a card (ADR-029).
 local _, ns = ...
@@ -11,10 +11,11 @@ if ns.Game.IsRetail() then return end
 local Hand = {}
 ns.CardHand = Hand
 
--- WHAT: The next match (from CardTable.Setup), the chosen cards' set keys, and the player's cards by now.
--- WHY:  The match is set up once and kept until it starts, so closing the page can't be used to look for a better zone.
---       Keys are kept and not cards, because a card's numbers change with its set's edition.
-local setup, chosen, cards = nil, nil, {}
+-- WHAT: The next match (from CardTable.Setup) by opponent id and the one on the page, the opponent, the chosen cards' set
+--       keys, and the player's cards by now.
+-- WHY:  A match is set up once and kept until it starts, so neither closing the page nor asking another opponent in between
+--       can be used to look for better tiles. Keys are kept and not cards, because a card's numbers change with its set's edition.
+local setups, setup, foe, chosen, cards = {}, nil, nil, nil, {}
 -- WHAT: What the page says about lost cards, until the hand is changed.
 local notice
 
@@ -207,11 +208,15 @@ local function Play(frame)
 	if not ok then frame.message:SetText(why); return end
 	-- WHAT: Saved for the account. WHY: Only a hand that was played counts as the last one.
 	ns.Cards.Settings().hand = Keys(hand)
-	setup = nil
+	setups[setup.foe.id] = nil
 end
 
--- WHAT: Opens the page.
-function Hand.Open() ns.ShowPage("hand") end
+-- WHAT: Opens the page, and the window if it's closed, for a match against `who`.
+-- WHY:  /codex ask is typed with the window closed.
+function Hand.Open(who)
+	foe = who
+	ns.OpenPage("hand")
+end
 
 -- ---------------------------------------------------------------------------------------------
 -- The page
@@ -306,7 +311,8 @@ end
 -- WHY:  A set can gain or lose its card at any time. While the sets aren't ready the choice is left alone, because every
 --       card would seem to be gone.
 local function Refresh(frame)
-	setup = setup or ns.CardTable.Setup()
+	setups[foe.id] = setups[foe.id] or ns.CardTable.Setup(foe)
+	setup = setups[foe.id]
 	DrawSetup(frame)
 	local list, _, why = ns.CardTable.MyCards()
 	cards = list
