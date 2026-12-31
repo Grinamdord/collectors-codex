@@ -1,4 +1,4 @@
--- Tests for CardTable.lua (#57, #58, #60, #61): starting from the Cards tab, the preview, the whole card's explanation, the pause before
+-- Tests for CardTable.lua (#57 to #61): starting from the Cards tab, the preview, the whole card's explanation, the pause before
 -- the opponent moves, a whole match played by clicking through the window, combat, reloads, giving up and the results.
 -- Usage: node tests/lua/run.js test-cardtable.lua addon/CollectorsCodex/CardTable.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
@@ -255,13 +255,17 @@ local combat = listening.PLAYER_REGEN_DISABLED
 combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED")
 check("combat closes the match", not open)
 RunTimers()
-check("his move still lands meanwhile", m.placed == 2 and not open)
+check("his card doesn't land while the window is closed", m.placed == 1 and m.turn == 2 and not open and #timers == 0)
 ns.ShowPage("cards")
 check("afterwards the Cards tab continues it", cards.play.text == "Continue your match")
 combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED")
 check("combat leaves other pages open", open and shown == "cards")
 Continue()
-check("it is the same match", shown == "match" and m.placed == 2 and m.turn == 1)
+check("it is the same match, and he starts thinking again", shown == "match" and m.placed == 1 and m.turn == 2 and #timers == 1)
+ns.ShowPage("match")
+check("a redraw doesn't start a second turn", #timers == 1)
+RunTimers()
+check("then his card lands", m.placed == 2 and m.turn == 1)
 
 -- WHAT: Reloads.
 local before = Look(m)
@@ -328,6 +332,70 @@ for _ = 1, 12 do
 	want[m.over] = want[m.over] + 1
 end
 check("every match played counts as won or lost, a draw as neither", Results() == want[1] .. "-" .. want[2] and want[1] + want[2] > 0, Results())
+
+-- WHAT: A hard opponent on a slow computer (#59): each look at the clock is 1 ms later, and every card tried is counted.
+local pestle, ms, tried = ns.CardOpponent.PESTLE, 0, 0
+local preview = M.Preview
+M.Preview = function(...) tried = tried + 1; return preview(...) end
+debugprofilestop = function() ms = ms + 1; return ms end
+pestle.hard = true
+local function HisTurn() m, f = StartWith(1); tried = 0; PlaceFirst() end
+local function MyKeys() local k = {}; for i, c in ipairs((T.MyCards())) do k[i] = c.set.key end; table.sort(k); return table.concat(k, " ") end
+local mineBefore = MyKeys()
+HisTurn()
+check("a hard search doesn't end in its first frame", m.turn == 2 and #timers == 2 and tried > 0 and tried <= 16 * (T.THINK_MS + 1), tried)
+RunTimers()
+check("after the pause it still thinks, and no card has landed", m.placed == 1 and f.status.text == "William Pestle is thinking..." and #timers == 1 and timers[1][1] == 0)
+-- WHAT: At least one more frame. WHY: With 8 empty tiles and five cards even the shortest search tries 151 cards, and the two
+--       frames so far tried 128; how many more it takes depends on the cards.
+local turns, most = 0, 0
+while m.turn == 2 and turns < 1000 do local t = tried; RunTimers(); turns = turns + 1; most = math.max(most, tried - t) end
+check("then one card lands, after short frames only", m.placed == 2 and #timers == 0 and turns >= 1 and most <= 16 * (T.THINK_MS + 1), turns .. " frames, " .. most .. " tries")
+
+-- WHAT: The search stops when the match is closed, left, given up or replaced. Each way: closed halfway, then all timers run.
+for name, stop in pairs({
+	["closed by combat"] = function() combat.scripts.OnEvent(combat, "PLAYER_REGEN_DISABLED") end,
+	["another page"] = function() ns.ShowPage("cards") end,
+	["given up"] = function() f.giveUp.scripts.OnClick(f.giveUp); f.giveUp.scripts.OnClick(f.giveUp) end,
+}) do
+	T.Current().over = 0
+	HisTurn()
+	RunTimers()
+	stop()
+	local t, placed = tried, m.placed
+	for _ = 1, 5 do RunTimers() end
+	check("the search stops: " .. name, t > 0 and tried == t and m.placed == placed and #timers == 0, tried - t)
+	if not m.over then
+		ns.ShowPage("cards"); Continue()
+		for _ = 1, 1000 do if m.turn == 1 then break end; RunTimers() end
+		check("and starts again when the match is reopened: " .. name, m.placed == placed + 1 and #timers == 0)
+	end
+end
+
+-- WHAT: A whole match against him, spread over frames.
+T.Current().over = 0
+m, f = StartWith(2)
+for _ = 1, 5000 do
+	if m.over then break end
+	if m.tie then f.again.scripts.OnClick(f.again) elseif m.turn == 2 then RunTimers() else PlaceFirst() end
+end
+check("a whole match against a hard opponent ends", m.over and #m.log == 9 + 10 * m.replays and #timers == 0)
+check("his hands never gave the player a card", MyKeys() == mineBefore)
+
+-- WHAT: A bug in the search: one chat line, and the page can be opened again.
+-- WHAT: Broken only once the match has started. WHY: StartWith may start several, and he moves in some.
+m, f = StartWith(1)
+printed = {}
+local move = ns.CardOpponent.Move
+ns.CardOpponent.Move = function() error("broken") end
+PlaceFirst(); RunTimers()
+check("an error in the search is printed once", #printed == 1 and printed[1]:match("broken") and m.turn == 2, printed[1])
+ns.CardOpponent.Move = move
+ns.ShowPage("cards"); Continue()
+for _ = 1, 1000 do if m.turn == 1 then break end; RunTimers() end
+check("and reopening the match tries again", m.placed == 2)
+m.over = 0
+M.Preview, debugprofilestop, pestle.hard, printed = preview, nil, false, {}
 
 -- WHAT: Damaged saves in the saved data.
 for name, spoil in pairs({ ["text"] = function() return "x" end, ["unknown opponent"] = function(d) d.foe = "nobody" return d end, ["unknown edition"] = function(d) d.hands[1][1].edition = "Paper" return d end,

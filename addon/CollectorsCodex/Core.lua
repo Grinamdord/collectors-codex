@@ -299,6 +299,23 @@ function ns.Safe(label, fn, ...)
 	return unpack(res, 1, res.n)
 end
 
+-- WHAT: Milliseconds since the game started, or nil where the game's clock is missing (tests).
+function ns.Clock() return debugprofilestop and debugprofilestop() or nil end
+
+-- WHAT: The pause function for job `j`, to call inside a coroutine: gives up the frame once `ms` milliseconds have passed
+--       since `j.started`. Only every 16th call reads the clock.
+-- WHY:  The set build and the card opponent both spread long work over frames (ADR-024). It is called for every small step,
+--       so it must cost next to nothing. Without a clock it never waits: the work is done in one frame.
+function ns.PauseFor(j, ms)
+	local calls = 0
+	return function()
+		calls = calls + 1
+		if calls % 16 ~= 0 then return end
+		local now = ns.Clock()
+		if now and now - j.started >= ms then coroutine.yield() end
+	end
+end
+
 -- WHAT: True during combat lockdown. WHY: Frames must not be shown or moved then; guarded for tests and old clients.
 function ns.InCombat() return (InCombatLockdown and InCombatLockdown()) and true or false end
 

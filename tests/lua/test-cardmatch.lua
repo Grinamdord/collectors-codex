@@ -1,4 +1,4 @@
--- Tests for CardMatch.lua and CardOpponent.lua (#57, #58): placing, flips, armour rules, marked tiles, zone rules, the score,
+-- Tests for CardMatch.lua and CardOpponent.lua (#57 to #59, #61): placing, flips, armour rules, marked tiles, zone rules, the score,
 -- sudden death, the log,
 -- legal hands and moves, and many whole matches played by the computer.
 -- Usage: node tests/lua/run.js test-cardmatch.lua addon/CollectorsCodex/CardMatch.lua
@@ -222,6 +222,82 @@ m = On(Card(5), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 6, 1, Card(9) } })
 m.turn = 2; m.hands[2] = { Card(5) }
 local _, tile = O.Move(m, 2, function() return 0 end)
 check("without luck he takes the move that flips the most", tile == 1 or tile == 5, tile)
+
+-- WHAT: The hard opponent (#59).
+-- WHAT: The value of a match for `side` with best play to the end, tried out in full. WHY: The addon's search cuts lines
+--       short; this one doesn't, so it shows whether cutting changed anything.
+local function Truth(x, side)
+	if x.over or x.tie then return M.Score(x, side) - M.Score(x, 3 - side) + (x.over == side and 100 or x.over == 3 - side and -100 or 0) end
+	local best
+	for i = 1, #x.hands[side] do for t = 1, 9 do if not x.board[t] then
+		local _, after = M.Preview(x, side, i, t)
+		local v = -Truth(after, 3 - side)
+		if not best or v > best then best = v end
+	end end end
+	return best
+end
+-- WHAT: A random match in zone `z`, played by easy moves until `empty` tiles are left.
+local function Until(empty, z)
+	local zone = M.ZONES[z]
+	local x = M.New(O.Hand(pool, 15, 3, math.random), O.Hand(pool, 15, 3, math.random), M.Tiles(zone.armor, math.random), math.random(2), zone)
+	while x.placed < 9 - empty do M.Place(x, x.turn, O.Move(x, x.turn, math.random)) end
+	return x
+end
+local exact, winsThere, lostWins = true, 0, 0
+for g = 1, 36 do
+	local x = Until(g % 4 + 1, g % 6 + 1)
+	local side, value = x.turn, Truth(x, x.turn)
+	local i, t = O.Move(x, side, math.random, true)
+	local _, after = M.Preview(x, side, i, t)
+	if -Truth(after, 3 - side) ~= value then exact = false end
+	if value > 50 then
+		winsThere = winsThere + 1
+		-- WHAT: Played on against easy answers. WHY: A win that is there must also arrive.
+		while not x.over and not x.tie do M.Place(x, x.turn, O.Move(x, x.turn, math.random, x.turn == side)) end
+		if x.over ~= side then lostWins = lostWins + 1 end
+	end
+end
+check("near the end a hard opponent always finds the best move", exact)
+check("and takes every win that is there", winsThere > 0 and lostWins == 0, lostWins .. " of " .. winsThere .. " lost")
+m = M.New({ Card(1), Card(1), Card(1), Card(1), Card(1) }, { Card(1), Card(1), Card(1), Card(1), Card(1) }, {}, 2)
+for i = 1, 8 do m.board[i] = { card = Card(3), owner = i <= 5 and 1 or 2 } end
+m.board[6].owner, m.placed, m.hands = 1, 8, { {}, { Card(1), Card(5) } }
+m.board[8].owner = 1
+check("the winning card for the last tile, whatever the luck", O.Move(m, 2, function() return 0 end, true) == 2 and O.Move(m, 2, math.random, true) == 2)
+
+-- WHAT: The same luck twice: a fixed row of numbers. WHY: Both searches must differ in nothing but the pauses.
+local function Luck(seed) return function() seed = (seed * 137 + 59) % 1009; return seed / 1009 end end
+local same, pauses = true, 0
+for g = 1, 6 do
+	local x = Until(({ 9, 8, 7, 5, 4, 2 })[g], g)
+	local log = #x.log
+	local i1, t1 = O.Move(x, x.turn, Luck(g), true)
+	local co = coroutine.create(function() return O.Move(x, x.turn, Luck(g), true, coroutine.yield) end)
+	local _, i2, t2
+	repeat _, i2, t2 = coroutine.resume(co); pauses = pauses + 1 until coroutine.status(co) == "dead"
+	if not i1 or i1 ~= i2 or t1 ~= t2 or #x.log ~= log or x.board[t1] then same = false end
+end
+check("a search paused at every step gives the same move as an unbroken one", same and pauses > 1000, pauses .. " pauses")
+check("a hard one doesn't move out of turn either", O.Move(m, 1, math.random, true) == nil)
+
+-- WHAT: Hands of every opponent in the list, and of each armour type that has painted people, from sets nobody finished.
+local painted = {}
+for key in pairs(ns.People.LIST) do
+	local armor, level = key:match(":(%d):(%d+)$")
+	local s = Set(key, key, tonumber(armor), 5, 0)
+	s.minLevel, s.maxLevel = tonumber(level), tonumber(level)
+	for _, p in ipairs(s.pieces) do p.rl = tonumber(level) end
+	painted[#painted + 1] = s
+end
+local foes = { { armor = 1, budget = 6, tries = 5 }, { armor = 2, budget = 6, tries = 5 }, { armor = 3, budget = 5, tries = 40 } }
+for _, foe in ipairs(O.LIST) do foes[#foes + 1] = foe end
+local fine = true
+for _, foe in ipairs(foes) do for _ = 1, 20 do
+	local hand = O.Hand(O.Cards(painted, foe), foe.budget, foe.tries, math.random)
+	if not hand or not M.CheckHand(hand, foe.budget) then fine = false break end
+	for _, c in ipairs(hand) do if c.armor ~= foe.armor or ns.People.GivesCard(c.set) then fine = false end end
+end end
+check("every opponent's hand: legal, within his budget, his armour type, and no card for the player", fine)
 
 -- WHAT: Giving up.
 m = On(Card(5), {})

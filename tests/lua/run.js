@@ -1,7 +1,7 @@
 // WHAT: Runs a Lua test file in Fengari with ADDON_FILE set to the addon file under test.
 // WHY:  WoW's Lua can't run outside the game; fengari runs the addon files under Node so they can be tested here.
 //       ADDON_DIR lets a test load sibling files. (Copied from Global Alt Helper's tests.)
-// Usage: node run.js <test.lua> <addon file.lua>
+// Usage: node run.js <test.lua> <addon file.lua> [more]    the rest is given to the test as TEST_ARGS, one text
 const fs = require('fs');
 const path = require('path');
 const { lua, lauxlib, lualib, to_luastring } = require('fengari');
@@ -20,5 +20,8 @@ const toc = path.join(path.dirname(path.resolve(process.argv[3])), 'CollectorsCo
 const tocFiles = fs.existsSync(toc) ? fs.readFileSync(toc, 'utf8').split(/\r?\n/).map(l => l.trim()).filter(l => /^[^#].*\.lua$/.test(l)) : [];
 lua.lua_pushstring(L, to_luastring(tocFiles.join('\n')));
 lua.lua_setglobal(L, to_luastring('TOC_FILES'));
+// WHAT: What follows the addon file on the command line. WHY: win-rates.lua is told what to play (#59); tests ignore it.
+lua.lua_pushstring(L, to_luastring(process.argv.slice(4).join(' ')));
+lua.lua_setglobal(L, to_luastring('TEST_ARGS'));
 const st = lauxlib.luaL_dofile(L, to_luastring(path.resolve(__dirname, process.argv[2]).replace(/\\/g, '/')));
 if (st !== lua.LUA_OK) { console.log('ERROR', lua.lua_tojsstring(L, -1)); process.exit(1); }

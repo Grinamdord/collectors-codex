@@ -1,0 +1,49 @@
+// WHAT: Reports how often each opponent of the card game is beaten, by three kinds of player. Run by hand; it isn't part
+//       of run-all.js and not in the release. The matches are played by tests/lua/win-rates.lua.
+// Usage: node tests/win-rates.js [matches]    matches per pair, default 48, rounded up to whole dozens; about a minute
+// WHY:   PRD-004 #59: the difficulty is measured, not guessed. More matches give a surer figure: 48 are good to about
+//        14 percentage points either way, 400 to about 5.
+const { spawn } = require('child_process');
+const os = require('os');
+const path = require('path');
+
+const RUN = [path.join(__dirname, 'lua', 'run.js'), 'win-rates.lua', path.join(__dirname, '..', 'addon', 'CollectorsCodex', 'CardOpponent.lua')];
+// WHAT: Matches per process. WHY: Twelve is every zone with either side starting, and small jobs share the work evenly.
+const DOZEN = 12;
+const matches = Math.ceil(Number(process.argv[2] || 48) / DOZEN) * DOZEN;
+if (!(matches > 0)) { console.log('Usage: node tests/win-rates.js [matches]'); process.exit(1); }
+
+// WHAT: Runs win-rates.lua and gives its output; anything but a clean end is an error.
+function lua(...args) {
+	return new Promise((resolve, reject) => {
+		const p = spawn(process.execPath, [...RUN, ...args.map(String)]);
+		let out = '';
+		p.stdout.on('data', d => out += d);
+		p.stderr.on('data', d => out += d);
+		p.on('error', reject);
+		p.on('close', code => code === 0 ? resolve(out) : reject(new Error(out)));
+	});
+}
+
+async function main() {
+	const names = (await lua()).split(/\r?\n/);
+	const list = kind => names.filter(l => l.startsWith(kind + ' ')).map(l => l.slice(kind.length + 1));
+	const foes = list('foe'), players = list('player');
+	const jobs = [], won = foes.map(() => players.map(() => 0));
+	for (let n = 0; n < matches; n += DOZEN) foes.forEach((_, f) => players.forEach((_, p) => jobs.push([f, p])));
+	// WHAT: Several matches at once, on at most half the processors and never more than eight.
+	// WHY:  One after another takes many minutes, and the computer must stay usable for the game.
+	const work = async () => {
+		for (let job; (job = jobs.shift());) {
+			const [f, p] = job, out = await lua(f + 1, p + 1, DOZEN);
+			const m = out.match(/^result (\d+) (\d+) (\d+)/m);
+			if (!m) throw new Error('no result: ' + out);
+			won[f][p] += Number(m[1]);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length >> 1)) }, work));
+	console.log(`How often the player wins, ${matches} matches each:\n`);
+	console.log('Opponent'.padEnd(34) + players.map(p => p.padStart(14)).join(''));
+	foes.forEach((name, f) => console.log(name.padEnd(34) + won[f].map(w => (Math.round(100 * w / matches) + '%').padStart(14)).join('')));
+}
+main().catch(e => { console.error('ERROR ' + e.message); process.exit(1); });

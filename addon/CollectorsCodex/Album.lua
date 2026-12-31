@@ -354,21 +354,6 @@ local function TellGameNames(replaced)
 	ns.Print("some sets now use the game's own names, from the Collections window. Your pieces keep their grades.")
 end
 
--- WHAT: Milliseconds since the game started, or nil where the game's clock is missing (tests).
-local function Clock() return debugprofilestop and debugprofilestop() or nil end
-
--- WHAT: The pause function for job `j`: gives up the frame once BUILD_MS are used. Only every 16th call reads the clock.
--- WHY:  It is called for every item, so it must cost next to nothing. Without a clock it never waits: a one-frame build.
-local function PauseFor(j)
-	local calls = 0
-	return function()
-		calls = calls + 1
-		if calls % 16 ~= 0 then return end
-		local now = Clock()
-		if now and now - j.started >= Album.BUILD_MS then coroutine.yield() end
-	end
-end
-
 -- WHAT: Runs the waiting work, one entry per frame, each in ns.Safe.
 -- WHY:  Each entry re-checks thousands of pieces with ATT; all at once would be the long frame #45 avoids. Work that still
 --       finds no sets (a new build started) puts itself back.
@@ -393,7 +378,7 @@ end
 local function Step(j)
 	-- WHAT: A build replaced by a newer one (or dropped) stops here.
 	if job ~= j then return end
-	j.started = Clock()
+	j.started = ns.Clock()
 	local ok, cat = coroutine.resume(j.co)
 	if ok and coroutine.status(j.co) ~= "dead" then
 		j.async = true
@@ -420,7 +405,7 @@ end
 --       a frame. A small build ends within this call.
 local function StartBuild(key, mode, minPieces, tmogCount)
 	local j = { key = key, tmogCount = tmogCount }
-	local pause = PauseFor(j)
+	local pause = ns.PauseFor(j, Album.BUILD_MS)
 	j.co = coroutine.create(function()
 		local items = ns.GahBridge.Items(nil, pause)
 		if not items then return nil end

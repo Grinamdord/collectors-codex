@@ -1,6 +1,7 @@
--- Collector's Codex: the computer player of the card game (PRD-004 #57).
--- WHAT: Picks a legal hand and chooses moves. No game calls. For now one easy opponent, William Pestle.
--- WHY:  Kept apart from the rules, so a harder way of thinking (#59) and more opponents (#62) change only this file.
+-- Collector's Codex: the computer player of the card game (PRD-004 #57, #59).
+-- WHAT: Picks a legal hand and chooses moves, as an easy opponent or a hard one. No game calls. For now the only opponent is
+--       William Pestle, an easy one.
+-- WHY:  Kept apart from the rules, so more opponents (#62) change only this file.
 local _, ns = ...
 local Opponent = {}
 ns.CardOpponent = Opponent
@@ -9,8 +10,9 @@ ns.CardOpponent = Opponent
 Opponent.BUDGET = 15
 
 -- WHAT: The first opponent: the id his results are saved under (never change it), name, points for a hand,
---       favourite armour type, and how many hands he tries before he takes the best. WHY: PRD-004: five points means five cards of level 1-10 sets, so a new player's cards can beat him.
-Opponent.PESTLE = { id = "pestle", name = "William Pestle", budget = 5, armor = 1, tries = 1 }
+--       favourite armour type, how many hands he tries before he takes the best, and whether he plays hard.
+-- WHY:  PRD-004: five points means five cards of level 1-10 sets, so a new player's cards can beat him.
+Opponent.PESTLE = { id = "pestle", name = "William Pestle", budget = 5, armor = 1, tries = 1, hard = false }
 Opponent.LIST = { Opponent.PESTLE }
 
 -- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
@@ -79,10 +81,8 @@ end
 --       than they won.
 local WAVER = 5
 
--- WHAT: An easy move for `side`: the card and tile that flip the most right now, with luck mixed in. Returns the hand
---       index and the tile, or nil when it isn't that side's turn. `random()` gives 0 to 1.
-function Opponent.Move(m, side, random)
-	if m.over or m.tie or m.turn ~= side then return nil end
+-- WHAT: An easy move: the card and tile that flip the most right now, with luck mixed in.
+local function EasyMove(m, side, random)
 	local index, tile, best
 	for i = 1, #m.hands[side] do
 		for t = 1, 9 do
@@ -94,4 +94,68 @@ function Opponent.Move(m, side, random)
 		end
 	end
 	return index, tile
+end
+
+-- WHAT: With this many empty tiles or fewer a hard opponent plays every line to the end of the board. More than any value
+--       in cards, WIN is what a won match is worth.
+-- WHY:  Before that he looks at his move and the answer to it; a third step would take too long.
+local ENDGAME, WIN = 5, 100
+
+-- WHAT: How good match `m` is for `side`: its cards minus the other side's, plus or minus WIN when it is over. A 5-5 that
+--       leads to sudden death is worth 0.
+local function Value(m, side)
+	local value = ns.CardMatch.Score(m, side) - ns.CardMatch.Score(m, 3 - side)
+	if m.over == side then return value + WIN elseif m.over == 3 - side then return value - WIN end
+	return value
+end
+
+-- WHAT: The value of `m` for `side`, whose turn it is, when both sides play their best for `depth` more cards. Values outside
+--       `low` to `high` don't matter to the caller, so a line that leaves that range is cut short. `pause` runs for every
+--       card tried.
+-- WHY:  Cutting changes no result, only the time.
+local function Search(m, side, depth, low, high, pause)
+	if depth == 0 or m.over or m.tie then return Value(m, side) end
+	for i = 1, #m.hands[side] do
+		for t = 1, 9 do
+			if not m.board[t] then
+				if pause then pause() end
+				local _, after = ns.CardMatch.Preview(m, side, i, t)
+				local value = -Search(after, 3 - side, depth - 1, -high, -low, pause)
+				if value > low then low = value end
+				if low >= high then return low end
+			end
+		end
+	end
+	return low
+end
+
+-- WHAT: A hard move: the card and tile that leave `side` best off after the other side's best answers. Luck only chooses
+--       between equally good moves. WHY: So he never throws a win away, but doesn't play the same match every time.
+local function HardMove(m, side, random, pause)
+	local empty = 9 - m.placed
+	local depth = empty <= ENDGAME and empty - 1 or 1
+	local index, tile, best, luck
+	for i = 1, #m.hands[side] do
+		for t = 1, 9 do
+			if not m.board[t] then
+				if pause then pause() end
+				local _, after = ns.CardMatch.Preview(m, side, i, t)
+				-- WHAT: A move worse than the best so far may be cut short; an equally good one gets its exact value.
+				local value = -Search(after, 3 - side, depth, -2 * WIN, best and 1 - best or 2 * WIN, pause)
+				local chance = random()
+				if not best or value > best or (value == best and chance > luck) then index, tile, best, luck = i, t, value, chance end
+			end
+		end
+	end
+	return index, tile
+end
+
+-- WHAT: A move for `side`: the hand index and the tile, or nil when it isn't that side's turn. `random()` gives 0 to 1.
+--       `hard`: looks at replies too. `pause`, if given, is called all through a hard search.
+-- WHY:  `pause` lets the match page spread the search over frames (ADR-024) while this file makes no game calls. It
+--       only waits, so the move is the same with or without it.
+function Opponent.Move(m, side, random, hard, pause)
+	if m.over or m.tie or m.turn ~= side then return nil end
+	if hard then return HardMove(m, side, random, pause) end
+	return EasyMove(m, side, random)
 end

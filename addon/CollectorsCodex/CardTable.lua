@@ -1,4 +1,4 @@
--- Collector's Codex: the match page (PRD-004 #57, #58, #60, #61).
+-- Collector's Codex: the match page (PRD-004 #57 to #61).
 -- WHAT: Both hands, the board, the zone and its rule, the score and the log at the left; at the right the
 --       whole card pointed at, with its numbers now and why they differ. Holds no rules: it shows a match (CardMatch) and passes moves on. A page without a tab,
 --       opened from the hand page (CardHand.lua).
@@ -15,6 +15,10 @@ ns.CardTable = Table
 -- WHAT: Seconds before the opponent's card lands. WHY: An instant answer is hard to follow.
 Table.WAIT = 1.2
 
+-- WHAT: Milliseconds of thinking per frame. WHY: Half the set build's share (ADR-024): this runs in the middle of play, on
+--       every turn, and has the whole WAIT to hide in.
+Table.THINK_MS = 4
+
 local MINE, THEIRS = { 0.2, 0.5, 1 }, { 0.95, 0.25, 0.2 }
 local PALE, GOLD, RED, GREEN = { 1, 1, 1 }, { 1, 0.85, 0.2 }, { 1, 0.4, 0.35 }, { 0.77, 1, 0.85 }
 local DARK = { 0.25, 0.23, 0.2 }
@@ -24,6 +28,10 @@ Table.MINE, Table.GOLD, Table.DARK = MINE, GOLD, DARK
 -- WHAT: The match on the page, the opponent, the hand card picked (its number), the tile pointed at, and whether the page is
 --       asking if the player really gives up.
 local match, foe, picked, over, asking
+
+-- WHAT: The opponent's turn being worked on, { match, started, waited, index, tile }, or nil. Setting it to nil stops the
+--       search and the card it would have placed: every step checks that its own turn is still this one.
+local thinking
 
 -- ---------------------------------------------------------------------------------------------
 -- Starting a match (no frames)
@@ -97,7 +105,7 @@ local function Restore()
 		ns.Print("your saved card match couldn't be read and was dropped. It doesn't count as a loss.")
 		return
 	end
-	-- WHAT: `fresh` makes the page start as for a new match. WHY: The opponent's pause was lost with the reload.
+	-- WHAT: `fresh` makes the page start as for a new match, with a card shown whole.
 	match, foe, Table.fresh = m, found, true
 end
 
@@ -113,7 +121,7 @@ function Table.Start(mine, setup)
 	if going and not going.over then return nil, "You have a match in progress. Continue it from the Cards tab." end
 	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random)
 	if not theirs then return nil, setup.foe.name .. " has no cards: scan your items with Global Alt Helper" end
-	foe, picked, over = setup.foe, nil, nil
+	foe, picked, over, thinking = setup.foe, nil, nil, nil
 	match = ns.CardMatch.New(mine, theirs, setup.tiles, math.random(2), setup.zone)
 	Keep()
 	return true
@@ -329,19 +337,55 @@ local function Draw(frame)
 	frame.giveUp:SetShown(not match.over and not match.tie)
 end
 
--- WHAT: The opponent's move, after a pause. WHY: A match replaced or finished in the meantime, or waiting at 5-5, is left alone.
+-- WHAT: True while turn `j` is the one being worked on and its match still waits for the opponent.
+-- WHY:  A match replaced or finished in the meantime, or waiting at 5-5, is left alone.
+local function StillHis(j)
+	local m = j.match
+	return thinking == j and match == m and not m.over and not m.tie and m.turn == 2
+end
+
+-- WHAT: Places the opponent's card, once the pause is over and the move is found. Called at the end of each; the
+--       first call does nothing.
+local function Land(frame, j)
+	if not StillHis(j) or not j.waited or not j.index then return end
+	thinking = nil
+	ns.CardMatch.Place(j.match, 2, j.index, j.tile)
+	if match.over or match.tie then asking = nil end
+	Keep()
+	Draw(frame)
+end
+
+-- WHAT: One frame's share of the search; books the next frame while there is more to do.
+local function Think(frame, j)
+	if not StillHis(j) then return end
+	j.started = ns.Clock()
+	local ok, index, tile = coroutine.resume(j.co)
+	if not ok then
+		-- WHAT: A bug in the search: forget this turn, and let ns.Safe print it. WHY: Opening the page again then retries.
+		thinking = nil
+		error(index, 0)
+	end
+	if coroutine.status(j.co) ~= "dead" then
+		C_Timer.After(0, function() ns.Safe("card match", Think, frame, j) end)
+		return
+	end
+	j.index, j.tile = index, tile
+	Land(frame, j)
+end
+
+-- WHAT: The opponent's turn: starts the pause and the search side by side. Does nothing when it isn't his turn or he is
+--       thinking about it already. WHY: Side by side, so most of the search is hidden in the pause.
 local function Answer(frame)
-	if match.over or match.tie or match.turn ~= 2 then return end
-	local m = match
+	if match.over or match.tie or match.turn ~= 2 or (thinking and thinking.match == match) then return end
+	local j = { match = match }
+	thinking = j
+	local pause = ns.PauseFor(j, Table.THINK_MS)
+	j.co = coroutine.create(function() return ns.CardOpponent.Move(j.match, 2, math.random, foe.hard, pause) end)
 	C_Timer.After(Table.WAIT, function()
-		ns.Safe("card match", function()
-			if match ~= m or m.over or m.tie or m.turn ~= 2 then return end
-			ns.CardMatch.Place(m, 2, ns.CardOpponent.Move(m, 2, math.random))
-			if m.over or m.tie then asking = nil end
-			Keep()
-			Draw(frame)
-		end)
+		j.waited = true
+		ns.Safe("card match", Land, frame, j)
 	end)
+	ns.Safe("card match", Think, frame, j)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -399,7 +443,7 @@ end
 local function GiveUp(frame)
 	if match.over or match.tie then return end
 	if asking then
-		picked, over, asking = nil, nil, nil
+		picked, over, asking, thinking = nil, nil, nil, nil
 		ns.CardMatch.GiveUp(match, 1)
 		Keep()
 	else
@@ -462,8 +506,9 @@ local function Build(frame)
 	frame.again = Button("Play again", HAND_Y - 58, function() Again(frame) end)
 	-- WHAT: In the same place, because only one of the two is ever shown.
 	frame.giveUp = Button("Give up", HAND_Y - 58, function() if match then GiveUp(frame) end end)
-	-- WHAT: Leaving the page takes the question back. WHY: A click much later must ask again.
-	frame:SetScript("OnHide", function() asking = nil end)
+	-- WHAT: Leaving the page, or closing the window, takes the question back and stops the opponent's search.
+	-- WHY:  A click much later must ask again, and nothing may think on during a fight. Refresh starts his turn anew.
+	frame:SetScript("OnHide", function() asking, thinking = nil, nil end)
 	frame.back = Button("Cards", HAND_Y - 32, function() ns.ShowPage("cards") end, 57)
 	frame.rules = Button("Rules", HAND_Y - 32, function() if ns.Need(ns.CardHelp, "card rules") then ns.CardHelp.Open("match") end end, 57, 61)
 
@@ -475,7 +520,7 @@ local function Build(frame)
 	frame.explain:SetJustifyH("LEFT")
 end
 
--- WHAT: Shows the page. A new or restored match shows the first card of the hand, and the opponent moves if it's his turn.
+-- WHAT: Shows the page, and the opponent moves if it's his turn. A new or restored match shows the first card of the hand.
 --       With an empty hand (a restored 5-5) it shows the card on the first tile, as the board is full then.
 local function Refresh(frame)
 	if not match then return end
@@ -485,8 +530,8 @@ local function Refresh(frame)
 		local card = match.hands[1][1]
 		if card then ShowWhole(frame, card, Table.Explain(match, card))
 		else ShowWhole(frame, match.board[1].card, Table.Explain(match, match.board[1].card, 1)) end
-		Answer(frame)
 	end
+	Answer(frame)
 end
 
 -- WHAT: Closes the window when combat starts with the match on it. WHY: PRD story 33: the board mustn't cover a fight. Other
