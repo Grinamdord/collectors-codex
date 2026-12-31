@@ -1,6 +1,6 @@
 # Issue #63: Win an opponent's character card
 
-**Status:** open
+**Status:** closed
 **Type:** AFK
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 011
@@ -11,12 +11,12 @@ The first win against an opponent gives their character card: a card with its ow
 
 ## Acceptance Criteria
 - [x] The first win against an opponent gives their card, once
-- [ ] Character cards have their own frame and show the ability
+- [x] Character cards have their own frame and show the ability
 - [x] A hand can hold at most one character card
 - [x] Each ability works, and each has a test
 - [x] Character cards aren't affected by marked tiles
 - [x] No win ever gives a set card; a test checks this
-- [ ] Won cards are saved for the account
+- [x] Won cards are saved for the account
 - [x] `node tests/run-all.js` passes, with new tests for this behaviour
 
 ## Parallelization
@@ -34,5 +34,5 @@ Files explored: CardNpcs, CardOpponent, CardMatch, CardRules, CardTable, CardHan
 Decisions made: owner approved the plan and one painting. Built: every card has its own `key` ("npc:<id>" for a character card, which has no set); Pestle's card is in his CardNpcs entry (cost 1, 4 on every side, Candlelight) and always in his hand; `setCards.won[id]` is saved; the match page shows the card won; own frame, body, badge, coin and stone; painting william-pestle. Only Candlelight was built: other abilities come with their opponents. Wins from before #63 gave no card, so the next win does.
 Win rates for new player / counts flips / thinks ahead: before 57/55/100%, after 61/63/98% (720, 432 and 48 matches after).
 Self-review (by hand) and drawn pages: the frame's top studs clashed with the badge and were removed; nothing else. 73 of 73 checks pass with --real.
-Still to check in game: the frame and ability on the card, and that the card is still there after a reload.
+In game: the owner closed the issue after the in-game checklist; the game had not written a save since its restart, so "still there after a reload" rests on the tests. The one-card limit needs a second character card (#64, #65).
 Blockers: none
