@@ -120,7 +120,7 @@ What some NPCs who don't play cards say when asked: a clue to someone who does. 
 
 ## Marked tile
 
-A tile of the board that carries an armour type: +1 on every side for a card of that type, -1 for any other. See also: Match, Armour rule.
+A tile of the board that carries an armour type: +1 on every side for a card of that type, -1 for any other. One zone, Desolace, doubles both. Character cards are not affected. See also: Match, Armour rule.
 
 ---
 

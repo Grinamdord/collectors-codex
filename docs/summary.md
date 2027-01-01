@@ -54,11 +54,16 @@ realms, names show their realm, and each realm group keeps its own records, seas
 - compete in monthly seasons whose winners, Masterwork finds and record holders go into the Hall of Fame.
 
 **The card game (Forever only).** Every finished set of five or more items gives a card with a painted person. On the Cards
-tab you play Card Grid with them, on a 3 by 3 board, against NPCs you find in the world. Beating one wins their own
-character card. There are 52 character cards, for levels 1-60. The paintings are made with AI.
+tab you play Card Grid with them, on a 3 by 3 board, against NPCs you find in the world. A set's level, armour type and
+edition decide how strong its card is and how it plays.
+
+To find opponents, target an NPC and ask. Some play, some give a hint about who does, and the famous ones want you to win
+against somebody else first. Once found, an opponent can be played again from anywhere. Beating one wins their own character
+card with a special ability, and some enemies drop theirs the first time you defeat them. There are 52 character cards, for
+levels 1 to 60. The paintings are made with AI.
 
 **Settings.** A gear in the window's title bar opens the Settings page, where you can change the smallest named-set
-size, switch the community off, hide your card and hide the minimap button. Each change takes effect at once, and the
+size, switch the community off, hide your card, hide the minimap button and, on Forever, turn off the card messages. Each change takes effect at once, and the
 same settings can still be changed from chat.
 
 For how it's built, see [architecture.md](architecture.md).
@@ -69,8 +74,7 @@ For how it's built, see [architecture.md](architecture.md).
 ## What's in Progress
 
 <!-- SUMMARY:in-progress:START -->
-The card game (PRD-004) is complete in version 0.5.0, with opponents for levels 1 to 60. Those for levels 51 to 60
-haven't been seen in the live game yet.
+Nothing is being built right now.
 
 Some in-game checks are still open:
 
@@ -78,6 +82,8 @@ Some in-game checks are still open:
   finds, and being told a card is hidden after it's hidden from the Settings page.
 - On Retail: a newly obtained piece being graded with its popup, the Here page in an old zone and after a level-up, and
   how long the set list takes to build.
+- On Forever: the card game's opponents for levels 51 to 60, including where High Overlord Saurfang stands, and the first
+  defeat of several enemies who drop a card.
 - On Forever: a `/reload` look over every page after the shared-helper refactor.
 <!-- SUMMARY:in-progress:END -->
 

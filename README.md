@@ -90,7 +90,8 @@ Useful commands:
 - Monthly seasons and a Hall of Fame.
 - A Settings page, opened from the title-bar gear.
 - On WoW: Forever, a painted card for every finished set of five or more items.
-- On WoW: Forever, a card game against NPCs you find in the world, with their own cards to win.
+- On WoW: Forever, a card game against NPCs you find in the world, with hints to lead you.
+- On WoW: Forever, 52 character cards to win from opponents and enemies, for levels 1-60.
 <!-- README:current-capabilities:END -->
 
 ## AI-made pictures

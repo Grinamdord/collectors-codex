@@ -37,6 +37,17 @@ flowchart LR
   Community --> Comms & Records
   Season --> Comms & Records & Grades & Community
   Minimap --> Comms
+  People --> Grades & CardRules
+  CardRules --> Grades
+  CardMatch --> CardRules & SetCatalogue
+  CardOpponent --> CardMatch & CardRules & People & Album
+  CardNpcs --> CardOpponent & CardMatch & CardTable & CardHand & Cards & Luck
+  Cards --> Album & People & CardRules & CardTable & CardNpcs & CardHelp
+  CardTable --> CardMatch & CardOpponent & CardNpcs & CardHand & Cards
+  CardHand --> CardMatch & CardOpponent & CardTable & Cards
+  CardHelp --> CardMatch & CardRules & CardOpponent
+  CardDrop --> CardNpcs & CardOpponent & Cards & Luck
+  Toast --> Cards & People
 ```
 
 Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua, TransmogSets.lua and
@@ -55,7 +66,7 @@ Shared helpers, and where they live:
   module that didn't load) and the settings list (ADR-020): `RegisterSetting`, `Setting`, `Settings` and
   `ChangeSetting`. It also has `ns.Game` (game, max level, an item's expansion, the realm key and the
   `/codex gameinfo` report), `RealmDB` (where the community's data is kept, ADR-026) and `RealmNow` (the realm clock).
-  Core, Comms, CardView and Minimap each register their own settings, and the Settings page and the slash commands both
+  Core, Comms, CardView, Cards and Minimap each register their own settings, and the Settings page and the slash commands both
   change them through `ChangeSetting`.
 - **Comms.lua:** `SendAll`, one message to every other Codex user, and `Qualify`, which makes a Retail name
   "Name-Realm" (ADR-027).
@@ -78,7 +89,17 @@ Shared helpers, and where they live:
 | Here.lua | Sets with pieces in the current zone, and which alts to bring. |
 | Wardrobe.lua | Browse sets on the character's model. |
 | SetPage.lua | One set's pieces with the character wearing it (tabless page). |
-| Toast.lua | The set-progress popup. |
+| People.lua | Forever's set cards: which finished sets give one, and the person, line and painting each shows. |
+| CardRules.lua | A card's cost, four numbers, armour rule and edition bonus; the abilities of character cards. No game calls. |
+| CardMatch.lua | The match rules: the board, flips, abilities, zone rules, sudden death, saving and loading. No game calls (ADR-032). |
+| CardOpponent.lua | The computer player: picks a hand, and plays an easy or a hard game (ADR-034). No game calls. |
+| CardNpcs.lua | The list of NPCs who play, give a hint or drop their card; asking the target; the Opponents view. Forever only. |
+| Cards.lua | The Cards tab: the cards won, the closest sets, and the shared drawing of a card. Forever only. |
+| CardTable.lua | The match page; keeps the match through fights and reloads, and counts results. Forever only. |
+| CardHand.lua | The page for choosing a hand within 15 points. Forever only. |
+| CardHelp.lua | The rules page, written from the rules' own texts. Forever only. |
+| CardDrop.lua | Notices a listed enemy's defeat and shows the card it gave. Forever only. |
+| Toast.lua | The set-progress popup, with a line for a new card. |
 | Luck.lua | Luck for rare and boss drops; the Codex line on item tooltips. |
 | Tracker.lua | Notices set pieces obtained, works out the source and rolls the grade. |
 | Comms.lua | Channel roster, whisper handshake, message encoding and the send queue. |
@@ -110,6 +131,10 @@ Shared helpers, and where they live:
   it is asked again after the build and each time a page opens. Forever's API lists no usable sets yet.
 - **The game's levels and expansions**: the max level (60 on Forever, the game's cap on Retail), an item's expansion for
   the filter, and on Retail a zone's scaling range (`C_Map.GetMapLevels`) for the Here page.
+- **The card game's own lists** (Forever): the NPCs in `CardNpcs.lua`, known by the number in their ID so that any language
+  works (ADR-035), and the people in `People.lua`. The NPC numbers were collected by hand from the game's creature cache and
+  other addons' data, and nothing is read from those at run time. An NPC is asked through the player's target, whose ID may be hidden in
+  places. An enemy's defeat comes from `PARTY_KILL` or from looting the body (ADR-037).
 - **The game's signals**: loot, quest, vendor and craft signals for the piece tracker (no combat log); realm date and time
   (`C_DateAndTime.GetCurrentCalendarTime`) for daily picks and seasons; server time (`GetServerTime`) for message
   dates; on Retail the connected-realm list for the realm key; the public channel roster and addon whispers for the community; `DressUpModel` for try-on.
@@ -146,9 +171,12 @@ Everything else is per account in both games.
 | `standings` | Season | This month's standings heard (per account). Per realm. |
 | `hall` | Season | Past season winners (24 kept) and Masterwork finds (50 kept). Per realm. |
 | `minimap` | Minimap | Button position and shown state. |
+| `setCards` | Cards, CardTable, CardHand, CardNpcs | Forever's card game: `armor` and `sort` (the tab's filter and order), `quiet` (card messages off), `hand` (the last hand, as card keys), `match` (one unfinished match: its start and moves, ADR-033), `results` (wins and losses per opponent), `found` (opponents found), `hints` (hints heard, by NPC number) and `won` (character cards won). |
+
+Set cards themselves are never saved: they are worked out from the finished sets each time (ADR-029).
 
 The Settings page keeps nothing of its own: each setting's getter and setter read and write its owner's table above
-(`sets.minPieces`, `community.on`, `card.hidden`, `minimap.hidden`).
+(`sets.minPieces`, `community.on`, `card.hidden`, `setCards.quiet`, `minimap.hidden`).
 <!-- ARCH:saved-data:END -->
 
 ---
@@ -176,6 +204,7 @@ flowchart TD
   F --> R["Records.Update (shortly after):<br/>new realm records -> whisper, Season.OnRecordsWon"]
   F --> P[Chat line with grade, band and source]
   TR[TRANSMOG_COLLECTION_SOURCE_ADDED] --> TO["Toast: compare set counts with the last snapshot"]
+  TO -->|"set of 5+ items finished (Forever)"| CA["New card: chat line and popup line"]
 ```
 
 - **Source:** drop, quest, craft or vendor, from the game's own loot lines paired with quest and vendor signals
@@ -233,7 +262,7 @@ flowchart TD
 
 <!-- ARCH:pages:START -->
 The window opens on the Card. Pages register with `ns.RegisterPage` and get tabs in load order; only the open page's
-frame is shown, so a page's timers run only while it's open. The tabs are the same in both games.
+frame is shown, so a page's timers run only while it's open. The tabs are the same in both games, except Cards, which is on Forever only.
 
 | Tab | Page | Notes |
 |---|---|---|
@@ -242,20 +271,25 @@ frame is shown, so a page's timers run only while it's open. The tabs are the sa
 | Album | Album.lua | Set cards by level group, up to the game's max level; expansion chips on Retail; click opens the set page. |
 | Here | Here.lua | Follows the current zone; on Retail also the character's level. |
 | Wardrobe | Wardrobe.lua | Shares the Album's filters, with one button for the expansion (ADR-010). |
+| Cards | Cards.lua | Forever only. The set and character cards, with a switch to the Opponents view (CardNpcs.lua). |
 | Community | Community.lua | Views: Noticeboard, Season, Hall of Fame (`Community.AddView`). |
 
 Tabless pages (`noTab`): the **set page** (SetPage.lua, from the Album, Wardrobe, Here or the popup; ADR-005) and
 **another player's card** (CardView.lua, from the right-click "View card" menu or `/codex card`) and **Settings**
 (Settings.lua, from the gear in the title bar; ADR-020). Settings goes back to the page it was opened from.
 
+The card game has three more, on Forever: **choosing a hand** (CardHand.lua), **the match** (CardTable.lua) and **the rules**
+(CardHelp.lua). A fight closes the window when the match is open; the match is kept and can be continued from the Cards tab.
+
 | Group | Setting | Owner | Also changed by |
 |---|---|---|---|
 | Sets | Smallest named set (2–10) | Core | `/codex setsize N` |
 | Community | Community (on/off) | Comms | `/codex community` |
 | Community | Hide my card from other players | CardView | `/codex hidecard` |
+| Cards | Card messages (on/off, Forever) | Cards | — |
 | Interface | Show minimap button | Minimap | `/codex minimap` |
 
-Outside the window: the set-progress popup (Toast.lua), the item tooltip line (Luck.lua), the minimap button and the
+Outside the window: the set-progress popup (Toast.lua), the window for a card won from an enemy (CardDrop.lua), the item tooltip line (Luck.lua), the minimap button and the
 AddOns menu entry.
 
 The expansion filter shows on Retail, and on Forever only when sets come from more than one known expansion.
@@ -286,6 +320,10 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 - `--real` adds `tests/real-sets.js`: SetCatalogue.lua on this computer's saved Global Alt Helper data, compared set
   by set with GAH's own `web/sets.js` at sizes 3 and 4 in both counting modes (before transmog sets are merged in), plus the Album level groups, Here
   lookups and card numbers. One `runLua` runner loads the saved file and a namespace with Core.lua for each part.
+- **The card game:** each of its files has a test, and `test-cardgame` loads the whole addon to check the messages and that Retail
+  shows no trace of it. The run also checks that every painting the code names exists and that none is spare.
+- **Difficulty** is measured by hand, not in the test run: `node tests/win-rates.js [matches] [name ...]` plays simulated
+  players against the opponents with the addon's own rules. Run it after changing card numbers, match rules or an opponent.
 - Pages and the piece tracker are checked in game (HITL). Two-player messaging has no in-game check yet.
 <!-- ARCH:testing:END -->
 
@@ -300,8 +338,13 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 - **Not yet seen in game on Retail:** a newly obtained piece being graded with the real progress popup, Here's level range
   in an old zone and after a level-up, and how long the set build takes on a full scan (#44–#46). The check of owned
   pieces with ATT still runs in one frame, so it could cause a hitch.
-- **A full Retail scan needs a Global Alt Helper release newer than 0.5.3.** With 0.5.3 the scan can make GAH's saved
-  file too big to load, which loses its data. The fix isn't released yet.
+- **A full Retail scan needs Global Alt Helper 0.6.0 or newer.** With an older version the scan can make GAH's saved
+  file too big to load, which loses its data.
+- **Card game opponents not yet seen in game** (#65, #68, #69): none of the 20 for levels 51-60, so their places, hints and refusals are
+  unchecked, and High Overlord Saurfang's spot in Orgrimmar is unknown (his card says "In the city"). Also unseen: Zalazane's drop,
+  and the first defeats of Whitemane, Mukla, Hexx and Ukorz. Their numbers come from data, not from meeting them.
+- **The card game's difficulty is simulated.** The win rates come from simulated players, not real ones.
+- **The card game is for Forever only,** and only against NPCs. Nothing about it is sent to other players.
 - **The Daily Commission needs an English client:** zones are matched by their English names.
 - **Retail's zone list leaves some zones out** (ADR-028): starting zones, cities, PvP zones, zones that may need a
   questline, and zones whose name is shared or uncertain.
@@ -352,6 +395,12 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 | Roster | Roster.lua | — |
 | Minimap button | Minimap.lua | — |
 | Settings page and gear | Settings.lua, Window.lua, Core.lua (settings list); Comms.lua, CardView.lua, Minimap.lua register theirs | ADR-020 |
+| Set cards and their people (Forever) | Cards.lua, People.lua, CardRules.lua | ADR-029, ADR-030, ADR-031, ADR-039 |
+| New card messages and closest sets (Forever) | Toast.lua, Cards.lua | ADR-029 |
+| Card Grid matches, hands and the rules page (Forever) | CardMatch.lua, CardTable.lua, CardHand.lua, CardHelp.lua | ADR-032, ADR-033 |
+| Computer opponents (Forever) | CardOpponent.lua | ADR-034 |
+| Finding opponents, hints and famous opponents (Forever) | CardNpcs.lua | ADR-035, ADR-038 |
+| Character cards and enemy drops (Forever) | CardNpcs.lua, CardDrop.lua, CardRules.lua | ADR-036, ADR-037 |
 | Addon icon | art/icon.svg, tools/build-art.ps1 | — |
 <!-- ARCH:feature-inventory:END -->
 
@@ -390,4 +439,15 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 | [ADR-026](adr/ADR-026-community-data-per-realm-under-the-lowest-connected-realm-name.md) | On Retail the community's data is kept per realm, under the group's lowest realm name. |
 | [ADR-027](adr/ADR-027-retail-names-carry-their-realm-everywhere.md) | On Retail every community name is "Name-Realm", made in one place. |
 | [ADR-028](adr/ADR-028-retail-daily-picks-from-a-frozen-named-zone-list-by-realm-key.md) | Retail's daily picks come from a frozen list of 92 zones, hashed with the realm key. |
+| [ADR-029](adr/ADR-029-set-cards-are-worked-out-and-never-saved.md) | Set cards are worked out from finished sets of five or more items, and never saved. |
+| [ADR-030](adr/ADR-030-cards-are-layers-of-stored-pictures-with-game-text.md) | A card is stored pictures in layers, with the text drawn by the game. |
+| [ADR-031](adr/ADR-031-a-cards-numbers-add-up-to-a-fixed-total-for-its-cost.md) | A card's four numbers add up to a fixed total for its cost. |
+| [ADR-032](adr/ADR-032-the-match-rules-are-one-module-without-game-calls.md) | The match rules are one module without game calls. |
+| [ADR-033](adr/ADR-033-a-saved-match-is-its-start-and-its-moves.md) | A saved match is its start and its moves. |
+| [ADR-034](adr/ADR-034-a-hard-opponent-searches-replies-and-stops-when-the-match-is-closed.md) | A hard opponent searches replies over frames, and stops when the match is closed. |
+| [ADR-035](adr/ADR-035-npcs-are-one-list-known-by-number-and-asked-by-targeting.md) | The card game's NPCs are one list, known by number and asked by targeting. |
+| [ADR-036](adr/ADR-036-a-character-card-has-a-key-but-no-set-and-only-its-owner-is-saved.md) | A character card has a key but no set, and only whose card was won is saved. |
+| [ADR-037](adr/ADR-037-a-defeat-is-noticed-by-the-kill-message-or-by-looting-the-body.md) | A defeat is noticed by the kill message, or by looting the body. |
+| [ADR-038](adr/ADR-038-a-famous-opponent-waits-for-a-win-in-the-group-and-cities-borrow-a-board.md) | A famous opponent waits for a win in the level group, and cities borrow a board. |
+| [ADR-039](adr/ADR-039-most-sets-share-a-painted-person-chosen-by-a-hash-of-the-set.md) | Most sets share a painted person, chosen by a hash of the set. |
 <!-- ARCH:adr-index:END -->
