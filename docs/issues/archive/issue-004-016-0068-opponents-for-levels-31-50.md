@@ -1,6 +1,6 @@
 # Issue #68: Opponents for levels 31-50
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 016
