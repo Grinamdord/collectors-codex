@@ -101,7 +101,7 @@ function Toast.NewCards(changes)
 	if not ns.Cards or not ns.Cards.MessagesOn() then return out end
 	for _, c in ipairs(changes) do
 		if c.finished and #c.set.pieces >= ns.People.MIN_ITEMS then
-			out[#out + 1] = { key = c.set.key, name = ns.Cards.Title({ set = c.set, person = ns.People.Of(c.set) }) }
+			out[#out + 1] = { key = c.set.key, set = c.set, name = ns.Cards.Title({ set = c.set, person = ns.People.Of(c.set) }) }
 		end
 	end
 	return out
@@ -184,6 +184,9 @@ local function Build()
 	end)
 end
 
+-- WHAT: The panel while it is on show, else nil. WHY: The card window (CardDrop.lua) opens beside it, not over it (#74).
+function Toast.Shown() return panel and panel:IsShown() and panel or nil end
+
 -- WHAT: Hides the panel and forgets the sets it showed. WHY: The next batch of looks then starts a fresh panel.
 function Toast.Close()
 	if panel then
@@ -250,6 +253,8 @@ local function ShowPanel(changes)
 	panel:SetHeight(height)
 	panel.t = 0
 	panel:Show()
+	-- WHAT: A card already on show moves aside. WHY: Both are in the middle of the screen (#74). Retail has no card window.
+	if ns.CardDrop then ns.CardDrop.Place() end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -284,12 +289,17 @@ local function Check()
 	snapshot = Toast.Snapshot(cat)
 	if #changes == 0 then return end
 	for _, line in ipairs(Toast.ChatLines(changes)) do ns.Print(line) end
-	for _, card in ipairs(Toast.NewCards(changes)) do
-		if not told[card.key] then ns.Print("New card: " .. card.name .. ". It's on the Cards tab.") end
-		told[card.key] = true
-	end
 	ShowPanel(changes)
+	for _, card in ipairs(Toast.NewCards(changes)) do
+		if not told[card.key] then
+			told[card.key] = true
+			ns.Print("New card: " .. card.name .. ". It's on the Cards tab.")
+			-- WHAT: The card itself, in its window (#74). WHY: After the panel, so the window knows to open beside it.
+			if ns.CardDrop then ns.CardDrop.FromSet(card.set, cat.mode) end
+		end
+	end
 end
+
 -- WHAT: A sample popup from real sets: the most complete unfinished set shown finishing, and two more moving one
 --       piece forward. Nothing is saved or counted. WHY: "/codex testpopup" lets the look be checked at any time.
 function Toast.Preview()

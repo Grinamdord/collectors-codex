@@ -139,13 +139,13 @@ function Cards.Settings()
 end
 
 -- WHAT: Whether the card game's messages are on (the default), and the switch for it on the Settings page.
--- WHY:  PRD story 52. One setting for every message about a new card: the window of an enemy's card (CardDrop.lua) and
+-- WHY:  PRD story 52. One setting for every message about a new card: the window that shows it (CardDrop.lua) and
 --       the lines about a finished set's card (Toast.lua). Only "off" is saved, so data from before it counts as on.
 function Cards.MessagesOn() return not Cards.Settings().quiet end
 ns.RegisterSetting({
 	key = "cards.messages", group = "Cards", order = 1, kind = "toggle",
 	label = "Card messages",
-	help = "Tells you when a finished set gives a card, and shows a card won from an enemy in its own window. Without it you still get the cards.",
+	help = "Tells you when a finished set gives a card, and shows that card, or one won from an enemy, in its own window. Without it you still get the cards.",
 	get = Cards.MessagesOn,
 	set = function(on) Cards.Settings().quiet = not on or nil end,
 })

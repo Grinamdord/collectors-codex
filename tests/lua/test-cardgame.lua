@@ -88,7 +88,13 @@ local function CardTalk(c) for _, s in ipairs(c.said) do if s:lower():find("card
 local function CardSetting(c) for _, s in ipairs(c.ns.Settings()) do if s.group == "Cards" then return true end end return false end
 
 local on = Play(Client("1.60.1", 16001))
-check("Forever: the finished set and Hogger both tell of a new card", on.Said("Set complete:") and on.Said("New card: ") and on.Said("You defeated Hogger!"), table.concat(on.said, " | "):sub(1, 300))
+check("Forever: the finished set tells of its new card and shows it (#74)", on.Said("Set complete:") and on.Said("New card: ") and on.Said("You finished Brigand's!"), table.concat(on.said, " | "):sub(1, 300))
+-- WHAT: The card window: the frame with a card and an X of its own. Hogger's card waits until its X is clicked.
+local window
+for _, f in ipairs(on.frames) do if rawget(f, "close") and rawget(f, "card") and rawget(f, "back") then window = f end end
+local early = on.Said("You defeated Hogger!")
+window.close.scripts.OnClick(window.close)
+check("Forever: closing it shows Hogger's card, which waited", not early and on.Said("You defeated Hogger!"), early)
 check("Forever: the setting is there", CardSetting(on) and on.ns.Cards ~= nil)
 
 local off = Play(Client("1.60.1", 16001, true))

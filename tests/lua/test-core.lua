@@ -97,6 +97,11 @@ local sampled = 0
 ns.CardDrop = { Preview = function() sampled = sampled + 1 end }
 SlashCmdList.COLLECTORSCODEX("TestCard")
 check("testcard shows the sample", sampled == 1 and #printed == 1 and toggled == 3)
+-- WHAT: "/codex testcard set" (#74) shows the sample of a finished set's card instead.
+local setSampled = 0
+ns.CardDrop.PreviewSet = function() setSampled = setSampled + 1 end
+SlashCmdList.COLLECTORSCODEX("testcard Set")
+check("testcard set shows a set's card", setSampled == 1 and sampled == 1 and #printed == 1 and toggled == 3)
 ns.CardDrop = nil
 
 -- WHAT: "/codex setsize N" sets the minimum named-set size (2 to 10); the default is 3 (#16).

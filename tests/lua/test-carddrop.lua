@@ -135,6 +135,62 @@ check("turned on again, the old one doesn't pop up", ns.Cards.MessagesOn() and n
 Fresh(); ns.CardDrop.Preview()
 check("the sample shows a card, says so and saves nothing", Shown() and Window().card.title.text == "Hogger" and Window().text.text:match("sample") and Won() == 0)
 
+-- WHAT: The card of a finished set (#74). Toast.lua decides which sets; a stand-in for it has only the popup's frame.
+Fresh()
+local popup
+ns.Toast = { Shown = function() return popup end }
+-- WHAT: A set of five pieces, `have` of them owned. WHY: Enough for a card.
+local function Set(key, name, have)
+	local s = { key = key, name = name, armor = 2, collected = have, total = 5, pieces = {} }
+	for i = 1, 5 do s.pieces[i] = { id = i, slot = i, level = 20 } end
+	return s
+end
+ns.Album.GradeOf = function(_, mode) return mode == "looks" and { edition = "Gold", grade = 80 } or nil end
+-- WHAT: Where the window was put last: its point, and what it hangs on.
+local spot
+local function Watch() rawset(Window(), "SetPoint", function(_, point, to) spot = { point, to } end) end
+local leather, cloth = Set("x1", "Dirty Leather", 5), Set("x2", "Old Cloth", 5)
+ns.CardDrop.FromSet(leather, "looks")
+check("a finished set's card is shown, naming the set and the tab", Shown() and Window().title.text == "You finished Dirty Leather!" and Window().text.text:match("Cards tab"), Window() and Window().title.text)
+check("it is that set's card", Window().card.title.text == ns.Cards.Title(ns.Cards.Of(leather)), Window().card.title.text)
+check("nothing about it is saved", Won() == 0)
+Watch()
+Kill(HOGGER); ns.CardDrop.FromSet(cloth, "looks")
+check("other cards wait, an enemy's too", Window().title.text == "You finished Dirty Leather!")
+Close()
+check("the enemy's came first", Shown() and Window().title.text == "You defeated Hogger!")
+check("without the popup it opens in the middle", spot[1] == "CENTER" and spot[2] == UIParent)
+popup = Test.Frame(); Close()
+check("then the next set's, left of the popup", Shown() and Window().title.text == "You finished Old Cloth!" and spot[1] == "TOPRIGHT" and spot[2] == popup, spot[1])
+popup = nil; ns.CardDrop.Place(); popup = Test.Frame(); ns.CardDrop.Place()
+check("a popup that opens later moves it aside", spot[2] == popup)
+Close()
+check("then none is left here either", not Shown())
+combat = true; ns.CardDrop.FromSet(leather, "looks")
+check("in a fight a set's card waits", not Shown())
+combat = false; Fire("PLAYER_REGEN_ENABLED")
+check("and is shown after it", Shown() and Window().title.text == "You finished Dirty Leather!")
+-- WHAT: The card's edition is the one the Cards tab shows.
+local filled
+local fill = ns.Cards.Fill
+ns.Cards.Fill = function(f, card) filled = card; return fill(f, card) end
+Close(); ns.CardDrop.FromSet(leather, "looks")
+check("the card has the set's edition and grade", filled.edition == "Gold" and filled.grade == 80 and filled.key == "x1")
+
+-- WHAT: The sample of a set's card.
+Fresh()
+local sets, why = { Set("x1", "Dirty Leather", 2), Set("x2", "Old Cloth", 4), Set("x3", "Done", 5) }, nil
+ns.Album.GradeOf = function() end
+ns.Album.Data = function() if why then return nil, why end return { sets = sets, mode = "looks" } end
+ns.CardDrop.PreviewSet()
+check("the set sample: the closest unfinished set, says so, saves nothing", Shown() and Window().title.text == "You finished Old Cloth!" and Window().text.text:match("sample") and Won() == 0 and #printed == 0, Window() and Window().title.text)
+Fresh(); sets = { sets[3] }
+ns.Album.Data = function() if why then return nil, why end return { sets = sets, mode = "looks" } end
+ns.CardDrop.PreviewSet()
+check("no unfinished set: a line in the chat", not Shown() and #printed == 1 and printed[1]:match("no unfinished set"))
+why = "not ready"; ns.CardDrop.PreviewSet()
+check("sets not ready: says why", not Shown() and printed[2] == "not ready")
+
 -- WHAT: An error in the card game while looting.
 Fresh(); ns.CardNpcs.Defeat = function() error("boom") end; Loot({ HOGGER, 1 })
 check("an error is one line in the chat", #printed == 1 and printed[1]:match("^card drop error"), printed[1])

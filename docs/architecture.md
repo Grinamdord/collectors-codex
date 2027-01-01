@@ -46,8 +46,8 @@ flowchart LR
   CardTable --> CardMatch & CardOpponent & CardNpcs & CardHand & Cards
   CardHand --> CardMatch & CardOpponent & CardTable & Cards
   CardHelp --> CardMatch & CardRules & CardOpponent
-  CardDrop --> CardNpcs & CardOpponent & Cards & Luck
-  Toast --> Cards & People
+  CardDrop --> CardNpcs & CardOpponent & Cards & Luck & Album & Toast
+  Toast --> Cards & People & CardDrop
 ```
 
 Every page also uses Window.lua's page registry, and every file but the bridges, SetCatalogue.lua, TransmogSets.lua and
@@ -98,8 +98,8 @@ Shared helpers, and where they live:
 | CardTable.lua | The match page; keeps the match through fights and reloads, and counts results. Forever only. |
 | CardHand.lua | The page for choosing a hand within 15 points. Forever only. |
 | CardHelp.lua | The rules page, written from the rules' own texts. Forever only. |
-| CardDrop.lua | Notices a listed enemy's defeat and shows the card it gave. Forever only. |
-| Toast.lua | The set-progress popup, with a line for a new card. |
+| CardDrop.lua | Notices a listed enemy's defeat, and shows a new card in its window: the enemy's, or a just finished set's. Forever only. |
+| Toast.lua | The set-progress popup, with a line for a new card. Passes that card to CardDrop.lua's window. |
 | Luck.lua | Luck for rare and boss drops; the Codex line on item tooltips. |
 | Tracker.lua | Notices set pieces obtained, works out the source and rolls the grade. |
 | Comms.lua | Channel roster, whisper handshake, message encoding and the send queue. |
@@ -289,7 +289,7 @@ The card game has three more, on Forever: **choosing a hand** (CardHand.lua), **
 | Cards | Card messages (on/off, Forever) | Cards | — |
 | Interface | Show minimap button | Minimap | `/codex minimap` |
 
-Outside the window: the set-progress popup (Toast.lua), the window for a card won from an enemy (CardDrop.lua), the item tooltip line (Luck.lua), the minimap button and the
+Outside the window: the set-progress popup (Toast.lua), the window for a card won from an enemy or given by a finished set (CardDrop.lua), the item tooltip line (Luck.lua), the minimap button and the
 AddOns menu entry.
 
 The expansion filter shows on Retail, and on Forever only when sets come from more than one known expansion.
@@ -396,7 +396,7 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 | Minimap button | Minimap.lua | — |
 | Settings page and gear | Settings.lua, Window.lua, Core.lua (settings list); Comms.lua, CardView.lua, Minimap.lua register theirs | ADR-020 |
 | Set cards and their people (Forever) | Cards.lua, People.lua, CardRules.lua | ADR-029, ADR-030, ADR-031, ADR-039 |
-| New card messages and closest sets (Forever) | Toast.lua, Cards.lua | ADR-029 |
+| New card messages and closest sets (Forever) | Toast.lua, CardDrop.lua, Cards.lua | ADR-029 |
 | Card Grid matches, hands and the rules page (Forever) | CardMatch.lua, CardTable.lua, CardHand.lua, CardHelp.lua | ADR-032, ADR-033 |
 | Computer opponents (Forever) | CardOpponent.lua | ADR-034 |
 | Finding opponents, hints and famous opponents (Forever) | CardNpcs.lua | ADR-035, ADR-038 |

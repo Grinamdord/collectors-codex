@@ -576,7 +576,8 @@ ns.RegisterSetting({
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
 --       down, "/codex ask" asks the targeted NPC if they play cards, "/codex testcard" shows a sample of the window of a
---       card won from an enemy, "/codex gameinfo" prints and saves the game report (#39).
+--       card won from an enemy and "/codex testcard set" that of a finished set's card, "/codex gameinfo" prints and
+--       saves the game report (#39).
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
 --       word here is a shortcut that uses the same setter as the page, so the two always agree.
 SLASH_COLLECTORSCODEX1 = "/codex"
@@ -639,9 +640,11 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		if word == "post" then _, line = ns.Community.Post(rest, zone) else _, line = ns.Community.Unpost() end
 		ns.Print(line)
 	elseif word == "testcard" then
-		-- WHAT: A sample of the window for an enemy's card (#64). WHY: Its look can be checked without a defeat.
+		-- WHAT: A sample of the window for an enemy's card (#64), or with "set" for a finished set's card (#74).
+		-- WHY:  Its look can be checked without a defeat or a finished set.
 		if ns.Game.IsRetail() then ns.Print("the card game is only in WoW: Forever."); return end
-		if Need(ns.CardDrop, "card window") then ns.CardDrop.Preview() end
+		if not Need(ns.CardDrop, "card window") then return end
+		if rest:lower() == "set" then ns.CardDrop.PreviewSet() else ns.CardDrop.Preview() end
 	elseif word == "ask" then
 		-- WHAT: Asks the targeted NPC if they play cards (#62). WHY: Works in a macro and with the window closed. On Retail the
 		--       file adds nothing, so a missing one would wrongly ask for a restart.

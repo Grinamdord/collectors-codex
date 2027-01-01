@@ -149,6 +149,10 @@ local pig, odd, small = big("pig", "Dirty Leather", 4), big("odd", "Oddments", 4
 small.pieces = { 1, 2, 3, 4 }
 cat.sets = { pig, odd, small, big("old", "Long Done", 5) }
 T._Prime()
+-- WHAT: The card window's side (#74): which sets it was given, and whether the panel was open by then.
+local revealed, placed = {}, 0
+ns.CardDrop = { Place = function() placed = placed + 1 end,
+	FromSet = function(s, mode) revealed[#revealed + 1] = s.key .. (T.Shown() == panel and mode == cat.mode and "" or " too early") end }
 -- WHAT: Collects what a check prints, as one text.
 local function Checked() printed = {}; T._Check(); return table.concat(printed, "|") end
 check("sets finished before: no message", Checked() == "" and not panel.shown)
@@ -159,17 +163,22 @@ pig.collected = 5
 check("a finished set says which card it gave, in the chat and on the panel", Checked() == "Set complete: Dirty Leather|New card: The Pig Herder. It's on the Cards tab."
 	and panel.card.shown and panel.card.text == "New card: The Pig Herder" and panel.height == 30 + 24 + 4 + 18, table.concat(printed, "|"))
 check("and says it once", Checked() == "")
+check("the card window gets that card, once, with the panel open; the small set's isn't sent", table.concat(revealed, ",") == "pig", table.concat(revealed, ","))
+check("the panel makes an open card window move aside", placed == 2, placed)
 odd.collected = 5
 check("a set without a person gives its own name; two cards share the panel's line", Checked():match("New card: Oddments%.") and panel.card.text == "2 new cards on the Cards tab", panel.card.text)
 pig.collected = 4; T._Check(); pig.collected = 5
 check("a count that dips and returns doesn't announce the card again", not Checked():match("New card"), table.concat(printed, "|"))
+check("nor show it again; the second set's card was shown", table.concat(revealed, ",") == "pig,odd", table.concat(revealed, ","))
 T.Close()
+check("a closed panel isn't in the way", T.Shown() == nil)
 on = false
 odd.collected = 4; T._Check(); odd.collected = 5; odd.key = "other"
 T._Prime(); odd.collected = 4; T._Prime(); odd.collected = 5
 check("messages off: complete, without a word about the card", Checked() == "Set complete: Oddments" and panel.shown and not panel.card.shown, table.concat(printed, "|"))
+check("messages off: no card window", #revealed == 2, #revealed)
 T.Close()
-on, ns.Cards = true, nil
+on, ns.Cards, ns.CardDrop = true, nil, nil
 odd.key = "retail"; odd.collected = 4; T._Prime(); odd.collected = 5
 check("without the card game (Retail): only the set", Checked() == "Set complete: Oddments" and not panel.card.shown)
 T.Close()

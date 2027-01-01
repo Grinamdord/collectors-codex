@@ -1,6 +1,6 @@
--- Collector's Codex: enemies that drop their card (PRD-004 #64).
+-- Collector's Codex: enemies that drop their card (PRD-004 #64), and the window that shows a new card.
 -- WHAT: Notices that a listed enemy was defeated, saves its character card the first time, and shows the card in a small
---       window of its own.
+--       window of its own. The card of a set finished just now is shown there too (#74; Toast.lua notices those).
 -- WHY:  The card can't be an item in the loot window. The combat log is forbidden in 12.x, so a defeat is noticed by the
 --       game's kill message and by looting the body (ADR-037); either one is enough.
 local _, ns = ...
@@ -19,13 +19,13 @@ ns.CardDrop = Drop
 local CARD_W, EDGE, HEAD = 300, 14, 58
 
 local window
-local waiting = {} -- WHAT: Cards to show, oldest first. WHY: One can come during a fight, or while another is on show.
+local waiting = {} -- WHAT: Cards to show as { card, title, text }, oldest first.
+-- WHY:  One can come during a fight, or while another is on show.
 
 -- WHAT: Builds the window (once): two lines, the whole card and the game's own X.
 -- WHY:  Without a name it adds no global. It takes the mouse, so a click on the card doesn't hit the world behind it.
 local function Build()
 	local w = CreateFrame("Frame", nil, UIParent)
-	w:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
 	w:SetFrameStrata("HIGH")
 	w:EnableMouse(true)
 	w:Hide()
@@ -35,6 +35,9 @@ local function Build()
 	ns.UI.Paint(ns.UI.Border(w), ns.C.GOLD)
 	w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	w.title:SetPoint("TOP", w, "TOP", 0, -12)
+	-- WHAT: One line, cut off where it would reach the X. WHY: A set's name can be long.
+	w.title:SetWidth(CARD_W - 20)
+	w.title:SetWordWrap(false)
 	w.text = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	w.text:SetPoint("TOP", w, "TOP", 0, -36)
 	w.card = ns.Cards.New(w, CARD_W)
@@ -48,9 +51,21 @@ local function Build()
 	return w
 end
 
+-- WHAT: Puts the window left of the set-progress popup while that is open, else in the middle of the screen.
+-- WHY:  Both would be in the middle, one over the other, and a finished set opens both (#74). Toast.lua calls this too, as
+--       the popup can open while a card is on show.
+function Drop.Place()
+	if not window then return end
+	local popup = ns.Toast and ns.Toast.Shown()
+	window:ClearAllPoints()
+	if popup then window:SetPoint("TOPRIGHT", popup, "TOPLEFT", -10, 0)
+	else window:SetPoint("CENTER", UIParent, "CENTER", 0, 60) end
+end
+
 -- WHAT: Shows one card with the two lines above it.
 local function Show(card, title, text)
 	window = window or Build()
+	Drop.Place()
 	window.title:SetText(title)
 	window.text:SetText(text)
 	ns.Cards.Fill(window.card, card)
@@ -62,10 +77,35 @@ end
 -- WHY:  The window covers the middle of the screen, and nothing may do that in a fight. The card itself is saved already.
 function Drop.Next()
 	if #waiting == 0 or ns.InCombat() or (window and window:IsShown()) then return end
-	local card = table.remove(waiting, 1)
+	local new = table.remove(waiting, 1)
 	if ns.CurrentPage and ns.CurrentPage() == "cards" then ns.RefreshOpenPage() end
 	if not ns.Cards.MessagesOn() then waiting = {}; return end
-	Show(card, "You defeated " .. ns.Cards.Title(card) .. "!", "You won this card. It's on the Cards tab.")
+	Show(new.card, new.title, new.text)
+end
+
+-- WHAT: The card a set gives, with its edition; `mode` is the Album's counting mode.
+-- WHY:  The same card as on the Cards tab.
+local function SetCard(s, mode)
+	local g = ns.Album.GradeOf(s, mode)
+	return ns.Cards.Of(s, g and g.edition, g and g.grade)
+end
+
+-- WHAT: A set was finished just now and gives a card: shows it, after any card already waiting.
+-- WHY:  #74: a new card gets a proper reveal, like an enemy's. Toast.lua decides which sets, and tells each one once.
+function Drop.FromSet(s, mode)
+	waiting[#waiting + 1] = { card = SetCard(s, mode), title = "You finished " .. s.name .. "!",
+		text = "It gave you this card. It's on the Cards tab." }
+	Drop.Next()
+end
+
+-- WHAT: "/codex testcard set": the window with the card of the set closest to giving one. Nothing is saved.
+-- WHY:  Its look can be checked without finishing a set.
+function Drop.PreviewSet()
+	local cat, why = ns.Album.Data(true)
+	if not cat then ns.Print(why); return end
+	local s = ns.Cards.Closest(cat.sets, 1)[1]
+	if not s then ns.Print("no unfinished set that gives a card."); return end
+	Show(SetCard(s, cat.mode), "You finished " .. s.name .. "!", "Only a sample: this set isn't finished yet.")
 end
 
 -- WHAT: "/codex testcard": the window with the first enemy's card. Nothing is saved.
@@ -86,7 +126,8 @@ function Drop.Defeated(guid)
 	if ns.IsSecret(guid) then return end
 	local card = ns.CardNpcs.Defeat(ns.Luck.NpcOf(guid))
 	if not card then return end
-	waiting[#waiting + 1] = card
+	waiting[#waiting + 1] = { card = card, title = "You defeated " .. ns.Cards.Title(card) .. "!",
+		text = "You won this card. It's on the Cards tab." }
 	Drop.Next()
 end
 
