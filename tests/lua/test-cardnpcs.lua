@@ -3,20 +3,14 @@
 -- Usage: node tests/lua/run.js test-cardnpcs.lua addon/CollectorsCodex/CardNpcs.lua
 local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
-local function Frame()
-	local f = Test.Frame()
-	rawset(f, "CreateTexture", function() return Frame() end)
-	rawset(f, "CreateFontString", function() return Frame() end)
-	return f
-end
+local Frame = Test.CardFrame
 function CreateFrame() return Frame() end
 C_Timer = { After = function() end }
 
 -- WHAT: The player's target and what the game says about it. HIDDEN stands for a value 12.x hides: any use of it but the
 --       game's own check is an error. WHY: A hidden value may not be compared or read, and the test must notice if it is.
 local target, combat = nil, false
-local HIDDEN = setmetatable({}, { __eq = function() error("compared a hidden value") end, __index = function() error("read a hidden value") end,
-	__concat = function() error("joined a hidden value") end, __tostring = function() error("printed a hidden value") end })
+local HIDDEN = Test.Hidden()
 function issecretvalue(v) return rawequal(v, HIDDEN) end
 function UnitGUID(unit) assert(unit == "target"); return target and target.guid end
 function UnitName() return target and target.name end
@@ -28,11 +22,7 @@ local function Npc(id, name, more)
 end
 
 -- WHAT: Six finished leather sets for the player and six cloth sets for William Pestle.
-local function Set(name, armor, level, have)
-	local s = { key = "stem:" .. name .. ":" .. armor .. ":" .. level, name = name, total = 5, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
-	for i = 1, 5 do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
-	return s
-end
+local function Set(name, armor, level, have) return Test.CardSet("stem:" .. name .. ":" .. armor .. ":" .. level, name, armor, level, have) end
 local sets = {}
 for i = 1, 6 do sets[i] = Set("Mine" .. i, 2, 5, 5) end
 for _, k in ipairs({ { "Flax", 5 }, { "Frayed", 2 }, { "Knitted", 10 }, { "Tattered Cloth", 5 }, { "Thin Cloth", 5 }, { "Patchwork", 7 } }) do sets[#sets + 1] = Set(k[1], 1, k[2], 0) end

@@ -265,9 +265,19 @@ end
 -- Shared helpers (analyze-file sweep, #21-#32): small pieces every page used to write for itself
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: Text constants and the gold colour. DOT is a middle dot between spaces and DASH an en dash, as UTF-8 bytes.
--- WHY:  Lua 5.1 source has no \u escapes; one copy keeps every page's separators and highlight colour the same.
-ns.C = { DOT = " \194\183 ", DASH = "\226\128\147", GOLD = { 1, 0.82, 0 } }
+-- WHAT: Text constants, the gold colour, and the dark one behind the card pages' rows and tiles. DOT is a middle dot between spaces and DASH an en dash, as UTF-8 bytes.
+-- WHY:  Lua 5.1 source has no \u escapes; one copy keeps every page's separators and colours the same.
+ns.C = { DOT = " \194\183 ", DASH = "\226\128\147", GOLD = { 1, 0.82, 0 }, TILE = { 0.16, 0.15, 0.13 } }
+
+-- WHAT: Sets every saved choice that isn't in its list back to the list's first. `options` is { [key] = list }.
+-- WHY:  Old or broken saved data can't break a page (the Album and the Cards tab keep their filters this way).
+function ns.KeepValid(saved, options)
+	for key, list in pairs(options) do
+		local valid = false
+		for _, v in ipairs(list) do if v == saved[key] then valid = true end end
+		if not valid then saved[key] = list[1] end
+	end
+end
 
 -- WHAT: Trims spaces from both ends of a string. WHY: Zone names and path parts can carry stray spaces.
 function ns.Trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -384,6 +394,15 @@ function ns.UI.Paint(edges, c)
 	return edges
 end
 
+-- WHAT: A line of text, left-aligned, at (x, y) below the top left corner of `parent`. WHY: The card pages are full of them.
+function ns.UI.Line(parent, font, x, y, width)
+	local t = parent:CreateFontString(nil, "OVERLAY", font)
+	t:SetPoint("TOPLEFT", x, -y)
+	t:SetWidth(width)
+	t:SetJustifyH("LEFT")
+	return t
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Settings list (PRD-002): each module that owns a setting registers it here; the Settings page draws the list
 -- ---------------------------------------------------------------------------------------------
@@ -417,7 +436,7 @@ end
 -- WHAT: One registered setting by key, or nil. WHY: The page and the tests look a setting up without listing all.
 function ns.Setting(key) return settingsByKey[key] end
 
--- WHAT: The registered settings in display order: by group (Sets, Community, Interface, then others by name), then
+-- WHAT: The registered settings in display order: by group (Sets, Cards, Community, Interface, then others by name), then
 --       `order`, then label. A setting with an `available` function that returns false is left out. Returns a new
 --       list each call.
 -- WHY:  A copy, so the page sorting or a caller changing it can't reorder the registry itself. `available` lets a

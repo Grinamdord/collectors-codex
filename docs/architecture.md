@@ -304,8 +304,9 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
   fake game functions. Fengari is Lua 5.3 with 32-bit integers, so hash arithmetic that can pass 2^31 starts from a
   float to match the game's Lua 5.1 doubles.
 - Every test starts from `tests/lua/harness.lua` (`dofile(TEST_DIR .. "harness.lua")`; `run.js` sets `TEST_DIR`). It
-  holds `check` and the summary line, `Namespace`, stand-in frames (`Frame`, `Fake`), the chat and timer stubs Comms
-  needs, and two sample item sets.
+  holds `check` and the summary line, `Namespace`, stand-in frames (`Frame`, `Fake`, and `CardFrame`, which also
+  keeps pictures and colours), a set maker for the card tests (`CardSet`), a value the game hides (`Hidden`), the chat
+  and timer stubs Comms needs, and two sample item sets.
   - **A test's namespace must come from `Test.Namespace { ... }`**, which loads Core.lua and then copies the test's
     stand-ins over it. Pages read Core's helpers when they load, so a namespace built by hand fails.
 - Each setting's owner test checks it is registered and that its setter works; `test-core` checks each slash

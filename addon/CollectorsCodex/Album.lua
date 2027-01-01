@@ -314,12 +314,7 @@ function Album.Settings()
 	-- WHAT: Saved choices from before "Within reach" existed switch to it once. WHY: It's the new starting view; after
 	--       that the owner's own choice is kept.
 	if a.v ~= 2 then a.level, a.v = "reach", 2 end
-	for key, list in pairs(Album.OPTIONS) do
-		-- WHAT: A saved value no longer in the list falls back to the first. WHY: Old saved data can't break the page.
-		local valid = false
-		for _, v in ipairs(list) do if v == a[key] then valid = true end end
-		if not valid then a[key] = list[1] end
-	end
+	ns.KeepValid(a, Album.OPTIONS)
 	-- WHAT: The saved expansion: a number, "other", or "all" for anything else. WHY: Its choices depend on the sets, so
 	--       only its kind is checked here; ExpansionChoice checks it against the sets.
 	if type(a.expansion) ~= "number" and a.expansion ~= "other" then a.expansion = "all" end

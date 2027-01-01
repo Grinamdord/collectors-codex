@@ -45,7 +45,7 @@ function Opponent.Cards(sets, foe)
 	local out = {}
 	for _, s in ipairs(sets) do
 		-- WHAT: The person is looked up last. WHY: It takes a hash, and most sets are of another armour type.
-		local person = s.armor == foe.armor and #s.pieces >= ns.People.MIN_ITEMS and ns.People.Of(s)
+		local person = s.armor == foe.armor and ns.People.BigEnough(s) and ns.People.Of(s)
 		if person then
 			local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, "Bronze")
 			card.set, card.person, card.edition = s, person, "Bronze"

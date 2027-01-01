@@ -5,20 +5,11 @@ local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
 -- WHAT: Stand-in frames that also keep the texture they show. WHY: The pictures are what the page is about.
-local function Frame()
-	local f = Test.Frame()
-	rawset(f, "SetTexture", function(self, t) self.texture = t end)
-	rawset(f, "CreateTexture", function() return Frame() end)
-	return f
-end
+local Frame = Test.CardFrame
 function CreateFrame() return Frame() end
 
 -- WHAT: A set of `n` items, `have` of them collected.
-local function Set(key, name, n, have, level, armor)
-	local s = { key = key, name = name, total = n, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
-	for i = 1, n do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
-	return s
-end
+local function Set(key, name, n, have, level, armor) return Test.CardSet(key, name, armor, level, have, n) end
 local flax = Set("stem:Flax:1:5", "Flax", 5, 5, 5, 1)
 local four = Set("stem:Copper Chain:3:10", "Copper Chain", 4, 4, 10, 3)
 local almost = Set("stem:Knitted:1:10", "Knitted", 6, 5, 10, 1)

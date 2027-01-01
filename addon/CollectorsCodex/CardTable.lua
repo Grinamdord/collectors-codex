@@ -498,10 +498,7 @@ local function Build(frame)
 
 	-- WHAT: A text in the column beside the board, `y` below the page's top.
 	local function Side(font, y, colour)
-		local t = frame:CreateFontString(nil, "OVERLAY", font)
-		t:SetPoint("TOPLEFT", SIDE_X, -y)
-		t:SetWidth(118)
-		t:SetJustifyH("LEFT")
+		local t = ns.UI.Line(frame, font, SIDE_X, y, 118)
 		if colour then t:SetTextColor(colour[1], colour[2], colour[3]) end
 		return t
 	end

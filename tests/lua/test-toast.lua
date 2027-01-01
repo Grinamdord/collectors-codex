@@ -4,24 +4,9 @@
 local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
--- WHAT: Stand-in frames that keep their scripts, shown state, height and texts; other methods do nothing.
+-- WHAT: Stand-in frames, listed in the order they are made. WHY: The first is the file's event frame, the second the panel.
 local frames = {}
-local function Frame()
-	local f = { scripts = {}, shown = true }
-	frames[#frames + 1] = f
-	return setmetatable(f, { __index = function(_, k)
-		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
-		if k == "Show" then return function(self) self.shown = true end end
-		if k == "Hide" then return function(self) self.shown = false end end
-		if k == "SetShown" then return function(self, on) self.shown = on end end
-		if k == "IsShown" then return function(self) return self.shown end end
-		if k == "SetText" then return function(self, s) self.text = s end end
-		if k == "SetHeight" then return function(self, h) self.height = h end end
-		if k == "IsMouseOver" then return function() return false end end
-		if k == "CreateFontString" or k == "CreateTexture" then return function() return Frame() end end
-		return function() end
-	end })
-end
+local function Frame() return Test.CardFrame(function(f) frames[#frames + 1] = f end) end
 function CreateFrame() return Frame() end
 UIParent = {}
 -- WHAT: A timer that runs only when the test says so. WHY: Batching is checked without waiting real seconds.
@@ -143,7 +128,7 @@ check("preview: two unfinished sets fit without a more line", panel.height == 30
 T.Close()
 local on = true
 ns.Cards = { MessagesOn = function() return on end, Title = function(c) return c.person and c.person.role or c.set.name end }
-ns.People = { MIN_ITEMS = 5, Of = function(s) if s.key == "pig" then return { role = "The Pig Herder" } end end }
+ns.People = { BigEnough = function(s) return #s.pieces >= 5 end, Of = function(s) if s.key == "pig" then return { role = "The Pig Herder" } end end }
 local function big(key, name, have) local s = set(key, name, 5, have); s.pieces = { 1, 2, 3, 4, 5 }; return s end
 local pig, odd, small = big("pig", "Dirty Leather", 4), big("odd", "Oddments", 4), set("small", "Small", 4, 3)
 small.pieces = { 1, 2, 3, 4 }

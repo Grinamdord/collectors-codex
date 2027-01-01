@@ -106,8 +106,12 @@ end
 -- WHY:  The set decides alone, so it shows the same person every time and to everyone.
 function People.Of(s) return People.LIST[s.key] or Shared(s) end
 
+-- WHAT: True when a set has items enough for a card, finished or not.
+-- WHY:  The Cards tab, the set popup and the opponents ask it too; one check, so the limit means the same everywhere.
+function People.BigEnough(s) return #s.pieces >= People.MIN_ITEMS end
+
 -- WHAT: True when a set gives a card: finished by the Album's own count, and big enough.
 -- WHY:  Asked fresh each time and never saved, so a card can only come from a set that is finished now (PRD-004).
 function People.GivesCard(s)
-	return s.total > 0 and s.collected >= s.total and #s.pieces >= People.MIN_ITEMS
+	return s.total > 0 and s.collected >= s.total and People.BigEnough(s)
 end

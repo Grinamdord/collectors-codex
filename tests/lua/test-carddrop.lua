@@ -17,8 +17,7 @@ CreateFrame, UIParent, C_Timer = Frame, Test.Frame(), { After = function() end }
 -- WHAT: The game's side: the fight, the target, the loot window. HIDDEN is a value 12.x hides: any use of it but the
 --       game's own check is an error. WHY: A hidden value may not be compared or read.
 local combat, target, dead, loot = false, nil, true, {}
-local HIDDEN = setmetatable({}, { __eq = function() error("compared a hidden value") end, __index = function() error("read a hidden value") end,
-	__concat = function() error("joined a hidden value") end, __tostring = function() error("printed a hidden value") end })
+local HIDDEN = Test.Hidden()
 function issecretvalue(v) return rawequal(v, HIDDEN) end
 function InCombatLockdown() return combat end
 function UnitGUID() return target end
@@ -140,11 +139,7 @@ Fresh()
 local popup
 ns.Toast = { Shown = function() return popup end }
 -- WHAT: A set of five pieces, `have` of them owned. WHY: Enough for a card.
-local function Set(key, name, have)
-	local s = { key = key, name = name, armor = 2, collected = have, total = 5, pieces = {} }
-	for i = 1, 5 do s.pieces[i] = { id = i, slot = i, level = 20 } end
-	return s
-end
+local function Set(key, name, have) return Test.CardSet(key, name, 2, 20, have) end
 ns.Album.GradeOf = function(_, mode) return mode == "looks" and { edition = "Gold", grade = 80 } or nil end
 -- WHAT: Where the window was put last: its point, and what it hangs on.
 local spot

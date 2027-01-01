@@ -383,14 +383,7 @@ end
 -- WHAT: The two columns' places and widths, their top, and the height of an opponent's row and a hint's.
 local LEFT_W, RIGHT_X, RIGHT_W, TOP, ROW_H, HINT_H = 432, 470, 306, 92, 52, 66
 
--- WHAT: A line of text, left-aligned, at (x, y) below the top left corner of `parent`.
-local function Line(parent, font, x, y, width)
-	local t = parent:CreateFontString(nil, "OVERLAY", font)
-	t:SetPoint("TOPLEFT", x, -y)
-	t:SetWidth(width)
-	t:SetJustifyH("LEFT")
-	return t
-end
+local Line = ns.UI.Line -- WHAT: A left-aligned line of text (Core.lua).
 
 -- WHAT: A column that scrolls: a heading, a text for when it is empty, and rows made when needed.
 local function Column(panel, x, width, heading, empty)
@@ -428,7 +421,7 @@ local function NewOpponent(content, y)
 	r:SetSize(LEFT_W, ROW_H - 4)
 	r.back = r:CreateTexture(nil, "BACKGROUND")
 	r.back:SetAllPoints()
-	r.back:SetColorTexture(0.16, 0.15, 0.13, 1)
+	ns.UI.Paint({ r.back }, ns.C.TILE)
 	r.name = Line(r, "GameFontNormal", 8, 7, 200)
 	r.record = Line(r, "GameFontHighlight", 210, 7, 120)
 	r.style = Line(r, "GameFontHighlightSmall", 8, 27, 330)

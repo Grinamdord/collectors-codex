@@ -68,9 +68,11 @@ function jsSets(mode, minPieces) {
 
 // WHAT: Compared at the default minimum (3, since #16) and at the old 4. WHY: Both sizes are a /codex setsize away,
 //       and GAH's Sets page must agree at either.
+const counts = {}; // WHAT: How many sets each of them gave. WHY: The last check compares two; building them again takes seconds.
 for (const mode of ['looks', 'items']) {
 	for (const min of [3, 4]) {
 		const mine = luaSets(mode, min);
+		counts[`${mode} ${min}`] = mine.length;
 		console.log(min === 3 ? `${mode}: ${mine.length} sets at the default minimum (3)` : `${mode}: ${mine.length} sets at size 4`);
 		check(`${mode} at ${min}: some sets built`, mine.length > 0);
 		if (!gahWeb) continue;
@@ -226,7 +228,7 @@ for (const mode of ['looks', 'items']) {
 		for _, s in ipairs(cat.sets) do
 			size[s.key] = #s.pieces
 			if ns.People.GivesCard(s) then cards = cards + 1 end
-			if #s.pieces >= ns.People.MIN_ITEMS then
+			if ns.People.BigEnough(s) then
 				local p = ns.People.Of(s)
 				if not p then bare = bare + 1 elseif p.shared then uses[p] = (uses[p] or 0) + 1 end
 			end
@@ -285,5 +287,5 @@ for (const mode of ['looks', 'items']) {
 	check('the split build gives the same sets as the one-frame build', same === 'true');
 }
 // WHAT: The minimum size moves the count. WHY: Proves the setting is applied (3 keeps more sets than 4).
-check('minimum 3 keeps more sets than 4', luaSets('looks', 3).length > luaSets('looks', 4).length);
+check('minimum 3 keeps more sets than 4', counts['looks 3'] > counts['looks 4']);
 console.log(`${passes} passed, ${fails} failed`);

@@ -234,7 +234,7 @@ local function BuildMini(frame)
 		local tile = frame:CreateTexture(nil, "BORDER")
 		tile:SetPoint("TOPLEFT", x, y)
 		tile:SetSize(MINI, MINI)
-		tile:SetColorTexture(0.16, 0.15, 0.13, 1)
+		ns.UI.Paint({ tile }, ns.C.TILE)
 		local badge = frame:CreateTexture(nil, "ARTWORK")
 		badge:SetPoint("TOPLEFT", x + 9, y - 9)
 		badge:SetSize(22, 22)
@@ -248,13 +248,7 @@ end
 local function Build(frame)
 	BuildMini(frame)
 	-- WHAT: A text beside the small board, `y` below the page's top.
-	local function Line(font, y)
-		local t = frame:CreateFontString(nil, "OVERLAY", font)
-		t:SetPoint("TOPLEFT", 116, -y)
-		t:SetWidth(320)
-		t:SetJustifyH("LEFT")
-		return t
-	end
+	local function Line(font, y) return ns.UI.Line(frame, font, 116, y, 320) end
 	frame.foe = Line("GameFontNormalLarge", 2)
 	-- WHAT: Wins and losses against this opponent, at the right end of his line (PRD story 49).
 	frame.record = Line("GameFontHighlight", 5)
@@ -283,10 +277,7 @@ local function Build(frame)
 		frame.slots[i] = Wire(NewCard(frame))
 		frame.slots[i]:SetPoint("TOPLEFT", 4 + (i - 1) * STEP, -HAND_Y)
 	end
-	frame.budget = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	frame.budget:SetPoint("TOPLEFT", 6, -(HAND_Y + CARD + 8))
-	frame.budget:SetWidth(440)
-	frame.budget:SetJustifyH("LEFT")
+	frame.budget = ns.UI.Line(frame, "GameFontNormal", 6, HAND_Y + CARD + 8, 440)
 
 	-- WHAT: The row of buttons at the page's foot, from left to right.
 	local function Button(n, text, click)

@@ -5,23 +5,11 @@ local Test = dofile(TEST_DIR .. "harness.lua")
 local check = Test.check
 
 -- WHAT: Stand-in frames that keep pictures, colours and how pale they are. WHY: The page shows by those what can be chosen.
-local function Frame()
-	local f = Test.Frame()
-	rawset(f, "SetTexture", function(self, t) self.texture = t end)
-	rawset(f, "SetColorTexture", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
-	rawset(f, "SetAlpha", function(self, a) self.alpha = a end)
-	rawset(f, "CreateTexture", function() return Frame() end)
-	rawset(f, "CreateFontString", function() return Frame() end)
-	return f
-end
+local Frame = Test.CardFrame
 function CreateFrame() return Frame() end
 C_Timer = { After = function() end }
 
-local function Set(name, armor, level, have)
-	local s = { key = "stem:" .. name .. ":" .. armor .. ":" .. level, name = name, total = 5, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
-	for i = 1, 5 do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
-	return s
-end
+local function Set(name, armor, level, have) return Test.CardSet("stem:" .. name .. ":" .. armor .. ":" .. level, name, armor, level, have) end
 -- WHAT: Thirteen finished sets: eight that cost 1, two of 3, one of 4, 5 and 6 each; and six cloth sets for William Pestle.
 local sets, cat = {}, nil
 for i = 1, 8 do sets[i] = Set("Low" .. i, 2, 5, 5) end

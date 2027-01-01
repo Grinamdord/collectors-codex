@@ -68,6 +68,39 @@ function H.Frame()
 	end })
 end
 
+-- WHAT: A stand-in frame that also keeps its picture, colour, paleness and height, as do the ones made on it.
+--       `each`, if given, is called with every frame made.
+-- WHY:  The card pages show by those who owns a card and what can be chosen. Real pages make frames on frames, so a test
+--       that listens to events or counts frames needs to see each one.
+function H.CardFrame(each)
+	local f = H.Frame()
+	rawset(f, "SetTexture", function(self, t) self.texture = t end)
+	rawset(f, "SetColorTexture", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
+	rawset(f, "SetTextColor", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
+	rawset(f, "SetAlpha", function(self, a) self.alpha = a end)
+	rawset(f, "SetHeight", function(self, h) self.height = h end)
+	rawset(f, "CreateTexture", function() return H.CardFrame(each) end)
+	rawset(f, "CreateFontString", function() return H.CardFrame(each) end)
+	if each then each(f) end
+	return f
+end
+
+-- WHAT: A value the game hides (12.x): comparing, reading, joining or printing it is an error. issecretvalue must be
+--       stubbed by the test. WHY: A hidden value may only be given to the game's own check, and the test must notice more.
+function H.Hidden()
+	local function No(what) return function() error(what .. " a hidden value") end end
+	return setmetatable({}, { __eq = No("compared"), __index = No("read"), __concat = No("joined"), __tostring = No("printed") })
+end
+
+-- WHAT: A set as the catalogue makes it, with `n` items (5 when nil), `have` of them collected, all of one level.
+-- WHY:  The card tests need many, and only these fields matter to a card.
+function H.CardSet(key, name, armor, level, have, n)
+	n = n or 5
+	local s = { key = key, name = name, total = n, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
+	for i = 1, n do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
+	return s
+end
+
 -- WHAT: A looser stand-in frame: keeps text, scripts, enabled and shown state; any other method returns a new one.
 -- WHY:  The Community and Season pages build many nested widgets; only their texts and states are checked.
 function H.Fake()

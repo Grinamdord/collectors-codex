@@ -22,31 +22,51 @@ for i = 1, 9 do
 	Match.NEAR[i] = near
 end
 
--- WHAT: The boards: a real zone, the armour type of two of its marked tiles, its rule and the rule's text.
+-- WHAT: The boards: a real zone, the armour type of two of its marked tiles, and its rule (see RULES below), if any.
 --       New ones go at the end: a saved match names its zone by number.
--- WHY:  One rule each makes every place play differently. The match page and the rules page print these texts, so what the
---       player reads is what is played. `short` names what raises a number, for the hover.
+-- WHY:  One rule each makes every place play differently.
 Match.ZONES = {
-	{ name = "Elwynn Forest", armor = CLOTH, text = "No special rule." },
-	{ name = "Westfall", armor = LEATHER, rule = "low", text = "Cards that cost 1 or 2 get +1 on every side.", short = "its low cost" },
-	{ name = "The Barrens", armor = MAIL, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
-	{ name = "Winterspring", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
-	{ name = "Stranglethorn Vale", armor = LEATHER, rule = "chain", text = "Every flip chains, not only from cloth cards." },
-	{ name = "Burning Steppes", armor = PLATE, rule = "centre", text = "The centre tile gives +2 on every side.", short = "the centre" },
-	{ name = "Durotar", armor = LEATHER, text = "No special rule." },
-	{ name = "Dun Morogh", armor = MAIL, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
-	{ name = "Tirisfal Glades", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
-	{ name = "Duskwood", armor = CLOTH, rule = "edge", text = "The four tiles between the corners give +1 on every side.", short = "the edge" },
-	{ name = "Hillsbrad Foothills", armor = LEATHER, rule = "low", text = "Cards that cost 1 or 2 get +1 on every side.", short = "its low cost" },
-	{ name = "Dustwallow Marsh", armor = MAIL, rule = "equal", text = "A card also wins against equal numbers when placed." },
-	{ name = "Desolace", armor = MAIL, rule = "marks", text = "Marked tiles count double: +2 for their armour type, others -2." },
-	{ name = "Feralas", armor = LEATHER, rule = "chain", text = "Every flip chains, not only from cloth cards." },
-	{ name = "Tanaris", armor = PLATE, rule = "high", text = "Cards that cost 4 or more get +1 on every side.", short = "its high cost" },
-	{ name = "The Hinterlands", armor = PLATE, rule = "edge", text = "The four tiles between the corners give +1 on every side.", short = "the edge" },
-	{ name = "Teldrassil", armor = LEATHER, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
-	{ name = "Western Plaguelands", armor = CLOTH, rule = "row", text = "The middle row gives +1 on every side.", short = "the middle row" },
-	{ name = "Eastern Plaguelands", armor = PLATE, rule = "risen", text = "A card that has changed sides gets +1 on every side.", short = "having changed sides" },
+	{ name = "Elwynn Forest", armor = CLOTH },
+	{ name = "Westfall", armor = LEATHER, rule = "low" },
+	{ name = "The Barrens", armor = MAIL, rule = "corner" },
+	{ name = "Winterspring", armor = CLOTH, rule = "equal" },
+	{ name = "Stranglethorn Vale", armor = LEATHER, rule = "chain" },
+	{ name = "Burning Steppes", armor = PLATE, rule = "centre" },
+	{ name = "Durotar", armor = LEATHER },
+	{ name = "Dun Morogh", armor = MAIL, rule = "corner" },
+	{ name = "Tirisfal Glades", armor = CLOTH, rule = "equal" },
+	{ name = "Duskwood", armor = CLOTH, rule = "edge" },
+	{ name = "Hillsbrad Foothills", armor = LEATHER, rule = "low" },
+	{ name = "Dustwallow Marsh", armor = MAIL, rule = "equal" },
+	{ name = "Desolace", armor = MAIL, rule = "marks" },
+	{ name = "Feralas", armor = LEATHER, rule = "chain" },
+	{ name = "Tanaris", armor = PLATE, rule = "high" },
+	{ name = "The Hinterlands", armor = PLATE, rule = "edge" },
+	{ name = "Teldrassil", armor = LEATHER, rule = "corner" },
+	{ name = "Western Plaguelands", armor = CLOTH, rule = "row" },
+	{ name = "Eastern Plaguelands", armor = PLATE, rule = "risen" },
 }
+
+-- WHAT: Each rule's text, and what raises a number by it, for the hover. Every zone gets them as `text` and `short`.
+-- WHY:  The match page and the rules page print these texts, so what the player reads is what is played. Once per rule, so
+--       zones with the same rule can't come to say different things.
+local RULES = {
+	none = { "No special rule." },
+	low = { "Cards that cost 1 or 2 get +1 on every side.", "its low cost" },
+	corner = { "Corner tiles give +1 on every side.", "the corner" },
+	equal = { "A card also wins against equal numbers when placed." },
+	chain = { "Every flip chains, not only from cloth cards." },
+	centre = { "The centre tile gives +2 on every side.", "the centre" },
+	edge = { "The four tiles between the corners give +1 on every side.", "the edge" },
+	marks = { "Marked tiles count double: +2 for their armour type, others -2." },
+	high = { "Cards that cost 4 or more get +1 on every side.", "its high cost" },
+	row = { "The middle row gives +1 on every side.", "the middle row" },
+	risen = { "A card that has changed sides gets +1 on every side.", "having changed sides" },
+}
+for _, zone in ipairs(Match.ZONES) do
+	local rule = RULES[zone.rule or "none"]
+	zone.text, zone.short = rule[1], rule[2]
+end
 
 -- WHAT: How many times a 5-5 is played on. WHY: PRD-004: two, so a match always ends.
 Match.REPLAYS = 2
@@ -130,13 +150,16 @@ end
 -- WHAT: How much a marked tile adds or takes: 1, or 2 in Desolace. WHY: The page prints it on the tile too.
 function Match.MarkWorth(m) return m.zone and m.zone.rule == "marks" and 2 or 1 end
 
+-- WHAT: Whether a tile is a corner. The corners are 1, 3, 7 and 9: the odd tiles without the centre.
+-- WHY:  A zone rule and three abilities ask it.
+local function Corner(tile) return tile ~= 5 and tile % 2 == 1 end
+
 -- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner, between two corners or in the middle row, or +2 in the centre, else 0.
 -- WHY:  Apart from the card, so the page can mark the empty tile too.
 function Match.TileBonus(m, tile)
 	local rule = m.zone and m.zone.rule
-	-- WHAT: The corners are 1, 3, 7 and 9: the odd tiles without the centre.
-	if rule == "corner" and tile ~= 5 and tile % 2 == 1 then return 1 end
-	-- WHAT: The tiles between them are the even ones.
+	if rule == "corner" and Corner(tile) then return 1 end
+	-- WHAT: The tiles between the corners are the even ones.
 	if rule == "edge" and tile % 2 == 0 then return 1 end
 	if rule == "row" and tile >= 4 and tile <= 6 then return 1 end
 	if rule == "centre" and tile == 5 then return 2 end
@@ -209,7 +232,7 @@ local BOARD = {
 	parts = Types,
 	restless = function(m) return math.floor(Count(m) / 2) end,
 	misha = function(_, _, _, friends) return friends == 1 and 3 or 0 end,
-	longbow = function(_, tile) return tile ~= 5 and tile % 2 == 1 and 2 or 0 end,
+	longbow = function(_, tile) return Corner(tile) and 2 or 0 end,
 	souls = function(m)
 		local n = 0
 		for i = 1, 9 do local b = m.board[i]; if b and b.from and b.from ~= b.owner then n = n + 1 end end
@@ -286,7 +309,7 @@ function Match.Effects(m, card, tile, side, parts)
 	-- WHAT: Whether the card lying here was placed by the other side.
 	local turned = placed and placed.from and placed.from ~= side
 	if m.wide then
-		local corner = tile ~= 5 and tile % 2 == 1
+		local corner = Corner(tile)
 		for i = 1, 9 do
 			local b = m.board[i]
 			local far = b and i ~= tile and WIDE[b.card.ability] and Active(m, i)
@@ -379,6 +402,9 @@ local function Holds(m, tile)
 	return false
 end
 
+-- WHAT: The card on `tile` goes to `side`, without Forsaken's gift. WHY: The gift lasts only while the card stays on that side.
+local function Turn(m, tile, side) m.board[tile].owner, m.board[tile].gift = side, nil end
+
 -- WHAT: One step of flips: every card on the tiles `from` compares its touching sides with its enemy neighbours, and wins
 --       with a higher number (`equal`: an equal one wins too). `strike` is what the placed card's ability changes, from STRIKES.
 --       Returns the flipped tiles, and those that held.
@@ -407,8 +433,7 @@ local function Step(m, from, equal, side, strike)
 		end
 	end
 	for _, tile in ipairs(held) do m.board[tile].held = true end
-	-- WHAT: A flipped card loses Forsaken's gift. WHY: It lasts only while the card stays on that side.
-	for _, tile in ipairs(flips) do m.board[tile].owner, m.board[tile].gift = side, nil end
+	for _, tile in ipairs(flips) do Turn(m, tile, side) end
 	return flips, held
 end
 
@@ -468,12 +493,12 @@ function Match.Place(m, side, index, tile)
 	if ability == "arise" then
 		for _, n in ipairs(Match.NEAR[tile]) do
 			local b = m.board[n[1]]
-			if b and b.owner ~= side and b.from == side then b.owner, b.gift = side, nil; back[#back + 1] = n[1] end
+			if b and b.owner ~= side and b.from == side then Turn(m, n[1], side); back[#back + 1] = n[1] end
 		end
 	end
 	-- WHAT: Turn Back Time: the last card this side lost, if the enemy still has it, comes back the same way.
 	local last = ability == "turnback" and m.lost[side]
-	if last and m.board[last].owner ~= side then m.board[last].owner, m.board[last].gift = side, nil; back[1] = last end
+	if last and m.board[last].owner ~= side then Turn(m, last, side); back[1] = last end
 	local rule = m.zone and m.zone.rule
 	local strike = STRIKES[ability] or PLAIN
 	-- WHAT: Cunning: leather wins equal numbers, and in Winterspring every card, but only the card just placed.

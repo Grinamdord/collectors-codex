@@ -99,7 +99,7 @@ end
 function Cards.Closest(sets, n)
 	local open, out = {}, {}
 	for _, s in ipairs(sets) do
-		if #s.pieces >= ns.People.MIN_ITEMS and s.total > s.collected then open[#open + 1] = s end
+		if ns.People.BigEnough(s) and s.total > s.collected then open[#open + 1] = s end
 	end
 	table.sort(open, function(a, b)
 		local la, lb = a.total - a.collected, b.total - b.collected
@@ -130,11 +130,7 @@ function Cards.Settings()
 	local db = ns.InitDB()
 	db.setCards = db.setCards or {}
 	local s = db.setCards
-	for key, list in pairs({ armor = ns.Album.OPTIONS.armor, sort = Cards.SORTS }) do
-		local valid = false
-		for _, v in ipairs(list) do if v == s[key] then valid = true end end
-		if not valid then s[key] = list[1] end
-	end
+	ns.KeepValid(s, { armor = ns.Album.OPTIONS.armor, sort = Cards.SORTS })
 	return s
 end
 
@@ -257,12 +253,15 @@ local function Picture(f, layer, x, y, w, h, level)
 	return t
 end
 
+-- WHAT: How high a whole card is that is `width` wide. WHY: The window round a new card must fit it (CardDrop.lua).
+function Cards.Height(width) return width * H / W end
+
 -- WHAT: An empty whole card, `width` wide. Cards.Fill puts a card on it.
--- WHY:  The match board will show the same card on pointing, so it's made by a function and not inside the page.
+-- WHY:  The match and hand pages and the window of a new card show the same card, so it's made by a function and not inside the page.
 function Cards.New(parent, width)
 	local f = CreateFrame("Frame", nil, parent)
 	f.k = width / W
-	f:SetSize(width, H * f.k)
+	f:SetSize(width, Cards.Height(width))
 	-- WHAT: The body stops 12 short of the edge, and shows the same part of its picture. WHY: Its square corners would
 	--       show outside the metal rim's round ones.
 	f.body = Picture(f, "BACKGROUND", 12, 12, W - 24, H - 24)
@@ -488,7 +487,7 @@ local function BuildNear(frame)
 		b:SetPoint("TOPLEFT", 4, -24 - (i - 1) * NEAR_H)
 		b.back = b:CreateTexture(nil, "BACKGROUND")
 		b.back:SetAllPoints()
-		b.back:SetColorTexture(0.16, 0.15, 0.13, 1)
+		ns.UI.Paint({ b.back }, ns.C.TILE)
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(26, 26)
 		b.icon:SetPoint("TOPLEFT", 4, -4)

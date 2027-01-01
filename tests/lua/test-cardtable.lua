@@ -8,14 +8,7 @@ local check = Test.check
 -- WHAT: The frame listening to each game event. WHY: The test starts combat through it.
 local listening = {}
 local function Frame()
-	local f = Test.Frame()
-	rawset(f, "RegisterEvent", function(self, e) listening[e] = self end)
-	rawset(f, "SetTexture", function(self, t) self.texture = t end)
-	rawset(f, "SetColorTexture", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
-	rawset(f, "SetTextColor", function(self, r, g, b) self.colour = r .. "," .. g .. "," .. b end)
-	rawset(f, "CreateTexture", function() return Frame() end)
-	rawset(f, "CreateFontString", function() return Frame() end)
-	return f
+	return Test.CardFrame(function(f) rawset(f, "RegisterEvent", function(self, e) listening[e] = self end) end)
 end
 function CreateFrame() return Frame() end
 -- WHAT: Timers wait until the test runs them. WHY: The pause before the opponent's move is checked.
@@ -23,11 +16,7 @@ local timers = {}
 C_Timer = { After = function(wait, fn) timers[#timers + 1] = { wait, fn } end }
 local function RunTimers() local t = timers; timers = {}; for _, x in ipairs(t) do x[2]() end end
 
-local function Set(key, name, armor, level, have)
-	local s = { key = key, name = name, total = 5, collected = have, armor = armor, minLevel = level, maxLevel = level, pieces = {} }
-	for i = 1, 5 do s.pieces[i] = { id = level * 100 + i, e = "CHEST", ap = i, rl = level, c = 4, sc = armor } end
-	return s
-end
+local Set = Test.CardSet
 -- WHAT: Five finished leather and mail sets for the player, and six unfinished cloth sets for William Pestle.
 local mineSets, sets = {}, {}
 for i, k in ipairs({ { "Burnt Leather:2:8", 2, 8 }, { "Dirty Leather:2:5", 2, 5 }, { "Light Mail:3:10", 3, 10 }, { "Rusted Chain:3:5", 3, 5 }, { "Worn Leather:2:6", 2, 6 } }) do

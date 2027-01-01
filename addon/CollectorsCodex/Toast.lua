@@ -100,7 +100,7 @@ function Toast.NewCards(changes)
 	local out = {}
 	if not ns.Cards or not ns.Cards.MessagesOn() then return out end
 	for _, c in ipairs(changes) do
-		if c.finished and #c.set.pieces >= ns.People.MIN_ITEMS then
+		if c.finished and ns.People.BigEnough(c.set) then
 			out[#out + 1] = { key = c.set.key, set = c.set, name = ns.Cards.Title({ set = c.set, person = ns.People.Of(c.set) }) }
 		end
 	end
