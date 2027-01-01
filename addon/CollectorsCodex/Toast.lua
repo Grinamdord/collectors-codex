@@ -93,6 +93,19 @@ function Toast.ChatLines(changes)
 	return out
 end
 
+-- WHAT: The names on the cards that the finished sets among the changes give, in the panel's order: a person's role, or the
+--       set's name without one. Empty with the card messages off and where there is no card game (Retail).
+-- WHY:  PRD-004 #56. Only changes since the last snapshot are asked about, so sets finished long ago are never announced.
+function Toast.NewCards(changes)
+	local out = {}
+	if not ns.Cards or not ns.Cards.MessagesOn() then return out end
+	for _, c in ipairs(changes) do
+		local person = ns.People.Of(c.set)
+		if c.finished and #c.set.pieces >= ns.People.MIN_ITEMS then out[#out + 1] = { key = c.set.key, name = person and person.role or c.set.name } end
+	end
+	return out
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The panel
 -- ---------------------------------------------------------------------------------------------
@@ -149,6 +162,7 @@ local function Build()
 		panel.rows[i] = r
 	end
 	panel.more = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	panel.card = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	-- WHAT: Click: close the panel and open the page of the first set it shows (the Album if there is none).
 	-- WHY:  Issue #20: the popup leads to the set it announced; the first row is a completed set when there is one.
 	panel:SetScript("OnClick", function(self)
@@ -223,6 +237,15 @@ local function ShowPanel(changes)
 	else
 		panel.more:Hide()
 	end
+	-- WHAT: The last line: the card a finished set gave, or how many. WHY: One line, however many sets were finished.
+	local cards = Toast.NewCards(changes)
+	panel.card:SetShown(#cards > 0)
+	if #cards > 0 then
+		panel.card:ClearAllPoints()
+		panel.card:SetPoint("TOPLEFT", 10, -height)
+		panel.card:SetText(#cards == 1 and "New card: " .. cards[1].name or #cards .. " new cards on the Cards tab")
+		height = height + 18
+	end
 	panel:SetHeight(height)
 	panel.t = 0
 	panel:Show()
@@ -234,6 +257,7 @@ end
 
 local snapshot      -- WHAT: The last Toast.Snapshot. nil until the first one is taken.
 local generation = 0 -- WHAT: Bumped per event. WHY: Only the last timer of a burst runs the check.
+local told = {} -- WHAT: Sets whose card was announced, by key. WHY: A count that dips and returns must not announce it twice.
 local afterCombat = {} -- WHAT: Work waiting for combat to end: "prime" and/or "check".
 
 -- WHAT: True while in combat. WHY: The check re-reads thousands of pieces and the PRD says stay quiet in combat.
@@ -259,6 +283,10 @@ local function Check()
 	snapshot = Toast.Snapshot(cat)
 	if #changes == 0 then return end
 	for _, line in ipairs(Toast.ChatLines(changes)) do ns.Print(line) end
+	for _, card in ipairs(Toast.NewCards(changes)) do
+		if not told[card.key] then ns.Print("New card: " .. card.name .. ". It's on the Cards tab.") end
+		told[card.key] = true
+	end
 	ShowPanel(changes)
 end
 -- WHAT: A sample popup from real sets: the most complete unfinished set shown finishing, and two more moving one

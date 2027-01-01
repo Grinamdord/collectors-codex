@@ -1,8 +1,9 @@
--- Collector's Codex: the Cards tab (PRD-004 #53, #54, #62, #63, #64).
+-- Collector's Codex: the Cards tab (PRD-004 #53, #54, #56, #62, #63, #64).
 -- WHAT: One card for each finished set of five or more items: the painted person who wears it; and the character cards won
 --       from opponents and enemies. Small cards on the left;
 --       pointing at one shows the whole card on the right, and a click opens its set's page. Each card has a cost and
---       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted. The tab's
+--       four numbers (CardRules.lua); the cards can be filtered by armour type and sorted. A list shows the sets closest to
+--       giving a card: behind a button, and by itself while there are too few cards to play. The tab's
 --       other view, the opponents and hints, is in CardNpcs.lua; the buttons to ask an NPC and to continue a match are here.
 -- WHY:  Gives finished sets a use and a face. The card game (later issues) is played with these cards.
 local _, ns = ...
@@ -88,6 +89,28 @@ function Cards.List(sets, gradeOf)
 	return Cards.Sort(out, "cost")
 end
 
+-- WHAT: The `n` unfinished sets closest to giving a card: fewest pieces left first, then the larger share done, the lower level,
+--       the name and the key. Sets too small for a card are left out.
+-- WHY:  PRD story 14: know what to finish next.
+function Cards.Closest(sets, n)
+	local open, out = {}, {}
+	for _, s in ipairs(sets) do
+		if #s.pieces >= ns.People.MIN_ITEMS and s.total > s.collected then open[#open + 1] = s end
+	end
+	table.sort(open, function(a, b)
+		local la, lb = a.total - a.collected, b.total - b.collected
+		if la ~= lb then return la < lb end
+		-- WHAT: With equally many left, the larger set has the larger share done.
+		if a.total ~= b.total then return a.total > b.total end
+		local va, vb = ns.Album.SetLevel(a) or 0, ns.Album.SetLevel(b) or 0
+		if va ~= vb then return va < vb end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.key < b.key
+	end)
+	for i = 1, math.min(n, #open) do out[i] = open[i] end
+	return out
+end
+
 -- WHAT: All cards the player has, cheapest first: those the sets of `cat` (from Album.Data) give, and the character cards won.
 -- WHY:  The Cards tab and the hand page show the same cards. Without CardNpcs.lua (no full restart yet) there are only sets.
 function Cards.Mine(cat)
@@ -113,12 +136,12 @@ end
 
 -- WHAT: Whether the card game's messages are on (the default), and the switch for it on the Settings page.
 -- WHY:  PRD story 52. One setting for every message about a new card: the window of an enemy's card (CardDrop.lua) and
---       later the new card of a set (#56). Only "off" is saved, so data from before it counts as on.
+--       the lines about a finished set's card (Toast.lua). Only "off" is saved, so data from before it counts as on.
 function Cards.MessagesOn() return not Cards.Settings().quiet end
 ns.RegisterSetting({
 	key = "cards.messages", group = "Cards", order = 1, kind = "toggle",
 	label = "Card messages",
-	help = "Shows a card you win from an enemy in its own window. Without it you still get the card.",
+	help = "Tells you when a finished set gives a card, and shows a card won from an enemy in its own window. Without it you still get the cards.",
 	get = Cards.MessagesOn,
 	set = function(on) Cards.Settings().quiet = not on or nil end,
 })
@@ -179,7 +202,7 @@ function Cards.Summary(n, cards)
 	local count = n < all and (n .. " of " .. all .. " cards")
 		or (sets == 1 and "1 card" or sets .. " cards") .. " from your finished sets" .. (won > 0 and " and " .. won .. " won" or "")
 	local short = ns.CardMatch and ns.CardMatch.Missing(cards) or 0
-	return count .. DOT .. (short > 0 and short .. " more needed to play" or "click a card to open its set")
+	return count .. DOT .. (short > 0 and short .. " more needed to play" or "click one to open its set")
 end
 
 -- WHAT: The card with key `key`, else the first one. WHY: The whole card stays on the one last pointed at.
@@ -302,6 +325,8 @@ local GRID_W, CARD_W = COLS * (TILE + GAP), 330
 local TOP, CARD_TOP = 48, 26
 -- WHAT: Tile rows kept as frames. WHY: Under four rows fit the page; one spare covers a part-scrolled view.
 local POOL_ROWS = 5
+-- WHAT: How many of the closest sets are listed, and a line's height.
+local NEAR, NEAR_H = 5, 38
 
 -- WHAT: Shows one card whole and marks its tile.
 local function Show(frame, card)
@@ -442,6 +467,57 @@ local function BuildControls(frame)
 	frame.going = Button("Continue", 70, function() ns.ShowPage("match") end)
 end
 
+-- WHAT: The list of the sets closest to a card: a heading and NEAR lines with icon, name, and what is left. A click opens the
+--       set's page. WHY: Above the grid's own frames, so its lines get the clicks while both are on show.
+local function BuildNear(frame)
+	local near = CreateFrame("Frame", nil, frame)
+	near:SetSize(GRID_W, 24 + NEAR * NEAR_H)
+	near:SetFrameLevel((frame:GetFrameLevel() or 0) + 20)
+	near.heading = near:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	near.heading:SetPoint("TOPLEFT", 6, -4)
+	near.heading:SetText("Closest to giving you a card")
+	near.rows = {}
+	for i = 1, NEAR do
+		local b = CreateFrame("Button", nil, near)
+		b:SetSize(GRID_W - 8, NEAR_H - 4)
+		b:SetPoint("TOPLEFT", 4, -24 - (i - 1) * NEAR_H)
+		b.back = b:CreateTexture(nil, "BACKGROUND")
+		b.back:SetAllPoints()
+		b.back:SetColorTexture(0.16, 0.15, 0.13, 1)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetSize(26, 26)
+		b.icon:SetPoint("TOPLEFT", 4, -4)
+		b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		b.name = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		b.name:SetPoint("TOPLEFT", 38, -4)
+		b.info = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		b.info:SetPoint("TOPLEFT", 38, -19)
+		b.left = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		b.left:SetPoint("TOPRIGHT", -8, -10)
+		b:SetScript("OnClick", function(self) if self.set and ns.ShowSet then ns.ShowSet(self.set.key) end end)
+		near.rows[i] = b
+	end
+	return near
+end
+
+-- WHAT: Fills the list with `sets` and puts its top `y` below the page's top.
+local function FillNear(near, sets, y)
+	near:ClearAllPoints()
+	near:SetPoint("TOPLEFT", 0, -y)
+	for i, b in ipairs(near.rows) do
+		local s = sets[i]
+		b.set = s
+		b:SetShown(s ~= nil)
+		if s then
+			local p, a, left = ns.Album.MainPiece(s), ns.Album.Card(s), s.total - s.collected
+			b.icon:SetTexture(ns.Album.ItemIcon(p and p.id))
+			b.name:SetText(s.name)
+			b.info:SetText(a.armor .. DOT .. a.level .. DOT .. s.collected .. " of " .. s.total)
+			b.left:SetText(left .. " to go")
+		end
+	end
+end
+
 -- WHAT: Shows the opponents (true) or the cards. WHY: Kept until the next login, so leaving a match returns to the same view.
 function Cards.View(opponents)
 	Cards.opponents = opponents
@@ -459,6 +535,12 @@ local function Build(frame)
 	BuildControls(frame)
 	frame.summary = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	frame.summary:SetPoint("TOPLEFT", 6, -30)
+	-- WHAT: Changes between the cards and the sets closest to a card, at the right end of the summary's line.
+	frame.nearby = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.nearby:SetSize(92, 18)
+	frame.nearby:SetPoint("TOPLEFT", GRID_W - 96, -26)
+	frame.nearby:SetScript("OnClick", function() Cards.nearby = not Cards.nearby; frame.filterOnly = true; ns.ShowPage("cards") end)
+	frame.near = BuildNear(frame)
 	frame.message = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	frame.message:SetPoint("TOP", 0, -180)
 	frame.message:SetWidth(460)
@@ -487,7 +569,7 @@ local function Refresh(frame)
 	if frame.npcs then frame.npcs:SetShown(opponents) end
 	if opponents then
 		for _, b in ipairs(frame.chips) do b:Hide() end
-		for _, w in ipairs({ frame.sort, frame.summary, frame.message, frame.scroll, frame.whole }) do w:Hide() end
+		for _, w in ipairs({ frame.sort, frame.summary, frame.message, frame.scroll, frame.whole, frame.nearby, frame.near }) do w:Hide() end
 		ns.CardNpcs.Refresh(frame.npcs)
 		return
 	end
@@ -499,14 +581,25 @@ local function Refresh(frame)
 	frame.list = Cards.Sort(Cards.Filter(cards, choice.armor), choice.sort)
 	local n, all = #frame.list, #cards
 	frame.summary:SetText(Cards.Summary(n, cards))
+	-- WHAT: The closest sets: in place of the grid when asked for, else under the cards while there are too few to play. The
+	--       button is only there when it has something to change.
+	-- WHY:  PRD story 51: a new player must see how to start without looking for it. One row of cards leaves room for the list;
+	--       with more (many character cards, few sets) it would fall off the page, so the button shows it then.
+	local near = cat and Cards.Closest(cat.sets, NEAR) or {}
+	local few = ns.CardMatch ~= nil and ns.CardMatch.Missing(cards) > 0 and all <= COLS
+	local only = Cards.nearby and not few and #near > 0
+	frame.near:SetShown(#near > 0 and (few or only))
+	FillNear(frame.near, near, only and TOP or n == 0 and 236 or TOP + math.ceil(n / COLS) * ROW_H)
+	frame.nearby:SetShown(#near > 0 and not few)
+	frame.nearby:SetText(only and "Your cards" or "Closest sets")
 	-- WHAT: The filter row stays while a filter hides every card. WHY: It's the way back.
-	for _, b in ipairs(frame.chips) do b:SetShown(all > 0); ns.Album.SelectChip(b, b.value == choice.armor) end
-	frame.sort:SetShown(all > 0)
+	for _, b in ipairs(frame.chips) do b:SetShown(all > 0 and not only); ns.Album.SelectChip(b, b.value == choice.armor) end
+	frame.sort:SetShown(all > 0 and not only)
 	frame.sort:SetText("Sort: " .. SORT_TEXT[choice.sort])
 	-- WHAT: Why there are no cards. WHY: An empty tab must say how to get one, or that the sets are still being built.
-	frame.message:SetText(n > 0 and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS
-		.. " or more items, and the person who wears it shows here."))
-	frame.scroll:SetShown(n > 0)
+	frame.message:SetText((n > 0 or only) and "" or all > 0 and "None of your cards are of this armour type yet." or why or ("No cards yet. Finish a set of " .. ns.People.MIN_ITEMS
+		.. " or more items, and the person who wears it shows here." .. (few and " You need " .. ns.CardMatch.HAND .. " cards to play." or "")))
+	frame.scroll:SetShown(n > 0 and not only)
 	frame.whole:SetShown(n > 0)
 	frame.content:SetHeight(math.max(1, math.ceil(n / COLS) * ROW_H + 4))
 	Layout(frame)

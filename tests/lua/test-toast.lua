@@ -13,6 +13,7 @@ local function Frame()
 		if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
 		if k == "Show" then return function(self) self.shown = true end end
 		if k == "Hide" then return function(self) self.shown = false end end
+		if k == "SetShown" then return function(self, on) self.shown = on end end
 		if k == "IsShown" then return function(self) return self.shown end end
 		if k == "SetText" then return function(self, s) self.text = s end end
 		if k == "SetHeight" then return function(self, h) self.height = h end end
@@ -137,6 +138,42 @@ ok, err = pcall(T.Preview)
 check("preview shows a panel and prints nothing", ok and panel.shown and #printed == 0, err)
 check("preview leaves the counts alone", cat.sets[1].collected == 7 and cat.sets[2].collected == 1)
 check("preview: two unfinished sets fit without a more line", panel.height == 30 + 2 * 24 + 4, panel.height)
+
+-- WHAT: The card a finished set gives (#56). `big` makes a set with items enough for a card.
+T.Close()
+local on = true
+ns.Cards = { MessagesOn = function() return on end }
+ns.People = { MIN_ITEMS = 5, Of = function(s) if s.key == "pig" then return { role = "The Pig Herder" } end end }
+local function big(key, name, have) local s = set(key, name, 5, have); s.pieces = { 1, 2, 3, 4, 5 }; return s end
+local pig, odd, small = big("pig", "Dirty Leather", 4), big("odd", "Oddments", 4), set("small", "Small", 4, 3)
+small.pieces = { 1, 2, 3, 4 }
+cat.sets = { pig, odd, small, big("old", "Long Done", 5) }
+T._Prime()
+-- WHAT: Collects what a check prints, as one text.
+local function Checked() printed = {}; T._Check(); return table.concat(printed, "|") end
+check("sets finished before: no message", Checked() == "" and not panel.shown)
+small.collected = 4
+check("a set too small for a card: complete, but no card", Checked() == "Set complete: Small" and not panel.card.shown, printed[2])
+T.Close()
+pig.collected = 5
+check("a finished set says which card it gave, in the chat and on the panel", Checked() == "Set complete: Dirty Leather|New card: The Pig Herder. It's on the Cards tab."
+	and panel.card.shown and panel.card.text == "New card: The Pig Herder" and panel.height == 30 + 24 + 4 + 18, table.concat(printed, "|"))
+check("and says it once", Checked() == "")
+odd.collected = 5
+check("a set without a person gives its own name; two cards share the panel's line", Checked():match("New card: Oddments%.") and panel.card.text == "2 new cards on the Cards tab", panel.card.text)
+pig.collected = 4; T._Check(); pig.collected = 5
+check("a count that dips and returns doesn't announce the card again", not Checked():match("New card"), table.concat(printed, "|"))
+T.Close()
+on = false
+odd.collected = 4; T._Check(); odd.collected = 5; odd.key = "other"
+T._Prime(); odd.collected = 4; T._Prime(); odd.collected = 5
+check("messages off: complete, without a word about the card", Checked() == "Set complete: Oddments" and panel.shown and not panel.card.shown, table.concat(printed, "|"))
+T.Close()
+on, ns.Cards = true, nil
+odd.key = "retail"; odd.collected = 4; T._Prime(); odd.collected = 5
+check("without the card game (Retail): only the set", Checked() == "Set complete: Oddments" and not panel.card.shown)
+T.Close()
+cat.sets = { set("a", "Archer's", 10, 7) }
 
 -- WHAT: The popup during a set build (#45): a check waits for the sets, then shows what changed.
 T.Close()

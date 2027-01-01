@@ -78,7 +78,7 @@ check("a set without an armour type says it has no rule", C.Texts({ set = Set("x
 local function S(n, all, won) local l = {}; for i = 1, all do l[i] = {} end; for i = 1, won or 0 do l[all + i] = { char = "c" .. i } end return C.Summary(n, l) end
 check("summary: none, one, more, filtered", S(0, 0) == "" and S(1, 1):match("^1 card from") and S(3, 3):match("^3 cards from")
 	and S(1, 3):match("^1 of 3 cards") and S(0, 3):match("^0 of 3 cards"))
-check("summary: fewer than five say how many are missing", S(3, 3):match("2 more needed to play$") and S(5, 5):match("click a card to open its set$"), S(3, 3))
+check("summary: fewer than five say how many are missing", S(3, 3):match("2 more needed to play$") and S(5, 5):match("click one to open its set$"), S(3, 3))
 check("summary: character cards are counted apart, and one of them helps to fill a hand", S(27, 25, 2):match("^25 cards from your finished sets and 2 won") and S(5, 3, 2):match("1 more needed") and S(2, 25, 1):match("^2 of 26 cards"), S(5, 3, 2))
 
 -- WHAT: The orders and the filter.
@@ -90,6 +90,14 @@ check("one armour type only", Order(C.Filter(list, "Leather")) == "Tanned Leathe
 check("other: sets without an armour type", #C.Filter({ { set = { } }, list[1] }, "other") == 1)
 check("other: also character cards, which come first of their cost", #C.Filter({ { char = "x" }, list[1] }, "other") == 1 and C.Sort({ list[2], { char = "x", key = "npc:x", cost = list[2].cost, person = { role = "X" } } }, "cost")[1].char == "x")
 
+-- WHAT: The sets closest to a card (#56).
+do
+	local function Keys(l) local out = {}; for i, s in ipairs(l) do out[i] = s.key end return table.concat(out, ",") end
+	local all = { Set("two", "B", 6, 4, 5, 1), Set("one", "C", 5, 4, 5, 1), Set("oneBig", "D", 8, 7, 5, 1), Set("done", "E", 5, 5, 5, 1), Set("small", "F", 4, 3, 5, 1), Set("oneLow", "G", 5, 4, 2, 1), Set("none", "A", 5, 0, 5, 1) }
+	check("closest: fewest left, then the larger share, then the lower level; no finished or small sets", Keys(C.Closest(all, 9)) == "oneBig,oneLow,one,two,none", Keys(C.Closest(all, 9)))
+	check("closest: at most as many as asked, and none of nothing", Keys(C.Closest(all, 2)) == "oneBig,oneLow" and #C.Closest({}, 5) == 0)
+end
+
 -- WHAT: The page.
 local before = 0; for _ in pairs(db) do before = before + 1 end
 local f = Frame()
@@ -99,11 +107,16 @@ page.Refresh(f)
 check("sets not ready: says so, shows no card", f.message.text == "Building sets" and not f.whole.shown and not f.scroll.shown, f.message.text)
 cat, why = { sets = { four, almost }, mode = "looks" }, nil
 page.Refresh(f)
-check("no cards: says how to get one", f.message.text:match("5 or more items") and not f.whole.shown, f.message.text)
+check("no cards: says how to get one and how many it takes", f.message.text:match("5 or more items") and f.message.text:match("You need 5 cards to play") and not f.whole.shown, f.message.text)
+local row = f.near.rows[1]
+check("and lists the closest set, without one too small", f.near.shown and row.shown and row.name.text == "Knitted" and row.left.text == "1 to go" and row.info.text:match("5 of 6$") and not f.near.rows[2].shown and not f.nearby.shown, row.info.text)
+row.scripts.OnClick(row)
+check("a click on it opens the set's page", shown == almost.key, shown)
 cat = { sets = sets, mode = "looks" }
 page.Refresh(f)
 check("three small cards, the first shown whole", f.tiles[3].shown and not f.tiles[4].shown and f.whole.shown and f.whole.title.text == "The Newly Risen"
 	and f.message.text == "", f.whole.title.text)
+check("three cards: how many are missing, and the closest sets under them", f.summary.text:match("2 more needed to play$") and f.near.shown and f.scroll.shown and not f.nearby.shown, f.summary.text)
 f.tiles[2].scripts.OnEnter(f.tiles[2])
 check("pointing at a card shows it whole and marks it", f.whole.title.text == "The Young Ranger" and f.whole.painting.texture:match("tanned%-leather")
 	and f.tiles[2].glow.shown and not f.tiles[1].glow.shown, f.whole.title.text)
@@ -154,6 +167,22 @@ ranger.collected = 6
 local many = {}
 for i = 1, 25 do many[i] = Set("stem:Many:1:" .. i, "Many " .. i, 5, 5, i, 1) end
 cat = { sets = many, mode = "looks" }
+page.Refresh(f)
+check("nothing unfinished: no list and no button", not f.near.shown and not f.nearby.shown)
+many[26] = almost
+page.Refresh(f)
+check("with cards enough the closest sets wait behind a button", not f.near.shown and f.nearby.shown and f.nearby.text == "Closest sets" and f.scroll.shown)
+f.nearby.scripts.OnClick(f.nearby)
+check("the button shows them in place of the cards", f.near.shown and f.near.rows[1].set == almost and not f.scroll.shown and not f.sort.shown and not f.chips[1].shown and f.whole.shown and f.nearby.text == "Your cards")
+f.nearby.scripts.OnClick(f.nearby)
+check("and brings the cards back", not f.near.shown and f.scroll.shown and f.sort.shown and f.chips[1].shown)
+many[26] = nil
+-- WHAT: Two sets and four character cards: six cards, yet two short of a hand.
+ns.CardNpcs = { Won = function() local out = {}; for i = 1, 4 do out[i] = { char = "c" .. i, key = "npc:c" .. i, cost = 1, sides = { 1, 1, 1, 1 }, up = {}, trait = { "X", "Y" }, person = { role = "C" .. i, line = "L", art = "a" }, foe = { place = "P", zone = "Z" } } end return out end }
+cat = { sets = { flax, new, almost }, mode = "looks" }
+page.Refresh(f)
+check("too few to play but two rows of cards: the button, so the list stays on the page", f.summary.text:match("2 more needed to play$") and not f.near.shown and f.nearby.shown, f.summary.text)
+ns.CardNpcs, cat = nil, { sets = many, mode = "looks" }
 page.Refresh(f)
 f.scroll.scroll = 3 * 140 + 10
 f.scroll.scripts.OnVerticalScroll(f.scroll)

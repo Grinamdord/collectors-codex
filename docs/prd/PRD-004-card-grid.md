@@ -279,7 +279,7 @@ These go into the glossary when the first issue that uses them is done.
 | ✅ | 001 | [#0053](https://github.com/Grinamdord/collectors-codex/issues/53) | Cards tab shows my finished sets as painted cards | — |
 | ✅ | 002 | [#0054](https://github.com/Grinamdord/collectors-codex/issues/54) | Card numbers from level, armour and edition, with sorting and filters | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ⬜ | 003 | [#0055](https://github.com/Grinamdord/collectors-codex/issues/55) | Shared people and paintings for all other sets | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
-| ⬜ | 004 | [#0056](https://github.com/Grinamdord/collectors-codex/issues/56) | New card message, closest sets, and a setting to silence it | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
+| ✅ | 004 | [#0056](https://github.com/Grinamdord/collectors-codex/issues/56) | New card message, closest sets, and a setting to silence it | [#53](https://github.com/Grinamdord/collectors-codex/issues/53) |
 | ✅ | 005 | [#0057](https://github.com/Grinamdord/collectors-codex/issues/57) | Play a whole match against one easy opponent | [#54](https://github.com/Grinamdord/collectors-codex/issues/54) |
 | ✅ | 006 | [#0058](https://github.com/Grinamdord/collectors-codex/issues/58) | Zone rules, sudden death and a rules page (the armour rules and marked tiles came with #57) | [#57](https://github.com/Grinamdord/collectors-codex/issues/57) |
 | ✅ | 007 | [#0059](https://github.com/Grinamdord/collectors-codex/issues/59) | Harder opponents that don't slow the game, and a win-rate check | [#58](https://github.com/Grinamdord/collectors-codex/issues/58) |
