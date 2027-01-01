@@ -295,7 +295,7 @@ These go into the glossary when the first issue that uses them is done.
 | ✅ | 017 | [#0069](https://github.com/Grinamdord/collectors-codex/issues/69) | Opponents for levels 51-60 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |
 | ⬜ | 018 | [#0070](https://github.com/Grinamdord/collectors-codex/issues/70) | [P2] The win-rate measurement lets the player start every match — win-rates.lua | — |
 | ✅ | 019 | [#0071](https://github.com/Grinamdord/collectors-codex/issues/71) | [P2] Whole-match and hard-opponent tests use only 6 of the 19 zones — test-cardmatch.lua | — |
-| ⬜ | 020 | [#0072](https://github.com/Grinamdord/collectors-codex/issues/72) | [P2] The test run does everything one after another — run-all.js | — |
+| ✅ | 020 | [#0072](https://github.com/Grinamdord/collectors-codex/issues/72) | [P2] The test run does everything one after another — run-all.js | — |
 | ✅ | 021 | [#0073](https://github.com/Grinamdord/collectors-codex/issues/73) | [P2] The low/high cost zone rule is written twice — CardMatch.lua | — |
 
 ---

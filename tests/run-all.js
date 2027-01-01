@@ -5,8 +5,9 @@
 //        node tests/run-all.js --real     also the real-data pass on this computer's saved GlobalAltHelper.lua
 // WHY:  One command before every commit and release (same shape as Global Alt Helper's runner). --real finds the
 //       saved file by looking through the account folders, so no account folder name is written in the repo (public).
-const { spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -55,13 +56,35 @@ const results = [];
 	for (const f of have) if (size(fs.readFileSync(path.join(dir, f))).some(n => n < 1 || n & (n - 1))) bad.push('size ' + f);
 	results.push({ label: 'card pictures', failed: bad.length > 0, summary: bad.length ? bad.join(', ') : `${have.length} pictures`, out: '' });
 }
-// WHAT: Runs one test and judges it: a non-zero exit, a "FAIL" line, an ERROR line, or "N failed" with N > 0 fails it.
+// WHAT: Plans one process. Its result gets its place in the list now and is filled in by judge(status, out) at its end;
+//       until then it counts as failed.
+// WHY:  Several run at once and end in any order, but the list reads the same every time.
+const jobs = [];
+function plan(label, args, judge) {
+	const result = { label, failed: true, summary: 'did not finish', out: '' };
+	results.push(result);
+	jobs.push({ args, done: (status, out) => Object.assign(result, { out }, judge(status, out)) });
+	return result;
+}
+// WHAT: Runs one job; `status` is the exit code, or null when it couldn't start or was stopped.
+function start(job) {
+	return new Promise(resolve => {
+		const p = spawn(process.execPath, job.args, { cwd: ROOT });
+		let out = '', err = '';
+		p.stdout.setEncoding('utf8').on('data', d => out += d);
+		p.stderr.setEncoding('utf8').on('data', d => err += d);
+		const end = (status, more) => { job.done(status, out + err + more); resolve(); };
+		p.on('error', e => end(null, 'ERROR ' + e.message));
+		p.on('close', status => end(status, ''));
+	});
+}
+// WHAT: Plans one test and judges it: a non-zero exit, a "FAIL" line, an ERROR line, or "N failed" with N > 0 fails it.
 function run(label, args) {
-	const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
-	const out = (r.stdout || '') + (r.stderr || '');
-	const m = out.match(/(\d+) passed, (\d+) failed/);
-	const failed = r.status !== 0 || /^FAIL/m.test(out) || /^ERROR/m.test(out) || !m || Number(m[2]) > 0;
-	results.push({ label, failed, summary: m ? m[0] : 'no summary', out });
+	return plan(label, args, (status, out) => {
+		const m = out.match(/(\d+) passed, (\d+) failed/);
+		const failed = status !== 0 || /^FAIL/m.test(out) || /^ERROR/m.test(out) || !m || Number(m[2]) > 0;
+		return { failed, summary: m ? m[0] : 'no summary' };
+	});
 }
 
 const runner = path.join(__dirname, 'lua', 'run.js');
@@ -75,13 +98,13 @@ for (const f of fs.readdirSync(path.join(__dirname, 'lua')).filter(f => /^test-.
 // WHY:  Reading the .toc means a new file is checked without editing this script.
 const toc = fs.readFileSync(path.join(ADDON, 'CollectorsCodex.toc'), 'utf8');
 for (const file of toc.split(/\r?\n/).map(l => l.trim()).filter(l => /^[^#].*\.lua$/.test(l))) {
-	const r = spawnSync(process.execPath, [runner, 'check-globals.lua', path.join(ADDON, file)], { cwd: ROOT, encoding: 'utf8' });
-	const out = (r.stdout || '') + (r.stderr || '');
-	const load = (out.match(/^load: (.*)$/m) || [])[1];
-	const written = ((out.match(/^globals written: (.*)$/m) || [])[1] || '').trim();
-	const extra = written === 'none' ? [] : written.split(', ').filter(g => !(ALLOWED_GLOBALS[file] || []).includes(g));
-	const failed = load !== 'ok' || extra.length > 0;
-	results.push({ label: 'globals ' + file, failed, summary: load !== 'ok' ? 'load: ' + load : extra.length ? 'unexpected: ' + extra.join(', ') : 'none', out });
+	plan('globals ' + file, [runner, 'check-globals.lua', path.join(ADDON, file)], (_, out) => {
+		const load = (out.match(/^load: (.*)$/m) || [])[1];
+		const written = ((out.match(/^globals written: (.*)$/m) || [])[1] || '').trim();
+		const extra = written === 'none' ? [] : written.split(', ').filter(g => !(ALLOWED_GLOBALS[file] || []).includes(g));
+		const failed = load !== 'ok' || extra.length > 0;
+		return { failed, summary: load !== 'ok' ? 'load: ' + load : extra.length ? 'unexpected: ' + extra.join(', ') : 'none' };
+	});
 }
 
 // WHAT: Core.lua's version must equal the .toc's. WHY: The release zip is named after the .toc, but the window title and
@@ -109,6 +132,7 @@ function findSaved() {
 // WHAT: --real: the set catalogue on the real saved file, compared with GAH's own sets.js (GAH_WEB, else a
 //       GlobalAltHelper checkout beside this repository; without it only the set count is reported).
 // WHY:  Optional: the saved file is private and exists only on the owner's computer.
+let real;
 if (process.argv.includes('--real')) {
 	const saved = findSaved();
 	if (!saved) console.log('--real: no saved GlobalAltHelper.lua found; real-data pass skipped');
@@ -116,15 +140,25 @@ if (process.argv.includes('--real')) {
 		const web = process.env.GAH_WEB || path.join(ROOT, '..', 'GlobalAltHelper', 'web');
 		const args = [path.join(__dirname, 'real-sets.js'), saved];
 		if (fs.existsSync(path.join(web, 'sets.js'))) args.push(web); else console.log('--real: GAH\'s web/sets.js not found; comparison skipped');
-		run('real sets', args);
-		// WHAT: Prints the real pass's summary lines. WHY: The set count, free roll and card numbers are what the owner
-		//       compares with the game; the rest of the output stays in the failure report.
-		console.log(results[results.length - 1].out.split('\n').filter(l => /sets at the default|free roll:|card:|listed:|here:|luck:|card people:/.test(l)).join('\n'));
+		real = run('real sets', args);
+		// WHAT: The real pass starts first. WHY: It takes longest; started last, everything would wait for it at the end.
+		jobs.unshift(jobs.pop());
 	}
 }
 
-for (const r of results) console.log((r.failed ? 'FAIL ' : 'ok   ') + r.label.padEnd(28) + r.summary);
-const bad = results.filter(r => r.failed);
-for (const r of bad) console.log('\n---- ' + r.label + '\n' + r.out.trim());
-console.log(`\n${results.length - bad.length} of ${results.length} passed`);
-process.exit(bad.length ? 1 : 0);
+// WHAT: Runs the planned jobs, several at once, on at most half the processors and never more than eight.
+// WHY:  They don't depend on each other, and one after another took over three minutes. The computer must stay usable.
+async function main() {
+	const work = async () => { for (let job; (job = jobs.shift());) await start(job); };
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length >> 1)) }, work));
+	// WHAT: Prints the real pass's summary lines. WHY: The set count, free roll and card numbers are what the owner
+	//       compares with the game; the rest of the output stays in the failure report.
+	if (real) console.log(real.out.split('\n').filter(l => /sets at the default|free roll:|card:|listed:|here:|luck:|card people:/.test(l)).join('\n'));
+	for (const r of results) console.log((r.failed ? 'FAIL ' : 'ok   ') + r.label.padEnd(28) + r.summary);
+	const bad = results.filter(r => r.failed);
+	for (const r of bad) console.log('\n---- ' + r.label + '\n' + r.out.trim());
+	console.log(`\n${results.length - bad.length} of ${results.length} passed`);
+	// WHAT: The exit code is set, not forced. WHY: process.exit can cut off output still on its way into a pipe.
+	process.exitCode = bad.length ? 1 : 0;
+}
+main().catch(e => { console.error('ERROR ' + e.message); process.exit(1); });

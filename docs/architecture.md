@@ -300,7 +300,7 @@ The expansion filter shows on Retail, and on Forever only when sets come from mo
 ## Testing
 
 <!-- ARCH:testing:START -->
-- `node tests/run-all.js` runs every `tests/lua/test-*.lua` under fengari, each against its own addon file with
+- `node tests/run-all.js` runs every `tests/lua/test-*.lua` under fengari, several at once, each against its own addon file with
   fake game functions. Fengari is Lua 5.3 with 32-bit integers, so hash arithmetic that can pass 2^31 starts from a
   float to match the game's Lua 5.1 doubles.
 - Every test starts from `tests/lua/harness.lua` (`dofile(TEST_DIR .. "harness.lua")`; `run.js` sets `TEST_DIR`). It
