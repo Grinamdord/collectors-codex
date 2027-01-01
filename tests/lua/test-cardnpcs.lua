@@ -101,16 +101,24 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 end
 check("every entry is complete, and every hint leads to someone in the list", #bad == 0, table.concat(bad, "; "))
 -- WHAT: The make-up of levels 1-10: who can be met by each side. WHY: PRD-004: both factions get the same.
-local HOME = { ["Elwynn Forest"] = "Alliance", ["Dun Morogh"] = "Alliance", ["Stormwind City"] = "Alliance", Durotar = "Horde", ["Tirisfal Glades"] = "Horde", Orgrimmar = "Horde" }
-local made, led = { Alliance = { 0, 0, 0 }, Horde = { 0, 0, 0 } }, { Alliance = 0, Horde = 0 }
+local HOME = { ["Elwynn Forest"] = "Alliance", ["Dun Morogh"] = "Alliance", ["Stormwind City"] = "Alliance", Durotar = "Horde", ["Tirisfal Glades"] = "Horde", Orgrimmar = "Horde",
+	Westfall = "Alliance", Duskwood = "Alliance", Ironforge = "Alliance", ["The Barrens"] = "Horde", ["Thunder Bluff"] = "Horde", ["Hillsbrad Foothills"] = "Horde", ["Silverpine Forest"] = "Horde" }
+local made, led = {}, { Alliance = 0, Horde = 0 }
 for _, e in ipairs(ns.CardNpcs.LIST) do
 	local home = HOME[e.zone]
-	if e.group == 1 then local k = e.famous and 1 or e.enemy and 3 or 2; made[home][k] = made[home][k] + 1 end
+	if e.group then
+		local at, k = home .. e.group, e.famous and 1 or e.enemy and 3 or 2
+		made[at] = made[at] or { 0, 0, 0 }
+		made[at][k] = made[at][k] + 1
+	end
 	if e.hint then led[e.side] = led[e.side] + 1 end
 end
-check("levels 1-10: each side has one famous, two lesser-known and one drop near home", table.concat(made.Alliance, ",") == "1,2,1" and table.concat(made.Horde, ",") == "1,2,1", table.concat(made.Alliance, ",") .. " " .. table.concat(made.Horde, ","))
+for group, want in ipairs({ "1,2,1", "1,0,1", "1,1,1" }) do
+	local a, h = table.concat(made["Alliance" .. group] or {}, ","), table.concat(made["Horde" .. group] or {}, ",")
+	check("level group " .. group .. ": each side has the same famous, lesser-known and dropped ones near home", a == want and h == want, a .. " " .. h)
+end
 check("each side has hints", led.Alliance >= 1 and led.Horde >= 1)
-check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 6 and #ns.CardOpponent.OWNERS == 8 and ns.CardOpponent.Find("hogger") == nil)
+check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 12 and #ns.CardOpponent.OWNERS == 18 and ns.CardOpponent.Find("hogger") == nil)
 
 -- WHAT: Before anyone is found.
 ns.OpenPage("cards")
@@ -265,8 +273,8 @@ ns.Cards.View(true); cards = frames.cards; panel = cards.npcs; row = panel.found
 db.setCards.won, db.setCards.found, db.setCards.results = nil, {}, nil
 Npc(1402, "Topper")
 line = Ask()
-check("a famous one refuses, is remembered, and the reason is given", line:match('^Topper: "Shine yer') and line:match("you found an opponent") and line:match("Beat a lesser%-known opponent of levels 1%-10 first, then ask Topper McNabb again") and shown == "cards" and db.setCards.found.topper, line)
-check("on the view Play is grey, with the reason", row.shown and row.name.text == "Topper McNabb" and row.play.disabled and row.style.text == "Beat a lesser-known opponent of levels 1-10 first", row.style.text)
+check("a famous one refuses, is remembered, and the reason is given", line:match('^Topper: "Shine yer') and line:match("you found an opponent") and line:match("Beat another of levels 1%-10 first, at cards or in a fight, then ask Topper McNabb again") and shown == "cards" and db.setCards.found.topper, line)
+check("on the view Play is grey, with the reason", row.shown and row.name.text == "Topper McNabb" and row.play.disabled and row.style.text == "Beat another of levels 1-10 first, at cards or in a fight", row.style.text)
 check("asking about others adds nothing to the results", db.setCards.results == nil or Count(db.setCards.results) <= 1)
 db.setCards.won = { topper = true, gamon = true }
 check("famous ones don't count for each other or themselves", N.Refuses ~= nil and ns.CardNpcs.Refuses(ns.CardOpponent.Find("topper")) ~= nil)
@@ -280,6 +288,16 @@ line = Ask()
 check("then he plays, on the board outside his city", line:match('^Topper: "Spare a copper') and shown == "hand" and frames.hand.zone.text == "Elwynn Forest" and #printed == 1, line)
 ns.ShowPage("cards")
 check("and Play works", not row.play.disabled and row.style.text:match("^The streets.*Stormwind City"), row.style.text)
+-- WHAT: The next groups (#67). WHY: In levels 11-20 nobody but the drops opens the famous ones.
+local function Refuses(id) return ns.CardNpcs.Refuses(ns.CardOpponent.Find(id)) end
+check("a win in one group opens no other", Refuses("shaw") == "Beat another of levels 11-20 first, at cards or in a fight" and Refuses("magni") == "Beat another of levels 21-30 first, at cards or in a fight")
+ns.CardNpcs.Defeat(3438)
+check("a drop of levels 11-20 opens both famous ones there, for either side", Refuses("shaw") == nil and Refuses("mankrik") == nil and Refuses("cairne") ~= nil)
+ns.CardNpcs.Defeat(522)
+check("and one of levels 21-30 those of that group", Refuses("magni") == nil and Refuses("cairne") == nil)
+Npc(3057, "Cairne")
+check("Cairne plays on the plains below his city", Ask():match('^Cairne: "Sit, young one') and shown == "hand" and frames.hand.zone.text == "The Barrens", frames.hand.zone.text)
+ns.ShowPage("cards")
 check("a lesser-known one never refuses", ns.CardNpcs.Refuses(ns.CardOpponent.Find("pestle")) == nil)
 
 -- WHAT: Damaged saved data, and names the list doesn't know.

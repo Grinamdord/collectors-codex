@@ -1,6 +1,8 @@
-// WHAT: Reports how often each opponent of the card game is beaten, by three kinds of player. Run by hand; it isn't part
+// WHAT: Reports how often each opponent of the card game is beaten, by six kinds of player. Run by hand; it isn't part
 //       of run-all.js and not in the release. The matches are played by tests/lua/win-rates.lua.
-// Usage: node tests/win-rates.js [matches]    matches per pair, default 48, rounded up to whole dozens; about a minute
+// Usage: node tests/win-rates.js [matches] [name ...]    matches per pair, default 48, rounded up to whole dozens; then
+//        parts of opponents' names, such as Shaw Lydon, to measure only those. Everybody takes some minutes, as two
+//        players who both think ahead need seconds for a match.
 // WHY:   PRD-004 #59: the difficulty is measured, not guessed. More matches give a surer figure: 48 are good to about
 //        14 percentage points either way, 400 to about 5.
 const { spawn } = require('child_process');
@@ -11,7 +13,7 @@ const RUN = [path.join(__dirname, 'lua', 'run.js'), 'win-rates.lua', path.join(_
 // WHAT: Matches per process. WHY: Twelve is every zone with either side starting, and small jobs share the work evenly.
 const DOZEN = 12;
 const matches = Math.ceil(Number(process.argv[2] || 48) / DOZEN) * DOZEN;
-if (!(matches > 0)) { console.log('Usage: node tests/win-rates.js [matches]'); process.exit(1); }
+if (!(matches > 0)) { console.log('Usage: node tests/win-rates.js [matches] [name ...]'); process.exit(1); }
 
 // WHAT: Runs win-rates.lua and gives its output; anything but a clean end is an error.
 function lua(...args) {
@@ -29,8 +31,12 @@ async function main() {
 	const names = (await lua()).split(/\r?\n/);
 	const list = kind => names.filter(l => l.startsWith(kind + ' ')).map(l => l.slice(kind.length + 1));
 	const foes = list('foe'), players = list('player');
+	// WHAT: The opponents to measure, by their place in the whole list. WHY: win-rates.lua knows them by that number.
+	const wanted = process.argv.slice(3).map(n => n.toLowerCase());
+	const chosen = foes.map((_, f) => f).filter(f => !wanted.length || wanted.some(n => foes[f].toLowerCase().includes(n)));
+	if (!chosen.length) { console.log('No opponent has that name. There are:\n' + foes.join('\n')); process.exit(1); }
 	const jobs = [], won = foes.map(() => players.map(() => 0));
-	for (let n = 0; n < matches; n += DOZEN) foes.forEach((_, f) => players.forEach((_, p) => jobs.push([f, p])));
+	for (let n = 0; n < matches; n += DOZEN) chosen.forEach(f => players.forEach((_, p) => jobs.push([f, p])));
 	// WHAT: Several matches at once, on at most half the processors and never more than eight.
 	// WHY:  One after another takes many minutes, and the computer must stay usable for the game.
 	const work = async () => {
@@ -44,6 +50,6 @@ async function main() {
 	await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length >> 1)) }, work));
 	console.log(`How often the player wins, ${matches} matches each:\n`);
 	console.log('Opponent'.padEnd(34) + players.map(p => p.padStart(14)).join(''));
-	foes.forEach((name, f) => console.log(name.padEnd(34) + won[f].map(w => (Math.round(100 * w / matches) + '%').padStart(14)).join('')));
+	chosen.forEach(f => console.log(foes[f].padEnd(34) + won[f].map(w => (Math.round(100 * w / matches) + '%').padStart(14)).join('')));
 }
 main().catch(e => { console.error('ERROR ' + e.message); process.exit(1); });

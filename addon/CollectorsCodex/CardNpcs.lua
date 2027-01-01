@@ -23,7 +23,7 @@ ns.CardNpcs = Npcs
 --       A player's zone must be one of CardMatch.ZONES, where the match is played; one who lives elsewhere names it as `board`.
 --       Everyone with a card has `group`, their level group (1 is levels 1-10). A `famous` one plays only after a win against
 --       somebody else of the group, and says `refuse` until then.
--- WHY:  The numbers are Forever's: from its own creature cache, and 3205 (Zalazane) from ATT as the target of quest 826. PRD-004: five points means five cards of level 1-10 sets,
+-- WHY:  The numbers are Forever's: from its own creature cache, or from ATT's data for Forever where the cache lacks them. PRD-004: five points means five cards of level 1-10 sets,
 --       so a new player's cards can beat William Pestle.
 Npcs.LIST = {
 	{ npc = 253, name = "William Pestle", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
@@ -66,6 +66,46 @@ Npcs.LIST = {
 		say = "I don't play. I sweep up after.", hint = "See the big tauren in my inn? He always gets up for another round.", leads = "gamon" },
 	{ npc = 3188, name = "Master Gadrin", zone = "Durotar", place = "Sen'jin Village", side = "Horde",
 		say = "The spirits forbid it.", hint = "A witch doctor on the Echo Isles hexed a deck. Take it from him.", leads = "zalazane" },
+	-- Levels 11-20 (#67).
+	{ npc = 332, name = "Master Mathias Shaw", zone = "Stormwind City", place = "Old Town", side = "Alliance", board = "Elwynn Forest",
+		say = "I know your hand already. Play anyway.", refuse = "I have a file on everyone who matters. Yours is empty. Beat somebody.",
+		id = "shaw", famous = true, group = 2, budget = 9, armor = 2, tries = 4, hard = true,
+		card = { cost = 2, sides = { 4, 4, 4, 4 }, ability = "seesthrough", art = "mathias-shaw", line = "He let you win. He wanted to see your face." } },
+	{ npc = 639, name = "Edwin VanCleef", zone = "Westfall", place = "The Deadmines", side = "Both", id = "vancleef", enemy = true, group = 2,
+		card = { cost = 2, sides = { 4, 3, 4, 3 }, ability = "brotherhood", art = "edwin-vancleef", line = "We built your city. You still owe us for it." } },
+	{ npc = 234, name = "Gryan Stoutmantle", zone = "Westfall", place = "Sentinel Hill", side = "Alliance",
+		say = "The militia has no time for games.", hint = "The Defias have. Their boss deals from a ship, deep under Moonbrook.", leads = "vancleef" },
+	{ npc = 3432, name = "Mankrik", zone = "The Barrens", place = "The Crossroads", side = "Horde",
+		say = "My wife taught me this game. Have you seen her?", refuse = "I play only against the strong. Beat somebody, then sit down.",
+		id = "mankrik", famous = true, group = 2, budget = 9, armor = 3, tries = 6, hard = true,
+		card = { cost = 2, sides = { 4, 4, 4, 4 }, ability = "vengeance", art = "mankrik", line = "Everybody asks where she is. Nobody asks how he is." } },
+	{ npc = 3438, name = "Kreenig Snarlsnout", zone = "The Barrens", place = "The Razormane camps, in the east", side = "Both", id = "kreenig", enemy = true, group = 2,
+		card = { cost = 2, sides = { 4, 3, 3, 4 }, ability = "bristles", art = "kreenig-snarlsnout", line = "Plays alone. Nobody will sit next to him." } },
+	{ npc = 3338, name = "Sergra Darkthorn", zone = "The Barrens", place = "The Crossroads", side = "Horde",
+		say = "I hunt. I don't gamble.", hint = "A Razormane chief east of here has cards stuck in his bristles. Hunt him.", leads = "kreenig" },
+	-- Levels 21-30 (#67).
+	{ npc = 2784, name = "King Magni Bronzebeard", zone = "Ironforge", place = "The High Seat", side = "Alliance", board = "Dun Morogh",
+		say = "Aye, the crown stays on. Deal!", refuse = "A king cannae play just anyone, lad or lass. Beat somebody first!",
+		id = "magni", famous = true, group = 3, budget = 9, armor = 3, tries = 2, hard = true,
+		card = { cost = 3, sides = { 4, 3, 4, 4 }, ability = "mountain", art = "magni-bronzebeard", line = "Always sits in the middle. It's his mountain." } },
+	{ npc = 289, name = "Abercrombie", zone = "Duskwood", place = "The shack by Raven Hill Cemetery", side = "Alliance",
+		say = "A visitor! Sit. Don't touch the thread.", id = "abercrombie", group = 3, budget = 11, armor = 1, tries = 3, hard = false,
+		card = { cost = 3, sides = { 4, 4, 3, 4 }, ability = "parts", art = "abercrombie", line = "He sewed this deck himself. Don't ask from what." } },
+	{ npc = 265, name = "Madame Eva", zone = "Duskwood", place = "Darkshire", side = "Alliance",
+		say = "My cards are for other things.", hint = "They show me a lonely man by the graves. He stitches, and he deals.", leads = "abercrombie" },
+	{ npc = 522, name = "Mor'Ladim", zone = "Duskwood", place = "Raven Hill Cemetery", side = "Both", id = "morladim", enemy = true, group = 3,
+		card = { cost = 3, sides = { 4, 3, 4, 3 }, ability = "restless", art = "mor-ladim", line = "He walks at night. He isn't looking for a game." } },
+	{ npc = 3057, name = "Cairne Bloodhoof", zone = "Thunder Bluff", place = "The High Rise", side = "Horde", board = "The Barrens",
+		say = "Sit, young one. There is always time for a game.", refuse = "Patience. Test yourself against others, then come back to me.",
+		id = "cairne", famous = true, group = 3, budget = 9, armor = 3, tries = 2, hard = true,
+		card = { cost = 3, sides = { 4, 4, 4, 4 }, ability = "endurance", art = "cairne-bloodhoof", line = "He waited longer for a home than for your move." } },
+	{ npc = 2216, name = "Apothecary Lydon", zone = "Hillsbrad Foothills", place = "Tarren Mill", side = "Horde",
+		say = "Do have a drink while I deal.", id = "lydon", group = 3, budget = 7, armor = 2, tries = 1, hard = true,
+		card = { cost = 3, sides = { 3, 4, 3, 4 }, ability = "brew", art = "apothecary-lydon", line = "The bigger they are, the more they drink." } },
+	{ npc = 4275, name = "Archmage Arugal", zone = "Silverpine Forest", place = "Shadowfang Keep", side = "Both", id = "arugal", enemy = true, group = 3,
+		card = { cost = 3, sides = { 5, 4, 5, 4 }, ability = "curse", art = "archmage-arugal", line = "He calls them his children. They call at the moon." } },
+	{ npc = 1938, name = "Dalar Dawnweaver", zone = "Silverpine Forest", place = "The Sepulcher", side = "Horde",
+		say = "I have older scores to settle.", hint = "An archmage in the keep to the south keeps wolves, and a deck. Take it.", leads = "arugal" },
 }
 
 -- WHAT: The entries by NPC number, the players of cards added to the opponents, and everybody with a card to the owners.
@@ -144,14 +184,15 @@ end
 -- WHAT: Why `e` won't play yet, or nil: a famous one waits until the player has beaten somebody else of the group, at cards
 --       or, an enemy, in a fight.
 -- WHY:  PRD-004: the famous face is the group's last step. An old win counts too, from before wins gave cards. The text
---       names nobody, as opponents not found yet are a surprise (story 40).
+--       names nobody, as opponents not found yet are a surprise (story 40). It mentions a fight, because
+--       in levels 11-20 only the enemies can be beaten first.
 function Npcs.Refuses(e)
 	if not e.famous then return nil end
 	local won = Saved("won")
 	for _, o in ipairs(Npcs.LIST) do
 		if o.group == e.group and o.card and not o.famous and (won[o.id] or o.budget and ns.CardTable.Beaten(o)) then return nil end
 	end
-	return "Beat a lesser-known opponent of levels " .. (e.group * 10 - 9) .. "-" .. (e.group * 10) .. " first"
+	return "Beat another of levels " .. (e.group * 10 - 9) .. "-" .. (e.group * 10) .. " first, at cards or in a fight"
 end
 
 -- WHAT: The answer of the player's target: what it is ("plays", "refuses" for a famous one who won't yet, "hint", "no", or "none" when nobody could be asked), the

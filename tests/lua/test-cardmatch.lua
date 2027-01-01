@@ -106,10 +106,10 @@ for _, z in ipairs(M.ZONES) do Z[z.name] = z end
 local function In(zone, ...) local x = On(...); x.zone = Z[zone]; return x end
 local known = true
 for _, z in ipairs(M.ZONES) do if not ns.Zones.Range(z.name) or z.text == "" or not ns.SetCatalogue.ARMOR[z.armor] then known = false end end
-check("nine zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 9 and known)
+check("eleven zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 11 and known)
 -- WHAT: The zones' order. WHY: A saved match names its zone by number, so a new one may only be added at the end.
 local order = {}; for i, z in ipairs(M.ZONES) do order[i] = z.name end
-check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades", table.concat(order, ","))
+check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades,Duskwood,Hillsbrad Foothills", table.concat(order, ","))
 local function Plain(zone) local x = In(zone, Card(4), { { 2, 2, Card(4) }, { 3, 2, Card(3) } }); M.Place(x, 1, 1, 1); return Owners(x, 2, 3) end
 check("Elwynn Forest and Durotar: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil and Plain("Durotar") == "22")
 check("Dun Morogh raises corners, in Tirisfal Glades equal numbers win", Plain("Dun Morogh") == "12" and M.TileBonus({ zone = Z["Dun Morogh"] }, 1) == 1 and M.TileBonus({ zone = Z["Dun Morogh"] }, 5) == 0
@@ -299,6 +299,71 @@ e = M.Place(m, 1, 1, 1)
 m.hands[2][1] = Card(1); M.Place(m, 2, 1, 9)
 m.hands[1][1] = Card(5); local again = M.Place(m, 1, 1, 3)
 check("Gets Back Up: holds the first flip, not the second", #e.held == 1 and #e.flips == 0 and #again.flips == 1 and Owners(m, 2) == "1")
+
+-- WHAT: The boards and abilities of #67.
+m = On(Card(5), {}); m.zone = Z["Duskwood"]
+local edges = {}; for i = 1, 9 do edges[i] = M.TileBonus(m, i) end
+check("Duskwood: +1 on the four tiles between the corners only", table.concat(edges) == "010101010" and M.Reasons(m, Card(4), 2, 1)[1] == "+1 for the edge", table.concat(edges))
+m.zone = Z["Hillsbrad Foothills"]
+check("Hillsbrad: cards of cost 1 or 2 get +1", M.Plus(m, With("curse"), 5, 1) == 1 and M.Plus(m, ns.CardRules.Character("dear", { cost = 3, sides = { 4, 4, 4, 4 }, ability = "curse" }), 5, 1) == 0)
+local function Dear(ability, n) return ns.CardRules.Character("dear", { cost = 3, sides = { n, n, n, n }, ability = ability }) end
+-- WHAT: Sees Through It: the enemy beside a Candlelight card is 5 on the board and 4 in print.
+m = On(With("seesthrough"), { { 2, 2, Card(3) }, { 3, 2, bob } })
+e = M.Place(m, 1, 1, 1)
+check("Sees Through It: a raised number counts as printed", #e.flips == 1 and Owners(m, 2, 3) == "12", Owners(m, 2, 3))
+m = On(Card(4), { { 2, 2, Card(3) }, { 3, 2, bob } })
+M.Place(m, 1, 1, 1)
+check("another card meets the raised number", Owners(m, 2) == "2")
+m = On(Card(5), { { 2, 1, With("seesthrough") }, { 4, 2, Card(4) }, { 7, 2, bob } })
+M.Place(m, 1, 1, 1)
+check("lying on the board it helps no other card", Owners(m, 4) == "2")
+local v = With("vengeance")
+m = On(v, { { 2, 2, Card(5) }, { 9, 2, Card(1) } })
+M.Place(m, 1, 1, 1)
+check("Vengeance: +2 while the enemy has more cards, gone once they don't", Owners(m, 2) == "1" and M.Plus(m, v, 1, 1) == 0, M.Plus(m, v, 1, 1))
+m = On(v, { { 2, 2, Card(5) } })
+M.Place(m, 1, 1, 1)
+check("nothing when both have as many", Owners(m, 2) == "2" and M.Plus(m, v, 1, 1) == 0)
+m.board[9] = { card = Card(1), owner = 2 }
+check("it comes back, and the reason says so", M.Plus(m, v, 1, 1) == 2 and M.Reasons(m, v, 1, 1)[1] == "+2 for Vengeance")
+local bro, alone = With("brotherhood"), With("bristles")
+m = On(Card(1), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 6, 2, Card(1) }, { 9, 1, Card(1) } })
+check("Brotherhood: +1 for each of your cards next to it, not enemies or those further off", M.Plus(m, bro, 5, 1) == 2 and M.Plus(m, bro, 5, 2) == 1 and M.Reasons(m, bro, 5, 1)[1] == "+2 for Brotherhood")
+check("Bristles: +2 only with no friend next to it", M.Plus(m, alone, 5, 1) == 0 and M.Plus(m, alone, 7, 2) == 2 and M.Plus(m, alone, 3, 1) == 0)
+local king = With("mountain")
+m = On(king, { { 2, 2, Card(6) } })
+check("Under the Mountain: +3 in the centre only", M.Plus(m, king, 5, 1) == 3 and M.Plus(m, king, 1, 1) == 0 and #M.Place(m, 1, 1, 5).flips == 1)
+m.zone = Z["Burning Steppes"]
+check("it adds to a zone's centre", M.Plus(m, king, 5, 1) == 5)
+local old = With("endurance")
+m = On(Card(5), { { 2, 2, old } })
+e = M.Place(m, 1, 1, 1)
+check("Endurance: holds the first flip, then +1", #e.held == 1 and Owners(m, 2) == "2" and M.Value(m, 2, 1) == 5 and M.Reasons(m, old, 2, 2)[1] == "+1 for Endurance")
+m.hands[2][1] = Card(1); M.Place(m, 2, 1, 9)
+m.hands[1][1] = Card(5); M.Place(m, 1, 1, 3)
+check("so 5 no longer flips it", Owners(m, 2) == "2")
+m.hands[2][1] = Card(1); M.Place(m, 2, 1, 7)
+m.hands[1][1] = Card(6); M.Place(m, 1, 1, 5)
+check("but 6 does, as it holds only once", Owners(m, 2) == "1" and M.Plus(m, old, 2, 1) == 1)
+check("in hand, or not hit yet, it has no +1", M.Plus(On(old, {}), old, 1, 1) == 0)
+local parts, dead = With("parts"), With("restless")
+m = On(Card(1), { { 1, 1, Card(1, CLOTH) }, { 2, 2, Card(1, CLOTH) }, { 3, 2, Card(1, PLATE) }, { 4, 1, bob } })
+check("Spare Parts: each armour type once, whoever owns it, no character cards", M.Plus(m, parts, 9, 1) == 2 and M.Reasons(m, parts, 9, 1)[1] == "+2 for Spare Parts", M.Plus(m, parts, 9, 1))
+m.board[9] = { card = dead, owner = 1 }
+check("Restless Dead: +1 for every two cards, rounded down", M.Plus(m, dead, 9, 1) == 2)
+m.board[8] = { card = Card(1), owner = 1 }
+check("and it grows as the board fills", M.Plus(m, dead, 9, 1) == 3)
+local brew = With("brew")
+m = On(Dear("curse", 5), { { 2, 2, brew }, { 4, 2, Card(4) } })
+check("Bitter Brew: enemies of cost 2 or more next to it get -2, cheaper ones don't", M.Plus(m, Dear("curse", 5), 1, 1) == -2 and M.Plus(m, two, 1, 1) == -2 and M.Plus(m, Dear("curse", 5), 1, 2) == 0 and M.Plus(m, Dear("curse", 5), 9, 1) == 0
+	and M.Plus(m, With("curse"), 1, 1) == 0 and M.Reasons(m, Dear("curse", 5), 1, 1)[1] == "-2 for Bitter Brew")
+local wolf = With("curse")
+m = On(wolf, { { 2, 2, Card(3) }, { 3, 2, Card(3) } })
+e = M.Place(m, 1, 1, 1)
+check("Worgen Curse: its flips chain, and equal numbers win in the chain", Owners(m, 2, 3) == "11" and #e.chain == 1, Owners(m, 2, 3))
+m = On(wolf, { { 2, 2, Card(4) } })
+M.Place(m, 1, 1, 1)
+check("placing it, an equal number doesn't win", Owners(m, 2) == "2")
 
 -- WHAT: The opponent's cards: every set of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end

@@ -26,7 +26,7 @@ GitHub issues on Grinamdord/collectors-codex, mirrored in `docs/issues/`.
   the home folder's `node_modules`).
 - Real-data pass: `node tests/run-all.js --real` also builds the sets from this computer's saved GlobalAltHelper.lua
   and checks they match GAH's `web/sets.js` (a GlobalAltHelper checkout beside this repo, or `GAH_WEB`). Prints the set count.
-- Opponents' win rates (by hand, about a minute): `node tests/win-rates.js [matches]`. Run it after changing card numbers,
+- Opponents' win rates (by hand, some minutes for everybody): `node tests/win-rates.js [matches] [name ...]`; names measure only those. Run it after changing card numbers,
   match rules or an opponent.
 - No linter; the run includes an accidental-globals check of every file the .toc loads.
 - Release zip: `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1` writes `dist/CollectorsCodex-<version>.zip`

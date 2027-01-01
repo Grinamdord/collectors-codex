@@ -18,9 +18,12 @@ for armor, name in ipairs({ "cloth", "leather", "mail" }) do
 end
 
 -- WHAT: The players: the highest set level and how many hands they choose from, whether every second card is Silver, and
---       whether they look at replies. WHY: A new player, one with all sets that have a person of their own, and the same one playing well.
+--       whether they look at replies. WHY: A new player, ones with the sets of the next two level groups (#67), one with all sets that have a person of their own, and the same one playing well.
 local PLAYERS = {
 	{ name = "new player", level = 10, tries = 1 },
+	{ name = "to level 20", level = 20, tries = 10 },
+	{ name = "to level 30", level = 30, tries = 10 },
+	{ name = "30, thinks", level = 30, tries = 10, hard = true },
 	{ name = "counts flips", level = 60, tries = 40, silver = true },
 	{ name = "thinks ahead", level = 60, tries = 40, silver = true, hard = true },
 }

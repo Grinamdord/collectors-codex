@@ -36,6 +36,8 @@ Match.ZONES = {
 	{ name = "Durotar", armor = LEATHER, text = "No special rule." },
 	{ name = "Dun Morogh", armor = MAIL, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
 	{ name = "Tirisfal Glades", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
+	{ name = "Duskwood", armor = CLOTH, rule = "edge", text = "The four tiles between the corners give +1 on every side.", short = "the edge" },
+	{ name = "Hillsbrad Foothills", armor = LEATHER, rule = "low", text = "Cards that cost 1 or 2 get +1 on every side.", short = "its low cost" },
 }
 
 -- WHAT: How many times a 5-5 is played on. WHY: PRD-004: two, so a match always ends.
@@ -115,54 +117,90 @@ end
 -- Numbers on the board
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner or +2 in the centre, else 0.
+-- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner or between two corners, or +2 in the centre, else 0.
 -- WHY:  Apart from the card, so the page can mark the empty tile too.
 function Match.TileBonus(m, tile)
 	local rule = m.zone and m.zone.rule
 	-- WHAT: The corners are 1, 3, 7 and 9: the odd tiles without the centre.
 	if rule == "corner" and tile ~= 5 and tile % 2 == 1 then return 1 end
+	-- WHAT: The tiles between them are the even ones.
+	if rule == "edge" and tile % 2 == 0 then return 1 end
 	if rule == "centre" and tile == 5 then return 2 end
 	return 0
 end
 
--- WHAT: How many cards lie on the board. WHY: Not `placed`, which counts a card only after its flips.
-local function Count(m)
-	local n = 0
-	for i = 1, 9 do if m.board[i] then n = n + 1 end end
+-- WHAT: How many cards lie on the board, and how many of them `side` owns. WHY: Not `placed`, which counts a card only after its flips.
+local function Count(m, side)
+	local n, own = 0, 0
+	for i = 1, 9 do
+		local b = m.board[i]
+		if b then
+			n = n + 1
+			if b.owner == side then own = own + 1 end
+		end
+	end
+	return n, own
+end
+
+-- WHAT: How many different armour types lie on the board, whoever owns them. WHY: For Spare Parts. Character cards have none.
+local function Types(m)
+	local seen, n = {}, 0
+	for i = 1, 9 do
+		local armor = m.board[i] and m.board[i].card.armor
+		if armor and not seen[armor] then seen[armor], n = true, n + 1 end
+	end
 	return n
 end
 
+-- WHAT: The abilities that depend on the whole board or on the card itself: what each adds, from the match, the tile, the
+--       side and `friends`, the number of that side's cards next to it.
+-- WHY:  A table, so a new ability is one entry. Those that look at each neighbour are in Match.Effects.
+local BOARD = {
+	seasoning = function(m, tile) return m.tiles[tile] and 2 or 0 end,
+	closing = function(m) return Count(m) >= 6 and 2 or 0 end,
+	vengeance = function(m, _, side) local n, own = Count(m, side); return n - own > own and 2 or 0 end,
+	brotherhood = function(_, _, _, friends) return friends end,
+	bristles = function(_, _, _, friends) return friends == 0 and 2 or 0 end,
+	mountain = function(_, tile) return tile == 5 and 3 or 0 end,
+	endurance = function(m, tile) return m.board[tile] and m.board[tile].held and 1 or 0 end,
+	parts = Types,
+	restless = function(m) return math.floor(Count(m) / 2) end,
+}
+
 -- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0),
 --       from the zone's rule (0 to 2), from Candlelight (+1 for each such card of the side next to it), from its own
---       ability (Bitter Rivals, Spare Change, Seasoning, Closing Time; 0 to 4) and from enemy Hex cards next to it (-1 each).
--- WHY:  Six numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
+--       ability (Bitter Rivals, Spare Change and those in BOARD; 0 to 4), from enemy Hex cards next to it (-1 each) and
+--       from enemy Bitter Brew cards next to it (-2 each for a card of cost 2 or more).
+-- WHY:  Seven numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
 --       card alone. Candlelight works for whoever owns that card now.
 function Match.Effects(m, card, tile, side)
-	local mark, linked, lit, own, hexed = m.tiles[tile], 0, 0, 0, 0
+	local mark, linked, lit, own, hexed, brewed, friends = m.tiles[tile], 0, 0, 0, 0, 0, 0
 	local ability = card.ability
 	local fromTile = (not mark or card.char) and 0 or mark == card.armor and 1 or -1
 	for _, n in ipairs(Match.NEAR[tile]) do
 		local b = m.board[n[1]]
 		if b and b.owner == side then
+			friends = friends + 1
 			if card.armor == MAIL then linked = 1 end
 			if b.card.ability == "candlelight" then lit = lit + 1 end
 		elseif b then
 			if ability == "rivals" then own = own + 1 end
 			if b.card.ability == "hex" then hexed = hexed - 1 end
+			if b.card.ability == "brew" and card.cost >= 2 then brewed = brewed - 2 end
 		elseif ability == "change" then
 			own = own + 1
 		end
 	end
-	if ability == "seasoning" and mark or ability == "closing" and Count(m) >= 6 then own = 2 end
+	if BOARD[ability] then own = BOARD[ability](m, tile, side, friends) end
 	local zoned = Match.TileBonus(m, tile)
 	if m.zone and m.zone.rule == "low" and card.cost <= 2 then zoned = zoned + 1 end
-	return fromTile, linked, zoned, lit, own, hexed
+	return fromTile, linked, zoned, lit, own, hexed, brewed
 end
 
 -- WHAT: All of that added up: what the board adds to every side of the card now.
 function Match.Plus(m, card, tile, side)
-	local fromTile, linked, zoned, lit, own, hexed = Match.Effects(m, card, tile, side)
-	return fromTile + linked + zoned + lit + own + hexed
+	local fromTile, linked, zoned, lit, own, hexed, brewed = Match.Effects(m, card, tile, side)
+	return fromTile + linked + zoned + lit + own + hexed + brewed
 end
 
 -- WHAT: The number on side `s` of the card lying on `tile`, with everything that changes it now.
@@ -174,7 +212,7 @@ end
 -- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list like "-1 for the Mail tile", empty when they
 --       don't. WHY: Short parts, because up to four can apply at once and the page has room for two lines.
 function Match.Reasons(m, card, tile, side)
-	local fromTile, linked, zoned, lit, own, hexed = Match.Effects(m, card, tile, side)
+	local fromTile, linked, zoned, lit, own, hexed, brewed = Match.Effects(m, card, tile, side)
 	local out, mark = {}, ns.SetCatalogue.ARMOR[m.tiles[tile] or 0]
 	if fromTile ~= 0 then out[#out + 1] = (fromTile > 0 and "+1" or "-1") .. " for the " .. mark .. " tile" end
 	if linked > 0 then out[#out + 1] = "+1 for Linked" end
@@ -182,6 +220,7 @@ function Match.Reasons(m, card, tile, side)
 	if lit > 0 then out[#out + 1] = "+" .. lit .. " for Candlelight" end
 	if own > 0 then out[#out + 1] = "+" .. own .. " for " .. card.trait[1] end
 	if hexed < 0 then out[#out + 1] = hexed .. " for Hex" end
+	if brewed < 0 then out[#out + 1] = brewed .. " for Bitter Brew" end
 	return out
 end
 
@@ -189,24 +228,27 @@ end
 -- Placing
 -- ---------------------------------------------------------------------------------------------
 
+-- WHAT: The abilities that hold the first flip, as plate does.
+local HOLDS = { getsup = true, endurance = true }
+
 -- WHAT: One step of flips: every card on the tiles `from` compares its touching sides with its enemy neighbours, and wins
---       with a higher number (`equal`: an equal one wins too). Returns the flipped tiles, and those that held.
--- WHY:  All comparisons are made before any card is flipped, so the order never matters. A plate card, or one that Gets Back Up, holds once a match,
+--       with a higher number (`equal`: an equal one wins too; `printed`: the enemy's numbers count as printed). Returns the flipped tiles, and those that held.
+-- WHY:  All comparisons are made before any card is flipped, so the order never matters. A plate card, or one with Gets Back Up or Endurance, holds once a match,
 --       also when two cards hit it in the same step.
-local function Step(m, from, equal, side)
+local function Step(m, from, equal, side, printed)
 	local hit, flips, held = {}, {}, {}
 	for _, tile in ipairs(from) do
 		for _, n in ipairs(Match.NEAR[tile]) do
 			local b = m.board[n[1]]
 			if b and b.owner ~= side then
-				local mine, theirs = Match.Value(m, tile, n[2]), Match.Value(m, n[1], n[3])
+				local mine, theirs = Match.Value(m, tile, n[2]), printed and b.card.sides[n[3]] or Match.Value(m, n[1], n[3])
 				if mine > theirs or (equal and mine == theirs) then hit[n[1]] = true end
 			end
 		end
 	end
 	for tile = 1, 9 do
 		local b = hit[tile] and m.board[tile]
-		if b and (b.card.armor == PLATE or b.card.ability == "getsup") and not b.held then
+		if b and (b.card.armor == PLATE or HOLDS[b.card.ability]) and not b.held then
 			b.held = true
 			held[#held + 1] = tile
 		elseif b then
@@ -266,15 +308,15 @@ function Match.Place(m, side, index, tile)
 	m.board[tile] = { card = card, owner = side }
 	local rule = m.zone and m.zone.rule
 	-- WHAT: Cunning: leather wins equal numbers, and in Winterspring every card, but only the card just placed.
-	--       Rampage does this and the chain below.
-	local rampage = card.ability == "rampage"
-	local flips, held = Step(m, { tile }, card.armor == LEATHER or rampage or rule == "equal", side)
+	--       Rampage does this and the chain below. Sees Through It counts only for the card just placed too.
+	local rampage, curse = card.ability == "rampage", card.ability == "curse"
+	local flips, held = Step(m, { tile }, card.armor == LEATHER or rampage or rule == "equal", side, card.ability == "seesthrough")
 	local chain = {}
-	if (card.armor == CLOTH or rampage or rule == "chain") and #flips > 0 then
-		-- WHAT: Chain (cloth, Rampage, and in Stranglethorn Vale every card): the flipped cards strike once more,
-		--       with a higher number only.
+	if (card.armor == CLOTH or rampage or curse or rule == "chain") and #flips > 0 then
+		-- WHAT: Chain (cloth, Rampage, Worgen Curse, and in Stranglethorn Vale every card): the flipped cards strike
+		--       once more, with a higher number only, or after Worgen Curse also with an equal one.
 		local more
-		chain, more = Step(m, flips, false, side)
+		chain, more = Step(m, flips, curse, side)
 		for _, t in ipairs(more) do held[#held + 1] = t end
 	end
 	m.placed, m.turn = m.placed + 1, 3 - side

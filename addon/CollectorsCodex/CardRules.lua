@@ -42,6 +42,16 @@ Rules.ABILITIES = {
 	closing = { "Closing Time", "+2 to every side once six cards are on the board." },
 	hex = { "Hex", "Enemy cards next to this one get -1 to every side." },
 	getsup = { "Gets Back Up", "Shrugs off the first flip." },
+	seesthrough = { "Sees Through It", "When placed, enemy cards count only their printed numbers." },
+	vengeance = { "Vengeance", "+2 to every side while the enemy has more cards on the board." },
+	brotherhood = { "Brotherhood", "+1 to every side for each of your cards next to it." },
+	bristles = { "Bristles", "+2 to every side while none of your cards is next to it." },
+	mountain = { "Under the Mountain", "+3 to every side on the centre tile." },
+	endurance = { "Endurance", "Shrugs off the first flip, then gets +1 to every side." },
+	parts = { "Spare Parts", "+1 to every side for each different armour type on the board." },
+	brew = { "Bitter Brew", "Enemy cards next to this one that cost 2 or more get -2 to every side." },
+	restless = { "Restless Dead", "+1 to every side for every two cards on the board." },
+	curse = { "Worgen Curse", "Its flips chain, and in the chain equal numbers win too." },
 }
 
 -- WHAT: A card's cost: 1 point per 10 levels of the set, rounded up, from 1 to 6.
