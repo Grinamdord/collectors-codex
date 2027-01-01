@@ -1,6 +1,7 @@
 # PRD-004: Card Grid, a card game with the people who wear your sets
 
-**Status:** In Progress
+**Status:** Complete
+**Completed:** 2026-12-31
 **Docs Updated:** 2026-12-31
 **Date:** 2026-12-30
 **Author:** Synthesized from design session with the project owner
@@ -378,3 +379,19 @@ None. `docs/issues/` has no open issue files, and GitHub has no open issues.
   are paintings stored with the addon; NPCs are recognised by number.
 - **Order of work:** cards and
   people first, then rules and opponent, then a match against one NPC, then asking around and character cards.
+
+---
+
+## ADR References
+
+* ADR-029: Set cards are worked out from finished sets of five or more items, and never saved (`docs/adr/ADR-029-set-cards-are-worked-out-and-never-saved.md`)
+* ADR-030: A card is stored pictures in layers, with the text drawn by the game (`docs/adr/ADR-030-cards-are-layers-of-stored-pictures-with-game-text.md`)
+* ADR-031: A card's four numbers add up to a fixed total for its cost (`docs/adr/ADR-031-a-cards-numbers-add-up-to-a-fixed-total-for-its-cost.md`)
+* ADR-032: The match rules are one module without game calls (`docs/adr/ADR-032-the-match-rules-are-one-module-without-game-calls.md`)
+* ADR-033: A saved match is its start and its moves (`docs/adr/ADR-033-a-saved-match-is-its-start-and-its-moves.md`)
+* ADR-034: A hard opponent searches replies over frames, and stops when the match is closed (`docs/adr/ADR-034-a-hard-opponent-searches-replies-and-stops-when-the-match-is-closed.md`)
+* ADR-035: The card game's NPCs are one list, known by number and asked by targeting (`docs/adr/ADR-035-npcs-are-one-list-known-by-number-and-asked-by-targeting.md`)
+* ADR-036: A character card has a key but no set, and only whose card was won is saved (`docs/adr/ADR-036-a-character-card-has-a-key-but-no-set-and-only-its-owner-is-saved.md`)
+* ADR-037: A defeat is noticed by the kill message, or by looting the body (`docs/adr/ADR-037-a-defeat-is-noticed-by-the-kill-message-or-by-looting-the-body.md`)
+* ADR-038: A famous opponent waits for a win in the group, and cities borrow a board (`docs/adr/ADR-038-a-famous-opponent-waits-for-a-win-in-the-group-and-cities-borrow-a-board.md`)
+* ADR-039: Most sets share a painted person, chosen by a hash of the set (`docs/adr/ADR-039-most-sets-share-a-painted-person-chosen-by-a-hash-of-the-set.md`)
