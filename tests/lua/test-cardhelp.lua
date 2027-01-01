@@ -21,6 +21,7 @@ local missing = {}
 for i, t in ipairs(ns.CardRules.TRAITS) do if not (Has(ns.SetCatalogue.ARMOR[i] .. ", " .. t[1]) and Has(t[2])) then missing[#missing + 1] = t[1] end end
 check("each armour type with its rule", #missing == 0, table.concat(missing, ", "))
 for _, z in ipairs(ns.CardMatch.ZONES) do if not (Has(z.name) and Has(z.text)) then missing[#missing + 1] = z.name end end
+check("zones with the same rule share a line", Has("The Barrens (Mail), Dun Morogh (Mail): Corner tiles") and select(2, all:gsub("Corner tiles", "")) == 1)
 check("each zone with its rule", #missing == 0, table.concat(missing, ", "))
 check("hand, turn, end, sudden death and marked tiles", Has("15 points") and Has("touching numbers") and Has("left in hand") and Has("after 2 of these") and Has("Marked tiles"))
 check("how character cards are won and what differs", Has("Character cards") and Has("Beat an opponent") and Has("room for one"))

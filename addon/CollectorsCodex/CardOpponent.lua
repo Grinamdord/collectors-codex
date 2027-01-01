@@ -55,13 +55,13 @@ function Opponent.Cards(sets, foe)
 	return out
 end
 
--- WHAT: A card's worth for a hand: its four numbers added up, and with a zone what it can gain there: 4 for a low cost
+-- WHAT: A card's worth for a hand: its four numbers added up, and with a zone what it can gain there: 4 for a low or high cost
 --       where that gives +1 on every side, 3 for the armour type of two of the marked tiles. An ability counts 4.
 -- WHY:  A suggested hand should suit the zone. 3 and not 4, because the card must first get to such a tile. An ability
 --       isn't in the four numbers, but is worth about one more on every side.
 local function Worth(card, zone)
 	local worth = card.sides[1] + card.sides[2] + card.sides[3] + card.sides[4]
-	if zone and zone.rule == "low" and card.cost <= 2 then worth = worth + 4 end
+	if zone and (zone.rule == "low" and card.cost <= 2 or zone.rule == "high" and card.cost >= 4) then worth = worth + 4 end
 	if zone and zone.armor == card.armor then worth = worth + 3 end
 	if card.ability then worth = worth + 4 end
 	return worth

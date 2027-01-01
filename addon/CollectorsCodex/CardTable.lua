@@ -248,14 +248,15 @@ local function FillSquare(b, card, owner, plus)
 end
 
 -- WHAT: An empty tile; a marked one shows its armour type's badge and what it does, and one with a zone bonus says so.
-local function EmptySquare(b, armor, bonus)
+--       `worth` is what a marked tile adds or takes here.
+local function EmptySquare(b, armor, bonus, worth)
 	b.card = nil
 	Edge(b, DARK)
 	b.painting:SetTexCoord(0, 1, 0, 1)
 	b.painting:SetColorTexture(0.1, 0.095, 0.09, 1)
 	ShowNumbers(b, false)
 	b.badge:SetShown(armor ~= nil)
-	b.mark:SetText(armor and "+1, others -1" or "")
+	b.mark:SetText(armor and "+" .. worth .. ", others -" .. worth or "")
 	b.bonus:SetText(bonus > 0 and "Any card +" .. bonus or "")
 	if armor then
 		b.badge:SetTexture(ns.Cards.Badge(armor))
@@ -299,7 +300,7 @@ local function DrawBoard(frame)
 		if at then
 			FillSquare(b, at.card, at.owner, M.Plus(shown, at.card, i, at.owner))
 		else
-			EmptySquare(b, match.tiles[i], M.TileBonus(match, i))
+			EmptySquare(b, match.tiles[i], M.TileBonus(match, i), M.MarkWorth(match))
 		end
 		b.new:SetShown(not event and last ~= nil and last.tile == i)
 	end

@@ -106,19 +106,28 @@ local HOME = { ["Elwynn Forest"] = "Alliance", ["Dun Morogh"] = "Alliance", ["St
 local made, led = {}, { Alliance = 0, Horde = 0 }
 for _, e in ipairs(ns.CardNpcs.LIST) do
 	local home = HOME[e.zone]
-	if e.group then
+	-- WHAT: From level 31 on most are met by both sides, so nobody is near a home there.
+	if e.group and e.group <= 3 then
 		local at, k = home .. e.group, e.famous and 1 or e.enemy and 3 or 2
 		made[at] = made[at] or { 0, 0, 0 }
 		made[at][k] = made[at][k] + 1
 	end
-	if e.hint then led[e.side] = led[e.side] + 1 end
+	for side in pairs(led) do if e.hint and (e.side == side or e.side == "Both") then led[side] = led[side] + 1 end end
 end
 for group, want in ipairs({ "1,2,1", "1,0,1", "1,1,1" }) do
 	local a, h = table.concat(made["Alliance" .. group] or {}, ","), table.concat(made["Horde" .. group] or {}, ",")
 	check("level group " .. group .. ": each side has the same famous, lesser-known and dropped ones near home", a == want and h == want, a .. " " .. h)
 end
+local even, drops = {}, {}
+for _, e in ipairs(ns.CardNpcs.LIST) do
+	if e.group then
+		even[e.group] = (even[e.group] or 0) + (e.side == "Alliance" and 1 or e.side == "Horde" and -1 or 0)
+		drops[e.group] = (drops[e.group] or 0) + (e.enemy and 1 or 0)
+	end
+end
+check("in every level group both sides can meet the same number, and at least two drop their card", table.concat(even, ",") == "0,0,0,0,0" and table.concat(drops, ",") == "2,2,2,2,3", table.concat(even, ",") .. " " .. table.concat(drops, ","))
 check("each side has hints", led.Alliance >= 1 and led.Horde >= 1)
-check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 12 and #ns.CardOpponent.OWNERS == 18 and ns.CardOpponent.Find("hogger") == nil)
+check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 21 and #ns.CardOpponent.OWNERS == 32 and ns.CardOpponent.Find("hogger") == nil)
 
 -- WHAT: Before anyone is found.
 ns.OpenPage("cards")

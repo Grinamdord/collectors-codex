@@ -52,6 +52,20 @@ Rules.ABILITIES = {
 	brew = { "Bitter Brew", "Enemy cards next to this one that cost 2 or more get -2 to every side." },
 	restless = { "Restless Dead", "+1 to every side for every two cards on the board." },
 	curse = { "Worgen Curse", "Its flips chain, and in the chain equal numbers win too." },
+	blizzard = { "Blizzard", "All enemy cards on the board get -1 to every side." },
+	misha = { "Misha", "+3 to every side while exactly one of your cards is next to it." },
+	biggame = { "Big Game Hunter", "+2 to every side while next to an enemy card that costs 3 or more." },
+	tax = { "Dock Tax", "Enemy cards on marked tiles get -2 to every side." },
+	ambush = { "Ambush", "+2 to every side when placed." },
+	arise = { "Arise!", "When placed, cards next to it that you placed come back to your side." },
+	stormhammer = { "Stormhammer", "Its flips chain, and no card shrugs them off." },
+	voodoo = { "Big Bad Voodoo", "Your cards next to this one shrug off their first flip." },
+	longbow = { "Longbow", "+2 to every side on a corner tile." },
+	souls = { "Jar of Souls", "+1 to every side for each card on the board that has changed sides." },
+	elixir = { "Noggenfogger Elixir", "When placed, its highest number counts on every side." },
+	jungle = { "King of the Jungle", "+2 to every side while no card on the board costs more." },
+	blood = { "Blood Ritual", "+2 to every side for each of your cards next to it, but those get -1." },
+	sandfury = { "Sandfury", "+1 to every side for every two enemy cards on the board." },
 }
 
 -- WHAT: A card's cost: 1 point per 10 levels of the set, rounded up, from 1 to 6.

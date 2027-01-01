@@ -1,4 +1,4 @@
-// WHAT: Reports how often each opponent of the card game is beaten, by six kinds of player. Run by hand; it isn't part
+// WHAT: Reports how often each opponent of the card game is beaten, by seven kinds of player. Run by hand; it isn't part
 //       of run-all.js and not in the release. The matches are played by tests/lua/win-rates.lua.
 // Usage: node tests/win-rates.js [matches] [name ...]    matches per pair, default 48, rounded up to whole dozens; then
 //        parts of opponents' names, such as Shaw Lydon, to measure only those. Everybody takes some minutes, as two

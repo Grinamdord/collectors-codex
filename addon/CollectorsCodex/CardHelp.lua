@@ -15,7 +15,14 @@ ns.CardHelp = Help
 function Help.Columns()
 	local M, R, armors, zones = ns.CardMatch, ns.CardRules, {}, {}
 	for i, t in ipairs(R.TRAITS) do armors[i] = ns.SetCatalogue.ARMOR[i] .. ", " .. t[1] .. ": " .. t[2] end
-	for i, z in ipairs(M.ZONES) do zones[i] = z.name .. " (" .. ns.SetCatalogue.ARMOR[z.armor] .. "): " .. z.text end
+	-- WHAT: Zones with the same rule share a line: "The Barrens (Mail), Dun Morogh (Mail): Corner tiles give +1 on every side."
+	-- WHY:  One line each no longer fits the page.
+	local at = {}
+	for _, z in ipairs(M.ZONES) do
+		if not at[z.text] then at[z.text] = #zones + 1; zones[#zones + 1] = { text = z.text } end
+		table.insert(zones[at[z.text]], z.name .. " (" .. ns.SetCatalogue.ARMOR[z.armor] .. ")")
+	end
+	for i, z in ipairs(zones) do zones[i] = table.concat(z, ", ") .. ": " .. z.text end
 	return {
 		{
 			{ "Your hand", "Five cards worth " .. ns.CardOpponent.BUDGET .. " points or less. A card costs 1 point for every 10 levels of its set. A better grade adds +1 to one side (Silver), "

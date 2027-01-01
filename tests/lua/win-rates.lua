@@ -24,6 +24,7 @@ local PLAYERS = {
 	{ name = "to level 20", level = 20, tries = 10 },
 	{ name = "to level 30", level = 30, tries = 10 },
 	{ name = "30, thinks", level = 30, tries = 10, hard = true },
+	{ name = "50, thinks", level = 50, tries = 10, hard = true },
 	{ name = "counts flips", level = 60, tries = 40, silver = true },
 	{ name = "thinks ahead", level = 60, tries = 40, silver = true, hard = true },
 }

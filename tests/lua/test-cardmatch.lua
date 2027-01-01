@@ -106,10 +106,10 @@ for _, z in ipairs(M.ZONES) do Z[z.name] = z end
 local function In(zone, ...) local x = On(...); x.zone = Z[zone]; return x end
 local known = true
 for _, z in ipairs(M.ZONES) do if not ns.Zones.Range(z.name) or z.text == "" or not ns.SetCatalogue.ARMOR[z.armor] then known = false end end
-check("eleven zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 11 and known)
+check("sixteen zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 16 and known)
 -- WHAT: The zones' order. WHY: A saved match names its zone by number, so a new one may only be added at the end.
 local order = {}; for i, z in ipairs(M.ZONES) do order[i] = z.name end
-check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades,Duskwood,Hillsbrad Foothills", table.concat(order, ","))
+check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades,Duskwood,Hillsbrad Foothills,Dustwallow Marsh,Desolace,Feralas,Tanaris,The Hinterlands", table.concat(order, ","))
 local function Plain(zone) local x = In(zone, Card(4), { { 2, 2, Card(4) }, { 3, 2, Card(3) } }); M.Place(x, 1, 1, 1); return Owners(x, 2, 3) end
 check("Elwynn Forest and Durotar: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil and Plain("Durotar") == "22")
 check("Dun Morogh raises corners, in Tirisfal Glades equal numbers win", Plain("Dun Morogh") == "12" and M.TileBonus({ zone = Z["Dun Morogh"] }, 1) == 1 and M.TileBonus({ zone = Z["Dun Morogh"] }, 5) == 0
@@ -364,6 +364,74 @@ check("Worgen Curse: its flips chain, and equal numbers win in the chain", Owner
 m = On(wolf, { { 2, 2, Card(4) } })
 M.Place(m, 1, 1, 1)
 check("placing it, an equal number doesn't win", Owners(m, 2) == "2")
+
+-- WHAT: The boards and abilities of #68.
+m = On(Card(5), {}, { [1] = CLOTH, [2] = PLATE }); m.zone = Z["Desolace"]
+check("Desolace: marked tiles count double, but not for character cards", M.Plus(m, Card(4, CLOTH), 1, 1) == 2 and M.Plus(m, Card(4, CLOTH), 2, 1) == -2 and M.Plus(m, Card(4, CLOTH), 5, 1) == 0 and M.Plus(m, With("curse"), 1, 1) == 0 and M.MarkWorth(m) == 2
+	and M.Reasons(m, Card(4, CLOTH), 1, 1)[1] == "+2 for the Cloth tile" and M.Reasons(m, Card(4, CLOTH), 2, 1)[1] == "-2 for the Plate tile", M.Reasons(m, Card(4, CLOTH), 1, 1)[1])
+local function Cost(cost, n) local x = Card(n); x.cost = cost; return x end
+m.zone, m.tiles = Z["Tanaris"], {}
+check("Tanaris: cards of cost 4 or more get +1", M.Plus(m, Cost(4, 4), 5, 1) == 1 and M.Plus(m, Cost(3, 4), 5, 1) == 0 and M.Reasons(m, Cost(5, 4), 5, 1)[1] == "+1 for its high cost" and M.MarkWorth(m) == 1)
+check("the other new zones play like older ones", Z["Dustwallow Marsh"].rule == "equal" and Z["Feralas"].rule == "chain" and Z["The Hinterlands"].rule == "edge")
+m = On(With("blizzard"), { { 3, 2, Card(4) }, { 9, 2, Card(4) }, { 7, 1, Card(4) } })
+M.Place(m, 1, 1, 1)
+check("Blizzard: every enemy card gets -1, also far away; its own side doesn't", M.Value(m, 3, 1) == 3 and M.Value(m, 9, 1) == 3 and M.Value(m, 7, 1) == 4 and M.Value(m, 1, 1) == 4 and M.Reasons(m, Card(4), 9, 2)[1] == "-1 for Blizzard")
+check("a copy of the match knows it too", M.Value(M.Copy(m), 9, 1) == 3)
+m = On(With("blizzard"), { { 2, 2, Card(4) } })
+M.Place(m, 1, 1, 1)
+check("it counts from the moment it is placed", Owners(m, 2) == "1")
+m = On(With("tax"), { { 2, 2, Card(5) }, { 3, 2, Card(5) }, { 7, 1, Card(5) } }, { [2] = CLOTH, [7] = CLOTH })
+M.Place(m, 1, 1, 9)
+check("Dock Tax: enemy cards on marked tiles get -2, nobody else", M.Plus(m, Card(5, CLOTH), 2, 2) == -1 and M.Plus(m, Card(5), 3, 2) == 0 and M.Plus(m, Card(5, CLOTH), 7, 1) == 1 and M.Reasons(m, Card(5, CLOTH), 2, 2)[2] == "-2 for Dock Tax")
+local bear, hunter = With("misha"), With("biggame")
+m = On(Card(1), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 8, 2, Cost(3, 1) }, { 6, 2, Cost(2, 1) } })
+check("Misha: +3 with exactly one friend next to it", M.Plus(m, bear, 1, 1) == 0 and M.Plus(m, bear, 3, 1) == 3 and M.Plus(m, bear, 9, 1) == 0)
+check("Big Game Hunter: +2 beside an enemy of cost 3 or more, once", M.Plus(m, hunter, 7, 1) == 2 and M.Plus(m, hunter, 3, 1) == 0 and M.Plus(m, hunter, 7, 2) == 0)
+m = On(With("ambush"), { { 2, 2, Card(5) }, { 4, 2, Card(6) } })
+M.Place(m, 1, 1, 1)
+check("Ambush: +2 when placed, gone afterwards", Owners(m, 2, 4) == "12" and M.Value(m, 1, 1) == 4)
+-- WHAT: Arise!: a card of each side, flipped by the other, next to her.
+m = On(With("arise"), { { 2, 2, Card(9) }, { 4, 2, Card(9) }, { 6, 2, Card(9) } })
+m.board[2].from, m.board[4].from, m.board[6].from = 1, 2, 1
+e = M.Place(m, 1, 1, 5)
+check("Arise!: your own cards next to it come back, whatever their numbers", Owners(m, 2, 4, 6) == "121" and #e.flips == 2 and #e.chain == 0, Owners(m, 2, 4, 6))
+m = On(Card(5), { { 2, 2, Card(3) } })
+M.Place(m, 1, 1, 1)
+check("a placed card remembers its side, also in a copy", m.board[1].from == 1 and M.Copy(m).board[1].from == 1)
+m = On(With("stormhammer"), { { 2, 2, Card(3, PLATE) }, { 3, 2, Card(2, PLATE) } })
+e = M.Place(m, 1, 1, 1)
+check("Stormhammer: plate doesn't hold, in the chain neither", Owners(m, 2, 3) == "11" and #e.held == 0 and #e.chain == 1, Owners(m, 2, 3))
+local loa = With("voodoo")
+m = On(Card(5), { { 2, 2, Card(3) }, { 5, 2, loa }, { 4, 2, Card(3) }, { 7, 2, Card(3) } })
+e = M.Place(m, 1, 1, 1)
+check("Big Bad Voodoo: friends next to it hold once", Owners(m, 2, 4) == "22" and #e.held == 2)
+m.hands[2][1] = Card(1); M.Place(m, 2, 1, 9)
+m.hands[1][1] = Card(5); M.Place(m, 1, 1, 3)
+check("not a second time", Owners(m, 2) == "1")
+m = On(Card(5), { { 2, 2, loa } })
+M.Place(m, 1, 1, 1)
+check("nor itself", Owners(m, 2) == "1")
+m = On(Card(5), { { 2, 2, Card(3) }, { 6, 2, Card(3) }, { 5, 2, loa } })
+m.hands[1][1] = Card(5, LEATHER); M.Place(m, 1, 1, 3)
+check("nor does it cover cards once it has changed sides", (function() m.board[5].owner = 1; m.board[2].held, m.turn = nil, 1; m.hands[1][1] = Card(5); M.Place(m, 1, 1, 1); return Owners(m, 2) end)() == "1")
+local bow, jar = With("longbow"), With("souls")
+m = On(Card(1), {})
+check("Longbow: +2 on corners only", M.Plus(m, bow, 1, 1) == 2 and M.Plus(m, bow, 9, 1) == 2 and M.Plus(m, bow, 2, 1) == 0 and M.Plus(m, bow, 5, 1) == 0)
+m = On(Card(5), { { 2, 2, Card(3) }, { 4, 2, Card(3) } })
+m.board[2].from, m.board[4].from = 2, 2
+M.Place(m, 1, 1, 1)
+check("Jar of Souls: +1 for each card that lies on the other side than it was placed", M.Plus(m, jar, 9, 1) == 2 and M.Plus(m, jar, 9, 2) == 2)
+m = On(ns.CardRules.Character("marin", { cost = 1, sides = { 7, 1, 1, 1 }, ability = "elixir" }), { { 2, 2, Card(6) }, { 4, 2, Card(7) } })
+M.Place(m, 1, 1, 1)
+check("Noggenfogger Elixir: the highest number on every side when placed, then as printed", Owners(m, 2, 4) == "12" and M.Value(m, 1, 2) == 1)
+local ape, priest = With("jungle"), With("blood")
+m = On(Card(1), { { 9, 2, Cost(1, 1) } })
+check("King of the Jungle: +2 until a dearer card lies on the board", M.Plus(m, ape, 1, 1) == 2 and (function() m.board[8] = { card = Cost(2, 1), owner = 1 }; return M.Plus(m, ape, 1, 1) end)() == 0)
+m = On(Card(1), { { 5, 1, priest }, { 2, 1, Card(4) }, { 4, 1, Card(4) }, { 6, 2, Card(4) } })
+check("Blood Ritual: +2 for each friend next to it, who get -1; enemies don't", M.Value(m, 5, 1) == 8 and M.Value(m, 2, 1) == 3 and M.Value(m, 6, 1) == 4 and M.Reasons(m, Card(4), 2, 1)[1] == "-1 for Blood Ritual")
+local sand = With("sandfury")
+m = On(Card(1), { { 1, 2, Card(1) }, { 2, 2, Card(1) }, { 3, 2, Card(1) }, { 4, 1, Card(1) } })
+check("Sandfury: +1 for every two enemy cards, rounded down", M.Plus(m, sand, 9, 1) == 1 and M.Plus(m, sand, 9, 2) == 0)
 
 -- WHAT: The opponent's cards: every set of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end

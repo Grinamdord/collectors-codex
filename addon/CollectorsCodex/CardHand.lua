@@ -143,6 +143,8 @@ local function DrawSetup(frame)
 	frame.record:SetText(ns.CardTable.RecordText(setup.foe))
 	frame.zone:SetText(setup.zone.name)
 	frame.zoneText:SetText(setup.zone.text)
+	local worth = M.MarkWorth(setup)
+	frame.marks:SetText("A marked tile gives cards of its armour type +" .. worth .. " on every side, all others -" .. worth .. ".")
 	for i, t in ipairs(frame.mini) do
 		local armor, bonus = setup.tiles[i], M.TileBonus(setup, i)
 		t.badge:SetShown(armor ~= nil)
@@ -260,7 +262,6 @@ local function Build(frame)
 	frame.zone = Line("GameFontNormal", 28)
 	frame.zoneText = Line("GameFontHighlight", 44)
 	frame.marks = Line("GameFontHighlightSmall", 74)
-	frame.marks:SetText("A marked tile gives cards of its armour type +1 on every side, all others -1.")
 
 	-- WHAT: Pointing shows a square's card, a click takes it in or out. Used by the cards and by the hand.
 	local function Wire(b)
