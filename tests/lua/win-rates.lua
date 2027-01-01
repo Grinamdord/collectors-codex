@@ -1,6 +1,6 @@
 -- WHAT: Plays matches of one kind of player against one opponent and prints "won lost drawn". Started by win-rates.js, which
---       gives TEST_ARGS: the opponent's number, the player's number and how many matches. Without arguments it prints the
---       names of all opponents and players.
+--       gives TEST_ARGS: the opponent's number, the player's number, how many matches, and how many of the same pair came
+--       before them in other processes. Without arguments it prints the names of all opponents and players.
 -- WHY:  PRD-004 #59: the difficulty is measured with the addon's own rules and opponents, not a copy of them.
 local Test = dofile(TEST_DIR .. "harness.lua")
 local ns = Test.Namespace { RegisterPage = function() end }
@@ -29,7 +29,7 @@ local PLAYERS = {
 	{ name = "thinks ahead", level = 60, tries = 40, silver = true, hard = true },
 }
 
-local foeNo, playerNo, matches = TEST_ARGS:match("^(%d+) (%d+) (%d+)$")
+local foeNo, playerNo, matches, before = TEST_ARGS:match("^(%d+) (%d+) (%d+) (%d+)$")
 if not foeNo then
 	for _, foe in ipairs(foes) do print("foe " .. foe.name .. " (" .. foe.budget .. " points)") end
 	for _, p in ipairs(PLAYERS) do print("player " .. p.name) end
@@ -74,12 +74,15 @@ local function Steady() return R() * 0.02 end
 
 -- WHAT: The opponent's cards, made once. WHY: Making them anew for each match took longer than playing it.
 local theirs = O.Cards(sets, foe)
-local won = { [0] = 0, 0, 0 }
+local won, started = { [0] = 0, 0, 0 }, { 0, 0 }
 for g = 1, tonumber(matches) do
-	-- WHAT: An opponent's own zone; trial ones have none, so the zones take turns, and so does the first side.
-	-- WHY:  So that few matches still cover all of them evenly.
-	local zone = O.Zone(foe) or M.ZONES[(g - 1) % #M.ZONES + 1]
-	local first = math.floor((g - 1) / #M.ZONES) % 2 + 1
+	-- WHAT: An opponent's own zone; trial ones have none, so the zones take turns, going on where the process before stopped.
+	--       The sides take turns to start, match by match.
+	-- WHY:  In the game chance decides who starts. Once the side changed only after all zones had a turn, and with more zones
+	--       than matches in a process the player always started (incident-010).
+	local zone = O.Zone(foe) or M.ZONES[(before + g - 1) % #M.ZONES + 1]
+	local first = (g - 1) % 2 + 1
+	started[first] = started[first] + 1
 	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(theirs, foe.budget, foe.tries, R, nil, O.Own(foe)), M.Tiles(zone.armor, R), first, zone)
 	while not m.over do
 		if m.tie then M.Replay(m)
@@ -89,3 +92,4 @@ for g = 1, tonumber(matches) do
 	won[m.over] = won[m.over] + 1
 end
 print("result " .. won[1] .. " " .. won[2] .. " " .. won[0])
+print("started " .. started[1] .. " " .. started[2])

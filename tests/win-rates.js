@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 const RUN = [path.join(__dirname, 'lua', 'run.js'), 'win-rates.lua', path.join(__dirname, '..', 'addon', 'CollectorsCodex', 'CardOpponent.lua')];
-// WHAT: Matches per process. WHY: Twelve is every zone with either side starting, and small jobs share the work evenly.
+// WHAT: Matches per process. WHY: An even number, so both sides start equally often; small jobs share the work evenly.
 const DOZEN = 12;
 const matches = Math.ceil(Number(process.argv[2] || 48) / DOZEN) * DOZEN;
 if (!(matches > 0)) { console.log('Usage: node tests/win-rates.js [matches] [name ...]'); process.exit(1); }
@@ -36,14 +36,17 @@ async function main() {
 	const chosen = foes.map((_, f) => f).filter(f => !wanted.length || wanted.some(n => foes[f].toLowerCase().includes(n)));
 	if (!chosen.length) { console.log('No opponent has that name. There are:\n' + foes.join('\n')); process.exit(1); }
 	const jobs = [], won = foes.map(() => players.map(() => 0));
-	for (let n = 0; n < matches; n += DOZEN) chosen.forEach(f => players.forEach((_, p) => jobs.push([f, p])));
+	for (let n = 0; n < matches; n += DOZEN) chosen.forEach(f => players.forEach((_, p) => jobs.push([f, p, n])));
 	// WHAT: Several matches at once, on at most half the processors and never more than eight.
 	// WHY:  One after another takes many minutes, and the computer must stay usable for the game.
 	const work = async () => {
 		for (let job; (job = jobs.shift());) {
-			const [f, p] = job, out = await lua(f + 1, p + 1, DOZEN);
+			const [f, p, before] = job, out = await lua(f + 1, p + 1, DOZEN, before);
 			const m = out.match(/^result (\d+) (\d+) (\d+)/m);
 			if (!m) throw new Error('no result: ' + out);
+			// WHAT: Stops when one side started more often. WHY: The rates would be wrong and nothing else would show it (incident-010).
+			const s = out.match(/^started (\d+) (\d+)/m);
+			if (!s || s[1] !== s[2]) throw new Error('the sides must start equally often: ' + out);
 			won[f][p] += Number(m[1]);
 		}
 	};
