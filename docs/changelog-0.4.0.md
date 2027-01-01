@@ -24,10 +24,10 @@ The card paintings were made with an AI image generator (Google Gemini). The tex
 ## New on Retail
 
 - **Every page except Cards works on Retail:** the Card, Roster, Album, Here, Wardrobe and Community, plus grades, the set popup and the item tooltips. The card game is for WoW: Forever only.
-- **The sets from the Collections window's Sets tab are in the Album.** Each variant (Normal, Heroic, Mythic and so on) is its own set.
-- **Sets for every level** up to the game's maximum, and **an expansion filter** in the Album and the Wardrobe.
-- **Here follows your level.** It lists sets with pieces from your zone, then world-drop sets close to your level.
-- **A community for each realm.** Connected realms count as one. Each realm has its own records, seasons, hunt notices, Hall of Fame and streak.
+- **The sets from the Collections window's Sets tab are in the Album.** Each variant (Normal, Heroic, Mythic and so on) is its own set. If a set from your scan has only looks that a Sets tab set also has, only the Sets tab one is listed.
+- **Sets for every level** up to the game's maximum, and **an expansion filter** in the Album and the Wardrobe. Sets whose expansion isn't known are under "Other".
+- **Here follows your level.** It lists sets with pieces from your zone, then world-drop sets close to your level, within the levels the zone scales to.
+- **A community for each realm.** Connected realms count as one. Each realm has its own records, seasons, hunt notices, Hall of Fame and streak, and names are shown with their realm.
 - **A Daily Commission and hot zone for Retail,** picked from 92 zones, from Classic to Midnight.
 
 ## Changes in both games
