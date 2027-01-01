@@ -4,7 +4,7 @@
 ## Category-enUS: Collections
 ## Notes: Companion to AllTheThings and Global Alt Helper: graded set pieces, set cards, a Collector's Card and a realm-wide collectors' community.
 ## Author: Grinamdord
-## Version: 0.3.0
+## Version: 0.4.0
 ## Dependencies: AllTheThings, GlobalAltHelper
 ## SavedVariables: CollectorsCodexDB
 ## AddonCompartmentFunc: CollectorsCodex_OnCompartmentClick

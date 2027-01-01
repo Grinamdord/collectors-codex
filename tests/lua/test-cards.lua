@@ -89,6 +89,11 @@ local keep = P.SHARED
 P.SHARED = { { armor = 1, group = 2, role = "low" }, { armor = 1, group = 4, role = "high" } }
 check("two groups equally near: the lower one", Who(1, 25).role == "low" and Who(1, 31).role == "high")
 P.SHARED = keep
+local late = Set("stem:Late:2:5", "Late", 5, 0, 5, 2)
+local early = P.Of(late)
+for _, p in ipairs(late.pieces) do p.rl = 45 end
+ns.SetCatalogue.SetLevels(late)
+check("a set whose levels are corrected gets the person of its new level", early.group == 1 and P.Of(late).group == 5)
 
 -- WHAT: Pictures and texts.
 local a = C.Art(list[2])

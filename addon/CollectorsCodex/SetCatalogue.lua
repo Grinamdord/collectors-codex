@@ -192,9 +192,9 @@ end
 
 -- WHAT: A set's quality (its best piece's) and level range from its pieces; `levelGuessed` when any level is an estimate.
 -- WHY:  Used when a set is made and again when late items get their real levels (#52). `level` is Album.SetLevel's saved
---       answer; it's cleared so it is worked out from the new levels.
+--       answer and `person` People.Of's (#66); both are cleared so they are worked out from the new levels.
 function Catalogue.SetLevels(set)
-	set.quality, set.minLevel, set.maxLevel, set.levelGuessed, set.level = 0, nil, nil, false, nil
+	set.quality, set.minLevel, set.maxLevel, set.levelGuessed, set.level, set.person = 0, nil, nil, false, nil, nil
 	for _, p in ipairs(set.pieces) do
 		set.quality = math.max(set.quality, p.q or 0)
 		local lvl, guessed = Catalogue.PieceLevel(p)

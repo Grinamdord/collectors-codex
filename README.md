@@ -8,14 +8,15 @@ The addon:
 - groups your appearances into sets;
 - grades every set piece you obtain;
 - gives you a Collector's Card to show off;
-- connects you with other collectors on your realm.
+- connects you with other collectors on your realm;
+- on WoW: Forever, turns your finished sets into cards for a game against the world's NPCs.
 
 ## Requirements
 
 - WoW: Forever or Retail (12.x clients). On Retail the community is kept separately for each realm, and a group of
   connected realms counts as one. The Daily Commission can only be completed on an English game client, in either game.
 - **AllTheThings**: tells the Codex which appearances you've collected.
-- **Global Alt Helper**: supplies the item scan the sets are built from. On Retail, use 0.5.4 or newer before running
+- **Global Alt Helper**: supplies the item scan the sets are built from. On Retail, use 0.6.0 or newer before running
   `/gah scanitems`: with an older version a full scan makes its saved file too big to load, and its data is lost.
 
 The Codex only reads the other two addons' data. It never changes it.
@@ -29,7 +30,7 @@ The Codex only reads the other two addons' data. It never changes it.
 
 ## Using it
 
-The window has six tabs:
+The window has seven tabs, or six on Retail:
 
 | Tab | What it shows |
 |---|---|
@@ -38,6 +39,7 @@ The window has six tabs:
 | Album | Every set, with progress and grades; click one for its pieces. |
 | Here | Sets with pieces to find in the zone you're in. |
 | Wardrobe | Browse sets on your character's model, one click per look. |
+| Cards | WoW: Forever only: the cards your finished sets give, and the card game. |
 | Community | The hunt noticeboard, the monthly season standings and the Hall of Fame. |
 
 Useful commands:
@@ -48,6 +50,7 @@ Useful commands:
 | `/codex today` | Today's Commission, the hot zone and your streak. |
 | `/codex card First Last` | View another Codex user's card (`/codex card Name-Realm` on Retail). |
 | `/codex post <text>` / `/codex unpost` | Put up or take down a hunt notice for your zone. |
+| `/codex ask` | Ask the NPC you're targeting for a card game (WoW: Forever). |
 | `/codex records` | How many realm records you hold and know of. |
 | `/codex setsize N` | The fewest pieces a named set needs (2 to 10; default 3). |
 | `/codex community` | Turn the community features on or off. |
@@ -86,7 +89,14 @@ Useful commands:
 - A hunt noticeboard for finding farming company.
 - Monthly seasons and a Hall of Fame.
 - A Settings page, opened from the title-bar gear.
+- On WoW: Forever, a painted card for every finished set of five or more items.
+- On WoW: Forever, a card game against NPCs you find in the world, with their own cards to win.
 <!-- README:current-capabilities:END -->
+
+## AI-made pictures
+
+The paintings on the cards were made with an AI image generator (Google Gemini). The texts on the cards were written with
+AI help too.
 
 ## Development
 

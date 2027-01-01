@@ -107,13 +107,13 @@ local to, whispers = {}, 0
 for _, s in ipairs(sent) do if s.dist == "WHISPER" then to[s.target] = s.text; whispers = whispers + 1 end end
 check("everyone but me is whispered by full name", whispers == 4 and to["Bob-Zuljin"] and to["Bob-AeriePeak"]
 	and to["Cat-AeriePeak"] and to["Dan-Zuljin"] and not to["Me-Zuljin"], whispers)
-C.OnMessage("CCodex", "H:0.3.0", "CHANNEL", "Me-Zuljin")
+C.OnMessage("CCodex", "H:0.4.0", "CHANNEL", "Me-Zuljin")
 check("the own channel message isn't taken for another player", C.Count() == 0)
-C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob-Zuljin")
-C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob-AeriePeak")
+C.OnMessage("CCodex", "A:0.4.0", "WHISPER", "Bob-Zuljin")
+C.OnMessage("CCodex", "A:0.4.0", "WHISPER", "Bob-AeriePeak")
 check("two players with one name are two users", C.Count() == 2 and C.users["bob-zuljin"].name == "Bob-Zuljin"
 	and C.users["bob-aeriepeak"].name == "Bob-AeriePeak")
-C.OnMessage("CCodex", "A:0.3.0", "WHISPER", "Bob")
+C.OnMessage("CCodex", "A:0.4.0", "WHISPER", "Bob")
 check("a bare sender is the own realm's player", C.Count() == 2)
 C.Refresh()
 check("confirmed users stay on the next channel read", C.Count() == 2)
