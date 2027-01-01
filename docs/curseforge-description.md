@@ -41,7 +41,7 @@ The window opens on your card: a rank and title earned from your collection, you
 - **Play Card Grid**: you and your opponent take turns placing five cards on a 3 by 3 board. Each card has a number on every side, and a higher number flips the enemy card it touches. Whoever owns the most cards at the end wins. A rules page explains the rest.
 - **Your collection decides how a card plays**: the set's level sets its strength and cost, the armour type gives it a rule (Cloth, for example, flips in a chain), and a better grade makes it stronger at no extra cost.
 - **Opponents are NPCs out in the world.** Target one and ask for a game. Some play, some know who does, and the famous ones want to see you win first. Once found, you can play them again from anywhere.
-- **Beat an opponent and you win their own character card**, with a special ability. Some enemies drop theirs when you defeat them. The first eight are for levels 1-10, in the Alliance and Horde starting areas; more are planned.
+- **Beat an opponent and you win their own character card**, with a special ability. Some enemies drop theirs when you defeat them. There are 52 to win, for levels 1 to 60, and both the Alliance and the Horde can meet plenty of them.
 - Only finishing sets gives set cards. Nothing is bought, and losing a match never costs you a card.
 
 ### Here and the Roster

@@ -15,7 +15,7 @@ It started big on purpose: the first version has all of it, to be cut back once 
 ## Current State
 
 <!-- SUMMARY:current-state:START -->
-The Codex runs on both WoW: Forever and Retail (version 0.4.0), with the same pages in each, apart
+The Codex runs on both WoW: Forever and Retail (version 0.5.0), with the same pages in each, apart
 from the card game, which is for Forever only. It has been tested in
 game by one person; the parts that need a second Codex user have so far been tested only with simulated players. A few Retail
 details are also still to be seen in game, listed under What's in Progress.
@@ -55,7 +55,7 @@ realms, names show their realm, and each realm group keeps its own records, seas
 
 **The card game (Forever only).** Every finished set of five or more items gives a card with a painted person. On the Cards
 tab you play Card Grid with them, on a 3 by 3 board, against NPCs you find in the world. Beating one wins their own
-character card. The first eight character cards are for levels 1-10. The paintings are made with AI.
+character card. There are 52 character cards, for levels 1-60. The paintings are made with AI.
 
 **Settings.** A gear in the window's title bar opens the Settings page, where you can change the smallest named-set
 size, switch the community off, hide your card and hide the minimap button. Each change takes effect at once, and the
@@ -69,8 +69,8 @@ For how it's built, see [architecture.md](architecture.md).
 ## What's in Progress
 
 <!-- SUMMARY:in-progress:START -->
-The card game (PRD-004) is being built. Version 0.4.0 is its first release and also the first one with Retail support
-(PRD-003). Opponents for levels 11 to 60 come after it.
+The card game (PRD-004) is complete in version 0.5.0, with opponents for levels 1 to 60. Those for levels 51 to 60
+haven't been seen in the live game yet.
 
 Some in-game checks are still open:
 

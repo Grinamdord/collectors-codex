@@ -6,7 +6,7 @@ local ADDON_NAME, ns = ...
 local unpack = unpack or table.unpack
 
 -- WHAT: The addon's version. WHY: Must match the .toc's "## Version" line; shown in the window title.
-ns.VERSION = "0.4.0"
+ns.VERSION = "0.5.0"
 
 -- WHAT: Prints one chat line with the addon's coloured prefix.
 -- WHY:  Every message from the Codex is recognisable at a glance in a busy chat frame.
