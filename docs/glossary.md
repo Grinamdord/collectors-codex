@@ -92,7 +92,11 @@ One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever
 
 ## Opponent
 
-An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. Beating one gives their character card, never a set card. See also: Match, Hint, Character card.
+An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. Beating one gives their character card, never a set card. See also: Match, Famous opponent, Hint, Character card.
+
+## Famous opponent
+
+A well-known NPC who plays card matches only with someone who has already beaten a lesser-known opponent, or defeated an enemy with a card, of the same level group. See also: Opponent.
 
 ---
 
@@ -122,7 +126,7 @@ A tile of the board that carries an armour type: +1 on every side for a card of 
 
 ## Zone rule
 
-The one rule a match gets from the zone it is played in, such as a bonus on the corner tiles. One zone, Elwynn Forest, has none. See also: Match, Marked tile.
+The one rule a match gets from the zone it is played in, such as a bonus on the corner tiles. Two zones, Elwynn Forest and Durotar, have none. See also: Match, Marked tile.
 
 ---
 

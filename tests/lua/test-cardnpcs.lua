@@ -76,6 +76,7 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 	for _, k in ipairs(e.enemy and { "name", "zone", "place" } or { "name", "zone", "place", "say" }) do Need(type(e[k]) == "string" and #e[k] > 2, k) end
 	Need(e.side == "Alliance" or e.side == "Horde" or e.side == "Both", "side")
 	Need((e.budget and 1 or 0) + (e.hint and 1 or 0) + (e.enemy and 1 or 0) == 1, "plays, hints or is an enemy, one of the three")
+	if e.famous ~= nil then Need(e.famous == true and e.budget and type(e.refuse) == "string" and #e.refuse > 10, "a famous one plays, and has a line for refusing") end
 	if e.budget then
 		Need(type(e.id) == "string" and ns.CardOpponent.Find(e.id) == e, "id")
 		Need(e.budget >= 5 and e.budget <= 30 and ns.SetCatalogue.ARMOR[e.armor] and e.tries >= 1 and type(e.hard) == "boolean", "playing style")
@@ -85,6 +86,7 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 	if e.budget or e.enemy then
 		-- WHAT: The character card. The painting itself is checked by run-all.js.
 		local c = e.card or {}
+		Need(type(e.group) == "number" and e.group >= 1 and e.group <= 6 and e.group % 1 == 0, "level group")
 		Need(type(e.id) == "string" and ns.CardOpponent.CardOf("npc:" .. e.id), "a card found by its key")
 		Need(type(c.cost) == "number" and c.cost >= 1 and c.cost <= 6 and c.cost % 1 == 0, "cost")
 		Need(type(c.sides) == "table" and #c.sides == 4, "four numbers")
@@ -98,7 +100,17 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 	end
 end
 check("every entry is complete, and every hint leads to someone in the list", #bad == 0, table.concat(bad, "; "))
-check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 1 and #ns.CardOpponent.OWNERS == 2 and ns.CardOpponent.Find("hogger") == nil)
+-- WHAT: The make-up of levels 1-10: who can be met by each side. WHY: PRD-004: both factions get the same.
+local HOME = { ["Elwynn Forest"] = "Alliance", ["Dun Morogh"] = "Alliance", ["Stormwind City"] = "Alliance", Durotar = "Horde", ["Tirisfal Glades"] = "Horde", Orgrimmar = "Horde" }
+local made, led = { Alliance = { 0, 0, 0 }, Horde = { 0, 0, 0 } }, { Alliance = 0, Horde = 0 }
+for _, e in ipairs(ns.CardNpcs.LIST) do
+	local home = HOME[e.zone]
+	if e.group == 1 then local k = e.famous and 1 or e.enemy and 3 or 2; made[home][k] = made[home][k] + 1 end
+	if e.hint then led[e.side] = led[e.side] + 1 end
+end
+check("levels 1-10: each side has one famous, two lesser-known and one drop near home", table.concat(made.Alliance, ",") == "1,2,1" and table.concat(made.Horde, ",") == "1,2,1", table.concat(made.Alliance, ",") .. " " .. table.concat(made.Horde, ","))
+check("each side has hints", led.Alliance >= 1 and led.Horde >= 1)
+check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 6 and #ns.CardOpponent.OWNERS == 8 and ns.CardOpponent.Find("hogger") == nil)
 
 -- WHAT: Before anyone is found.
 ns.OpenPage("cards")
@@ -248,6 +260,27 @@ local again = ns.CardTable.Current()
 check("a saved match with his card comes back", again and again.start[1][1].key == "npc:hogger" and again.start[1][1].ability == "rampage")
 again.over = 0
 ns.Cards.View(true); cards = frames.cards; panel = cards.npcs; row = panel.found.rows[1]
+
+-- WHAT: A famous opponent (#65), asked with nobody beaten, then after each kind of win.
+db.setCards.won, db.setCards.found, db.setCards.results = nil, {}, nil
+Npc(1402, "Topper")
+line = Ask()
+check("a famous one refuses, is remembered, and the reason is given", line:match('^Topper: "Shine yer') and line:match("you found an opponent") and line:match("Beat a lesser%-known opponent of levels 1%-10 first, then ask Topper McNabb again") and shown == "cards" and db.setCards.found.topper, line)
+check("on the view Play is grey, with the reason", row.shown and row.name.text == "Topper McNabb" and row.play.disabled and row.style.text == "Beat a lesser-known opponent of levels 1-10 first", row.style.text)
+check("asking about others adds nothing to the results", db.setCards.results == nil or Count(db.setCards.results) <= 1)
+db.setCards.won = { topper = true, gamon = true }
+check("famous ones don't count for each other or themselves", N.Refuses ~= nil and ns.CardNpcs.Refuses(ns.CardOpponent.Find("topper")) ~= nil)
+db.setCards.won, db.setCards.results = nil, { pestle = { won = 0, lost = 3 }, marleth = "x" }
+check("nor do losses or damaged results", ns.CardNpcs.Refuses(ns.CardOpponent.Find("topper")) ~= nil)
+db.setCards.results = { winters = { won = 1, lost = 0 } }
+check("a win at cards is enough, also from before wins gave cards", ns.CardNpcs.Refuses(ns.CardOpponent.Find("topper")) == nil)
+db.setCards.results, db.setCards.won = nil, { zalazane = true }
+check("so is a defeated enemy", ns.CardNpcs.Refuses(ns.CardOpponent.Find("gamon")) == nil)
+line = Ask()
+check("then he plays, on the board outside his city", line:match('^Topper: "Spare a copper') and shown == "hand" and frames.hand.zone.text == "Elwynn Forest" and #printed == 1, line)
+ns.ShowPage("cards")
+check("and Play works", not row.play.disabled and row.style.text:match("^The streets.*Stormwind City"), row.style.text)
+check("a lesser-known one never refuses", ns.CardNpcs.Refuses(ns.CardOpponent.Find("pestle")) == nil)
 
 -- WHAT: Damaged saved data, and names the list doesn't know.
 db.setCards.found, db.setCards.hints = "x", 7

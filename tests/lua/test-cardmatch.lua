@@ -106,9 +106,14 @@ for _, z in ipairs(M.ZONES) do Z[z.name] = z end
 local function In(zone, ...) local x = On(...); x.zone = Z[zone]; return x end
 local known = true
 for _, z in ipairs(M.ZONES) do if not ns.Zones.Range(z.name) or z.text == "" or not ns.SetCatalogue.ARMOR[z.armor] then known = false end end
-check("six zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 6 and known)
+check("nine zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 9 and known)
+-- WHAT: The zones' order. WHY: A saved match names its zone by number, so a new one may only be added at the end.
+local order = {}; for i, z in ipairs(M.ZONES) do order[i] = z.name end
+check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades", table.concat(order, ","))
 local function Plain(zone) local x = In(zone, Card(4), { { 2, 2, Card(4) }, { 3, 2, Card(3) } }); M.Place(x, 1, 1, 1); return Owners(x, 2, 3) end
-check("Elwynn Forest: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil)
+check("Elwynn Forest and Durotar: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil and Plain("Durotar") == "22")
+check("Dun Morogh raises corners, in Tirisfal Glades equal numbers win", Plain("Dun Morogh") == "12" and M.TileBonus({ zone = Z["Dun Morogh"] }, 1) == 1 and M.TileBonus({ zone = Z["Dun Morogh"] }, 5) == 0
+	and Plain("Tirisfal Glades") == "12" and M.TileBonus({ zone = Z["Tirisfal Glades"] }, 1) == 0)
 local dear = Card(4); dear.cost = 3
 m = In("Westfall", Card(4), { { 2, 2, dear }, { 4, 2, Card(4) } })
 M.Place(m, 1, 1, 1)
@@ -254,6 +259,46 @@ check("a zone's rule does", M.Plus(m, bob, 1, 1) == 1)
 m = On(Card(5), { { 2, 2, bob } })
 M.Place(m, 1, 1, 1)
 check("it flips like any card", Owners(m, 2) == "1")
+
+-- WHAT: The abilities of #65.
+local function With(ability) return ns.CardRules.Character(ability, { cost = 1, sides = { 4, 4, 4, 4 }, ability = ability }) end
+local r = With("rivals")
+m = On(Card(1), { { 5, 1, r }, { 2, 2, Card(1) }, { 4, 2, Card(1) }, { 6, 1, Card(1) }, { 9, 2, Card(1) } })
+check("Bitter Rivals: +1 for each enemy next to it, not for friends or cards further off", M.Value(m, 5, 1) == 6 and M.Reasons(m, r, 5, 1)[1] == "+2 for Bitter Rivals", M.Value(m, 5, 1))
+m.board[5].owner = 2
+check("flipped, it counts its new owner's enemies", M.Value(m, 5, 1) == 5, M.Value(m, 5, 1))
+local c = With("change")
+m = On(c, { { 2, 2, Card(6) }, { 4, 2, Card(7) } })
+e = M.Preview(m, 1, 1, 5)
+check("Spare Change: +1 for each empty tile next to it", #e.flips == 0 and M.Plus(m, c, 5, 1) == 2 and M.Plus(m, c, 1, 1) == 0 and M.Plus(m, c, 8, 1) == 3 and M.Reasons(m, c, 5, 1)[1] == "+2 for Spare Change")
+m = On(c, { { 2, 2, Card(5) } })
+M.Place(m, 1, 1, 5)
+local before = M.Value(m, 5, 1)
+m.board[4] = { card = Card(1), owner = 1 }
+check("it wins with it, and loses it as the tiles fill, whoever fills them", Owners(m, 2) == "1" and before == 7 and M.Value(m, 5, 1) == 6)
+local s = With("seasoning")
+m = On(s, {}, { [1] = CLOTH, [2] = PLATE })
+check("Seasoning: +2 on a marked tile of any type, nothing elsewhere", M.Plus(m, s, 1, 1) == 2 and M.Plus(m, s, 2, 1) == 2 and M.Plus(m, s, 5, 1) == 0 and M.Reasons(m, s, 1, 1)[1] == "+2 for Seasoning")
+local late = With("closing")
+m = On(late, { { 2, 2, Card(5) }, { 3, 2, Card(1) }, { 6, 2, Card(1) }, { 7, 2, Card(1) } })
+M.Place(m, 1, 1, 1)
+check("Closing Time: nothing with five cards on the board", Owners(m, 2) == "2" and M.Plus(m, late, 1, 1) == 0)
+m = On(late, { { 2, 2, Card(5) }, { 3, 2, Card(1) }, { 6, 2, Card(1) }, { 7, 2, Card(1) }, { 9, 2, Card(1) } })
+M.Place(m, 1, 1, 1)
+check("+2 with six, the card itself being the sixth", Owners(m, 2) == "1" and M.Reasons(m, late, 1, 1)[1] == "+2 for Closing Time", Owners(m, 2))
+local x = With("hex")
+m = On(Card(5), { { 2, 2, x }, { 3, 1, Card(3) }, { 4, 2, Card(5) }, { 9, 1, Card(3) } })
+check("Hex: enemies next to it get -1, not friends, itself or cards further off", M.Value(m, 3, 4) == 2 and M.Value(m, 9, 1) == 3 and M.Value(m, 2, 1) == 4 and M.Plus(m, Card(1), 1, 2) == 0 and M.Reasons(m, Card(3), 3, 1)[1] == "-1 for Hex")
+M.Place(m, 1, 1, 1)
+check("so an equal number doesn't win beside it, and 5 against 4 is a tie too", Owners(m, 2, 4) == "22", Owners(m, 2, 4))
+m.board[2].owner = 1
+check("flipped, it hexes the other side", M.Plus(m, Card(1), 1, 2) == -1 and M.Plus(m, Card(1), 1, 1) == 0)
+local up = With("getsup")
+m = On(Card(5), { { 2, 2, up } })
+e = M.Place(m, 1, 1, 1)
+m.hands[2][1] = Card(1); M.Place(m, 2, 1, 9)
+m.hands[1][1] = Card(5); local again = M.Place(m, 1, 1, 3)
+check("Gets Back Up: holds the first flip, not the second", #e.held == 1 and #e.flips == 0 and #again.flips == 1 and Owners(m, 2) == "1")
 
 -- WHAT: The opponent's cards: painted people of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end

@@ -32,9 +32,10 @@ function Opponent.CardOf(key)
 	for _, foe in ipairs(Opponent.OWNERS) do if foe.id == id then return Opponent.Own(foe) end end
 end
 
--- WHAT: The board (one of CardMatch.ZONES) an opponent plays on: the one of the zone he lives in; nil for an unknown zone.
+-- WHAT: The board (one of CardMatch.ZONES) an opponent plays on: their entry's `board`, else the zone they live in; nil for
+--       an unknown zone. WHY: A city has no board of its own and borrows the one outside its gates.
 function Opponent.Zone(foe)
-	for _, z in ipairs(ns.CardMatch.ZONES) do if z.name == foe.zone then return z end end
+	for _, z in ipairs(ns.CardMatch.ZONES) do if z.name == (foe.board or foe.zone) then return z end end
 end
 
 -- WHAT: The cards an opponent may use: every set of its armour type that has a person, in Bronze, collected or not.

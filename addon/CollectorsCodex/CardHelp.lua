@@ -10,7 +10,7 @@ if ns.Game.IsRetail() then return end
 local Help = { back = "cards" }
 ns.CardHelp = Help
 
--- WHAT: The page's texts: two columns of { title, text } sections.
+-- WHAT: The page's texts: two columns of { title, text } sections. The right one is nearly full: a new section goes left.
 -- WHY:  Numbers, armour rules and zone rules are read from the rules themselves, so the page can't disagree with the game.
 function Help.Columns()
 	local M, R, armors, zones = ns.CardMatch, ns.CardRules, {}, {}
@@ -25,11 +25,11 @@ function Help.Columns()
 			{ "Sudden death", "At 5-5 the board is cleared and both sides play again with the cards they own at that moment. The other side starts. "
 				.. "If it is still 5-5 after " .. M.REPLAYS .. " of these, the hand that cost less at the start wins." },
 			{ "Colours", "Gold numbers are raised by the board now, red ones are lowered. A gold edge shows a card that would flip, a white edge one that would hold." },
+			{ "Character cards", "Beat an opponent and you win their own card, once. Some enemies in the world drop theirs the first time you defeat them. Each has an ability in place of an armour rule, and marked tiles don't change it. A hand has room for one." },
 		},
 		{
 			{ "Armour types", table.concat(armors, "\n") },
 			{ "Marked tiles", "Three tiles carry an armour type. Cards of that type get +1 on every side there, others -1." },
-			{ "Character cards", "Beat an opponent and you win their own card, once. Some enemies in the world drop theirs the first time you defeat them. Each has an ability in place of an armour rule, and marked tiles don't change it. A hand has room for one." },
 			{ "Zones", "Each match is played in a zone. Two of its marked tiles have the armour type in brackets.\n" .. table.concat(zones, "\n") },
 		},
 	}

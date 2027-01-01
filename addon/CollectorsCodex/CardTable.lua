@@ -68,6 +68,14 @@ function Table.RecordText(foe)
 	return r.won .. " won, " .. r.lost .. " lost"
 end
 
+-- WHAT: Whether the player has ever beaten `foe` at cards. WHY: A famous opponent plays only after a win against another
+--       (#65). Only reads, as asking about opponents nobody has met must not add them to the saved data.
+function Table.Beaten(foe)
+	local all = ns.Cards.Settings().results
+	local r = type(all) == "table" and all[foe.id]
+	return type(r) == "table" and type(r.won) == "number" and r.won > 0
+end
+
 -- WHAT: Saves the match as it stands. When it has just ended, the save is removed and the result counted; a draw is neither.
 --       The first win gives the opponent's character card, kept as `prize` for the page to show.
 -- WHY:  Called after every change, so a reload at any moment loses nothing. `counted` keeps one match from counting twice.
@@ -144,7 +152,7 @@ function Table.Status()
 	if asking then return "Giving up counts as a loss" end
 	if match.gaveUp then return "You gave up" end
 	if match.tie then return "5-5! Play on with the cards you own now" end
-	if match.cheap then return match.over == 1 and "You win: still 5-5, and your hand cost less" or "You lose: still 5-5, and his hand cost less" end
+	if match.cheap then return match.over == 1 and "You win: still 5-5, and your hand cost less" or "You lose: still 5-5, and their hand cost less" end
 	if match.over == 1 then return "You win!" end
 	if match.over == 2 then return "You lose" end
 	if match.over then return "A draw" end
@@ -304,15 +312,15 @@ local function DrawBoard(frame)
 	end
 end
 
--- WHAT: The newest log lines, newest first, "He" for the opponent. After the match the wins and losses come first.
+-- WHAT: The newest log lines, newest first, "They" for the opponent. After the match the wins and losses come first.
 -- WHY:  The column has room for about three, so the results take the place of one.
 local LOG_LINES = 3
 function Table.LogText()
 	local out, lines = {}, LOG_LINES
-	if match.over then out[1], lines = "Against him: " .. Table.RecordText(foe), LOG_LINES - 1 end
+	if match.over then out[1], lines = "Against them: " .. Table.RecordText(foe), LOG_LINES - 1 end
 	for i = #match.log, math.max(1, #match.log - lines + 1), -1 do
 		local e = match.log[i]
-		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "He", e.card and ns.Cards.Title(e.card))
+		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "They", e.card and ns.Cards.Title(e.card))
 	end
 	return table.concat(out, "\n\n")
 end
@@ -331,7 +339,7 @@ local function Draw(frame)
 	DrawBoard(frame)
 	local M = ns.CardMatch
 	frame.scoreMine:SetText("You " .. M.Score(match, 1))
-	frame.scoreTheirs:SetText("He " .. M.Score(match, 2))
+	frame.scoreTheirs:SetText("Them " .. M.Score(match, 2))
 	frame.status:SetText(Table.Status())
 	frame.log:SetText(Table.LogText())
 	frame.zone:SetText(match.zone.name)

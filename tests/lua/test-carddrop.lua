@@ -105,7 +105,7 @@ check("the window comes after the fight, once", Shown() and drawn == 1)
 Close(); Fire("PLAYER_REGEN_ENABLED")
 check("and doesn't come back", not Shown())
 
--- WHAT: Two enemies with a card. The list has one so far, so a second is added for this check.
+-- WHAT: Two enemies with a card. The second is made up, so the check doesn't depend on the list.
 Fresh()
 local first = ns.CardOpponent.Find("pestle")
 local defeat = ns.CardNpcs.Defeat

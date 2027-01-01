@@ -36,6 +36,12 @@ Rules.TRAITS = {
 Rules.ABILITIES = {
 	candlelight = { "Candlelight", "Your cards next to this one get +1 to every side." },
 	rampage = { "Rampage", "When placed, it also wins against equal numbers, and its flips chain." },
+	rivals = { "Bitter Rivals", "+1 to every side for each enemy card next to it." },
+	change = { "Spare Change", "+1 to every side for each empty tile next to it." },
+	seasoning = { "Seasoning", "+2 to every side on a marked tile of any type." },
+	closing = { "Closing Time", "+2 to every side once six cards are on the board." },
+	hex = { "Hex", "Enemy cards next to this one get -1 to every side." },
+	getsup = { "Gets Back Up", "Shrugs off the first flip." },
 }
 
 -- WHAT: A card's cost: 1 point per 10 levels of the set, rounded up, from 1 to 6.

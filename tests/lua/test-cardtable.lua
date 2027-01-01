@@ -107,7 +107,7 @@ end
 local m, f = StartWith(1)
 check("the button, a hand and Play open the match with two hands of five", shown == "match" and #m.hands[1] == 5 and #m.hands[2] == 5 and f.mine[5].shown and f.theirs[5].shown)
 check("the first card is shown whole, with printed numbers", f.whole.title.text == ns.Cards.Title(m.hands[1][1]) and f.explain.text:match("^In hand"), f.explain.text)
-check("your turn, 5-5, nothing to play again", f.status.text:match("^Your turn") and f.scoreMine.text == "You 5" and f.scoreTheirs.text == "He 5" and not f.again.shown, f.status.text)
+check("your turn, 5-5, nothing to play again", f.status.text:match("^Your turn") and f.scoreMine.text == "You 5" and f.scoreTheirs.text == "Them 5" and not f.again.shown, f.status.text)
 check("no opponent's card is the player's", (function() for _, c in ipairs(m.hands[2]) do if c.set and ns.People.GivesCard(c.set) then return false end end return true end)())
 local n = 0; for _, t in pairs(m.tiles) do n = n + 1 end
 check("three marked tiles", n == 3)
@@ -148,7 +148,7 @@ check("he thinks first, and the page says so", f.status.text == "William Pestle 
 f.mine[1].scripts.OnClick(f.mine[1])
 check("no card can be picked meanwhile", f.mine[1].edge.colour == BLUE)
 RunTimers()
-check("then his card lands", m.turn == 1 and #m.hands[2] == 4 and f.log.text:match("^He placed"), f.log.text)
+check("then his card lands", m.turn == 1 and #m.hands[2] == 4 and f.log.text:match("^They placed"), f.log.text)
 f.back.scripts.OnClick(f.back)
 check("back on the Cards tab the match can be continued", shown == "cards" and cards.going.shown)
 cards.going.scripts.OnClick(cards.going)
@@ -204,7 +204,7 @@ check("he places his first card", m.placed == 1 and m.turn == 1)
 Level(); f.again.scripts.OnClick(f.again); timers = {}
 m.cost = { 9, 5 }
 Level()
-check("after the second one the cheaper hand wins, and the page says why", m.over == 2 and f.status.text == "You lose: still 5-5, and his hand cost less" and f.again.text == "Play again", f.status.text)
+check("after the second one the cheaper hand wins, and the page says why", m.over == 2 and f.status.text == "You lose: still 5-5, and their hand cost less" and f.again.text == "Play again", f.status.text)
 
 -- WHAT: Whole matches through the window, from both starting sides.
 for first = 1, 2 do
@@ -279,7 +279,7 @@ local before = Look(m)
 Reload()
 check("after a reload the Cards tab still continues it", cards.going.shown)
 Continue()
-check("the match is as it was, log included", Look(m) == before and f.log.text:match("^He placed") and f.status.text:match("^Your turn") and #timers == 0, f.log.text)
+check("the match is as it was, log included", Look(m) == before and f.log.text:match("^They placed") and f.status.text:match("^Your turn") and #timers == 0, f.log.text)
 check("your cards keep edition and grade", m.hands[1][1].edition == "Silver" and m.hands[1][1].grade == 60)
 ns.Album.GradeOf = function() return { grade = 99, edition = "Masterwork" } end
 before = Look(m); Reload(); Continue()
@@ -327,7 +327,7 @@ check("leaving the page takes the question back", f.giveUp.text == "Give up")
 f.giveUp.scripts.OnClick(f.giveUp); f.mine[1].scripts.OnClick(f.mine[1])
 check("so does picking a card", f.giveUp.text == "Give up" and not m.over)
 f.giveUp.scripts.OnClick(f.giveUp); f.giveUp.scripts.OnClick(f.giveUp)
-check("a second click gives up: a loss, shown, damaged count mended", m.over == 2 and f.status.text == "You gave up" and Results() == "2-1" and f.log.text:match("^Against him: 2 won, 1 lost") and f.again.shown and not f.giveUp.shown, f.log.text)
+check("a second click gives up: a loss, shown, damaged count mended", m.over == 2 and f.status.text == "You gave up" and Results() == "2-1" and f.log.text:match("^Against them: 2 won, 1 lost") and f.again.shown and not f.giveUp.shown, f.log.text)
 f.giveUp.scripts.OnClick(f.giveUp); ns.ShowPage("match")
 check("it counts once", Results() == "2-1")
 Reload()

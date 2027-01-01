@@ -23,6 +23,7 @@ for i = 1, 9 do
 end
 
 -- WHAT: The boards: a real zone, the armour type of two of its marked tiles, its rule and the rule's text.
+--       New ones go at the end: a saved match names its zone by number.
 -- WHY:  One rule each makes every place play differently. The match page and the rules page print these texts, so what the
 --       player reads is what is played. `short` names what raises a number, for the hover.
 Match.ZONES = {
@@ -32,6 +33,9 @@ Match.ZONES = {
 	{ name = "Winterspring", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
 	{ name = "Stranglethorn Vale", armor = LEATHER, rule = "chain", text = "Every flip chains, not only from cloth cards." },
 	{ name = "Burning Steppes", armor = PLATE, rule = "centre", text = "The centre tile gives +2 on every side.", short = "the centre" },
+	{ name = "Durotar", armor = LEATHER, text = "No special rule." },
+	{ name = "Dun Morogh", armor = MAIL, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
+	{ name = "Tirisfal Glades", armor = CLOTH, rule = "equal", text = "A card also wins against equal numbers when placed." },
 }
 
 -- WHAT: How many times a 5-5 is played on. WHY: PRD-004: two, so a match always ends.
@@ -121,29 +125,44 @@ function Match.TileBonus(m, tile)
 	return 0
 end
 
+-- WHAT: How many cards lie on the board. WHY: Not `placed`, which counts a card only after its flips.
+local function Count(m)
+	local n = 0
+	for i = 1, 9 do if m.board[i] then n = n + 1 end end
+	return n
+end
+
 -- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0),
---       from the zone's rule (0 to 2) and from Candlelight (+1 for each such card of the side next to it).
--- WHY:  Four numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
+--       from the zone's rule (0 to 2), from Candlelight (+1 for each such card of the side next to it), from its own
+--       ability (Bitter Rivals, Spare Change, Seasoning, Closing Time; 0 to 4) and from enemy Hex cards next to it (-1 each).
+-- WHY:  Six numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
 --       card alone. Candlelight works for whoever owns that card now.
 function Match.Effects(m, card, tile, side)
-	local mark, linked, lit = m.tiles[tile], 0, 0
+	local mark, linked, lit, own, hexed = m.tiles[tile], 0, 0, 0, 0
+	local ability = card.ability
 	local fromTile = (not mark or card.char) and 0 or mark == card.armor and 1 or -1
 	for _, n in ipairs(Match.NEAR[tile]) do
 		local b = m.board[n[1]]
 		if b and b.owner == side then
 			if card.armor == MAIL then linked = 1 end
 			if b.card.ability == "candlelight" then lit = lit + 1 end
+		elseif b then
+			if ability == "rivals" then own = own + 1 end
+			if b.card.ability == "hex" then hexed = hexed - 1 end
+		elseif ability == "change" then
+			own = own + 1
 		end
 	end
+	if ability == "seasoning" and mark or ability == "closing" and Count(m) >= 6 then own = 2 end
 	local zoned = Match.TileBonus(m, tile)
 	if m.zone and m.zone.rule == "low" and card.cost <= 2 then zoned = zoned + 1 end
-	return fromTile, linked, zoned, lit
+	return fromTile, linked, zoned, lit, own, hexed
 end
 
 -- WHAT: All of that added up: what the board adds to every side of the card now.
 function Match.Plus(m, card, tile, side)
-	local fromTile, linked, zoned, lit = Match.Effects(m, card, tile, side)
-	return fromTile + linked + zoned + lit
+	local fromTile, linked, zoned, lit, own, hexed = Match.Effects(m, card, tile, side)
+	return fromTile + linked + zoned + lit + own + hexed
 end
 
 -- WHAT: The number on side `s` of the card lying on `tile`, with everything that changes it now.
@@ -155,12 +174,14 @@ end
 -- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list like "-1 for the Mail tile", empty when they
 --       don't. WHY: Short parts, because up to four can apply at once and the page has room for two lines.
 function Match.Reasons(m, card, tile, side)
-	local fromTile, linked, zoned, lit = Match.Effects(m, card, tile, side)
+	local fromTile, linked, zoned, lit, own, hexed = Match.Effects(m, card, tile, side)
 	local out, mark = {}, ns.SetCatalogue.ARMOR[m.tiles[tile] or 0]
 	if fromTile ~= 0 then out[#out + 1] = (fromTile > 0 and "+1" or "-1") .. " for the " .. mark .. " tile" end
 	if linked > 0 then out[#out + 1] = "+1 for Linked" end
 	if zoned > 0 then out[#out + 1] = "+" .. zoned .. " for " .. m.zone.short end
 	if lit > 0 then out[#out + 1] = "+" .. lit .. " for Candlelight" end
+	if own > 0 then out[#out + 1] = "+" .. own .. " for " .. card.trait[1] end
+	if hexed < 0 then out[#out + 1] = hexed .. " for Hex" end
 	return out
 end
 
@@ -170,7 +191,7 @@ end
 
 -- WHAT: One step of flips: every card on the tiles `from` compares its touching sides with its enemy neighbours, and wins
 --       with a higher number (`equal`: an equal one wins too). Returns the flipped tiles, and those that held.
--- WHY:  All comparisons are made before any card is flipped, so the order never matters. A plate card holds once a match,
+-- WHY:  All comparisons are made before any card is flipped, so the order never matters. A plate card, or one that Gets Back Up, holds once a match,
 --       also when two cards hit it in the same step.
 local function Step(m, from, equal, side)
 	local hit, flips, held = {}, {}, {}
@@ -185,7 +206,7 @@ local function Step(m, from, equal, side)
 	end
 	for tile = 1, 9 do
 		local b = hit[tile] and m.board[tile]
-		if b and b.card.armor == PLATE and not b.held then
+		if b and (b.card.armor == PLATE or b.card.ability == "getsup") and not b.held then
 			b.held = true
 			held[#held + 1] = tile
 		elseif b then

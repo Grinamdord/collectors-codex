@@ -1,4 +1,4 @@
--- Collector's Codex: the NPCs who play cards, know who does, or drop their card (PRD-004 #62, #63, #64).
+-- Collector's Codex: the NPCs who play cards, know who does, or drop their card (PRD-004 #62 to #65).
 -- WHAT: One list of NPCs, with the opponents' character cards; asking the targeted one (/codex ask, or the button on the Cards tab); which opponents were found,
 --       which hints were given and which character cards were won; and the Opponents view of the Cards tab.
 -- WHY:  PRD-004: opponents are found by exploring. An NPC is known by its number, so this works in every language. Adding
@@ -20,19 +20,52 @@ ns.CardNpcs = Npcs
 --       - an `enemy`: `id` and `card` as above and no `say`, as enemies aren't asked. Its first defeat gives the card
 --         (CardDrop.lua); or
 --       - someone with a `hint`, and `leads`, the id of the one it is about.
---       A player's zone must be one of CardMatch.ZONES: the match is played there.
--- WHY:  The numbers are from ATT's Forever data: the first three give quests in Goldshire, 448 is the target of quest 176. PRD-004: five points means five cards of level 1-10 sets,
+--       A player's zone must be one of CardMatch.ZONES, where the match is played; one who lives elsewhere names it as `board`.
+--       Everyone with a card has `group`, their level group (1 is levels 1-10). A `famous` one plays only after a win against
+--       somebody else of the group, and says `refuse` until then.
+-- WHY:  The numbers are Forever's: from its own creature cache, and 3205 (Zalazane) from ATT as the target of quest 826. PRD-004: five points means five cards of level 1-10 sets,
 --       so a new player's cards can beat William Pestle.
 Npcs.LIST = {
 	{ npc = 253, name = "William Pestle", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
-		say = "Mind the candles. Cards first, wax later.", id = "pestle", budget = 5, armor = 1, tries = 1, hard = false,
+		say = "Mind the candles. Cards first, wax later.", id = "pestle", group = 1, budget = 5, armor = 1, tries = 1, hard = false,
 		card = { cost = 1, sides = { 4, 4, 4, 4 }, ability = "candlelight", art = "william-pestle", line = "Never cheats. The candles just flicker a lot." } },
 	{ npc = 240, name = "Marshal Dughan", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
 		say = "No, I have kobolds in my mine.", hint = "Follow the smell of candle wax at the inn. That one always has a deck out.", leads = "pestle" },
 	{ npc = 295, name = "Innkeeper Farley", zone = "Elwynn Forest", place = "Goldshire", side = "Alliance",
 		say = "I pour drinks. I don't play.", hint = "A deck was stolen from my bar last week. The tracks went south-west, and they were gnoll tracks.", leads = "hogger" },
-	{ npc = 448, name = "Hogger", zone = "Elwynn Forest", place = "South-west", side = "Both", id = "hogger", enemy = true,
+	{ npc = 448, name = "Hogger", zone = "Elwynn Forest", place = "South-west", side = "Both", id = "hogger", enemy = true, group = 1,
 		card = { cost = 1, sides = { 5, 3, 5, 3 }, ability = "rampage", art = "hogger", line = "Grrr! Hogger flip! Hogger flip EVERYTHING!" } },
+	{ npc = 1375, name = "Marleth Barleybrew", zone = "Dun Morogh", place = "Brewnall Village", side = "Alliance",
+		say = "Sit down. Loser says whose ale is better.", id = "marleth", group = 1, budget = 5, armor = 3, tries = 1, hard = false,
+		card = { cost = 1, sides = { 4, 4, 3, 4 }, ability = "rivals", art = "marleth-barleybrew", line = "Plays best with a Thunderbrew across the table." } },
+	{ npc = 1402, name = "Topper McNabb", zone = "Stormwind City", place = "The streets", side = "Alliance", board = "Elwynn Forest",
+		say = "Spare a copper? No? Then spare a card.", refuse = "Shine yer armor? Cards? Not with a nobody. Beat somebody first.",
+		id = "topper", famous = true, group = 1, budget = 6, armor = 2, tries = 5, hard = true,
+		card = { cost = 1, sides = { 3, 3, 3, 3 }, ability = "change", art = "topper-mcnabb", line = "Every empty space is a chance to ask." } },
+	{ npc = 1247, name = "Innkeeper Belm", zone = "Dun Morogh", place = "Kharanos", side = "Alliance",
+		say = "Not while I'm pouring.", hint = "Go west to Brewnall Village. The Barleybrews settle everything with cards.", leads = "marleth" },
+	{ npc = 6740, name = "Innkeeper Allison", zone = "Stormwind City", place = "Stormwind City", side = "Alliance",
+		say = "I only count rooms.", hint = "There's a beggar in the city who asks for coppers and wins gold.", leads = "topper" },
+	{ npc = 3191, name = "Cook Torka", zone = "Durotar", place = "Razor Hill", side = "Horde",
+		say = "Soup needs an hour. Deal.", id = "torka", group = 1, budget = 5, armor = 2, tries = 1, hard = false,
+		card = { cost = 1, sides = { 3, 4, 3, 4 }, ability = "seasoning", art = "cook-torka", line = "The secret is salt. The other secret is more salt." } },
+	{ npc = 2134, name = "Mrs. Winters", zone = "Tirisfal Glades", place = "Brill", side = "Horde",
+		say = "We close at six. I never lose after five.", id = "winters", group = 1, budget = 5, armor = 1, tries = 1, hard = false,
+		card = { cost = 1, sides = { 3, 3, 3, 3 }, ability = "closing", art = "mrs-winters", line = "Death was no reason to close the shop." } },
+	{ npc = 3205, name = "Zalazane", zone = "Durotar", place = "Echo Isles", side = "Both", id = "zalazane", enemy = true, group = 1,
+		card = { cost = 1, sides = { 4, 3, 4, 4 }, ability = "hex", art = "zalazane", line = "You be playin' MY cards now, mon." } },
+	{ npc = 6466, name = "Gamon", zone = "Orgrimmar", place = "The inn", side = "Horde", board = "Durotar",
+		say = "Everybody knocks Gamon down. Not at this table.", refuse = "Everybody wants a piece of Gamon. Beat somebody else first.",
+		id = "gamon", famous = true, group = 1, budget = 5, armor = 3, tries = 1, hard = true,
+		card = { cost = 1, sides = { 4, 3, 4, 3 }, ability = "getsup", art = "gamon", line = "Still standing. Mostly." } },
+	{ npc = 6928, name = "Innkeeper Grosk", zone = "Durotar", place = "Razor Hill", side = "Horde",
+		say = "Rest or leave. No games.", hint = "The cook in this village deals a hand while the pot boils.", leads = "torka" },
+	{ npc = 5688, name = "Innkeeper Renee", zone = "Tirisfal Glades", place = "Brill", side = "Horde",
+		say = "My hands are too stiff for it.", hint = "Ask at the general goods here in Brill. She plays when the shop is quiet.", leads = "winters" },
+	{ npc = 6929, name = "Innkeeper Gryshka", zone = "Orgrimmar", place = "Orgrimmar", side = "Horde",
+		say = "I don't play. I sweep up after.", hint = "See the big tauren in my inn? He always gets up for another round.", leads = "gamon" },
+	{ npc = 3188, name = "Master Gadrin", zone = "Durotar", place = "Sen'jin Village", side = "Horde",
+		say = "The spirits forbid it.", hint = "A witch doctor on the Echo Isles hexed a deck. Take it from him.", leads = "zalazane" },
 }
 
 -- WHAT: The entries by NPC number, the players of cards added to the opponents, and everybody with a card to the owners.
@@ -108,7 +141,20 @@ local function Tell(fn, ...)
 	return value
 end
 
--- WHAT: The answer of the player's target: what it is ("plays", "hint", "no", or "none" when nobody could be asked), the
+-- WHAT: Why `e` won't play yet, or nil: a famous one waits until the player has beaten somebody else of the group, at cards
+--       or, an enemy, in a fight.
+-- WHY:  PRD-004: the famous face is the group's last step. An old win counts too, from before wins gave cards. The text
+--       names nobody, as opponents not found yet are a surprise (story 40).
+function Npcs.Refuses(e)
+	if not e.famous then return nil end
+	local won = Saved("won")
+	for _, o in ipairs(Npcs.LIST) do
+		if o.group == e.group and o.card and not o.famous and (won[o.id] or o.budget and ns.CardTable.Beaten(o)) then return nil end
+	end
+	return "Beat a lesser-known opponent of levels " .. (e.group * 10 - 9) .. "-" .. (e.group * 10) .. " first"
+end
+
+-- WHAT: The answer of the player's target: what it is ("plays", "refuses" for a famous one who won't yet, "hint", "no", or "none" when nobody could be asked), the
 --       line to show, and the entry of an NPC in the list. Changes nothing.
 -- WHY:  The number comes from the target's ID. The hidden-value check comes first, as nothing else may touch such a value.
 function Npcs.Answer()
@@ -124,6 +170,7 @@ function Npcs.Answer()
 	-- WHAT: An enemy always says no. WHY: PRD-004: enemies aren't asked. Neutral ones may be, though they can be attacked.
 	if (e and e.enemy) or Tell(UnitIsEnemy, "player", "target") then return "no", name .. " would rather fight than play cards." end
 	if not e then return "no", name .. ': "' .. NO[npc % #NO + 1] .. '"' end
+	if e.budget and Npcs.Refuses(e) then return "refuses", name .. ': "' .. e.refuse .. '"', e end
 	if e.budget then return "plays", name .. ': "' .. e.say .. '"', e end
 	return "hint", name .. ': "' .. e.say .. " " .. e.hint .. '"', e
 end
@@ -139,18 +186,19 @@ function Npcs.CantPlay()
 	end
 end
 
--- WHAT: Asks the target and shows the answer in the chat. A player of cards is remembered and the hand page opens, unless no
---       match can be started now; then it says why. A hint is remembered.
+-- WHAT: Asks the target and shows the answer in the chat. A player of cards is remembered and the hand page opens, unless they
+--       refuse or no match can be started now; then it says why. A hint is remembered.
 function Npcs.Ask()
 	local kind, line, e = Npcs.Answer()
 	ns.Print(line)
 	Npcs.last = line -- WHAT: Also shown on the Opponents view. WHY: Its button is clicked there, and the chat may be hidden.
 	if kind == "hint" then Saved("hints")[e.npc] = true end
-	if kind == "plays" then
+	if kind == "plays" or kind == "refuses" then
 		local found = Saved("found")
-		if not found[e.id] then ns.Print("you found an opponent! From now on you can also play them from the Cards tab.") end
+		if not found[e.id] then ns.Print("you found an opponent! They're on the Cards tab from now on.") end
 		found[e.id] = true
-		local why = Npcs.CantPlay()
+		local refuses = Npcs.Refuses(e)
+		local why = refuses and refuses .. ", then ask " .. e.name .. " again." or Npcs.CantPlay()
 		if not why then ns.CardHand.Open(e); return end
 		ns.Print(why)
 	end
@@ -253,8 +301,10 @@ function Npcs.Refresh(panel)
 		r.foe = e
 		r.name:SetText(e.name)
 		r.record:SetText(ns.CardTable.RecordText(e))
-		r.style:SetText(e.place .. ns.C.DOT .. e.zone .. ns.C.DOT .. ns.SetCatalogue.ARMOR[e.armor] .. ns.C.DOT .. e.budget .. " points" .. (e.hard and ns.C.DOT .. "thinks ahead" or ""))
-		r.play:SetEnabled(not why)
+		-- WHAT: A famous one who won't play yet shows the reason in place of how they play, and a grey button.
+		local refuses = Npcs.Refuses(e)
+		r.style:SetText(refuses or e.place .. ns.C.DOT .. e.zone .. ns.C.DOT .. ns.SetCatalogue.ARMOR[e.armor] .. ns.C.DOT .. e.budget .. " points" .. (e.hard and ns.C.DOT .. "thinks ahead" or ""))
+		r.play:SetEnabled(not why and not refuses)
 	end)
 	FillColumn(panel.hints, Npcs.Hints(), HINT_H, NewHint, function(r, e)
 		-- WHAT: Marked once the one it's about is found, or, an enemy, has given its card. WHY: The player sees which trails are still open.
