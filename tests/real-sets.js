@@ -213,8 +213,8 @@ for (const mode of ['looks', 'items']) {
 		`${n} graded, ${want} collected, ${missing} missing, ${extra} extra`);
 	check('free roll runs only once', again === 'nil');
 }
-// WHAT: The cards (#53) on the real sets: how many finished sets give one, how many have no person yet, and that every
-//       person belongs to a set of this game that is big enough. Prints the counts.
+// WHAT: The cards (#53) on the real sets: how many finished sets give one, that every set of five or more items has a
+//       person, how many sets each shared person stands for (#55), and that every person of a single set belongs to a set of this game that is big enough. Prints the counts.
 // WHY:  A mistyped set key would never show its painting, and nothing in the game would say so.
 {
 	const script = `
@@ -222,10 +222,14 @@ for (const mode of ['looks', 'items']) {
 		ns.RegisterPage = function() end -- WHAT: No window here. WHY: Album.lua registers its page when it loads.
 		for _, f in ipairs({ "SetCatalogue.lua", "Grades.lua", "Zones.lua", "Album.lua", "People.lua", "CardRules.lua" }) do assert(loadfile("${fwd(ADDON)}/" .. f))("CollectorsCodex", ns) end
 		local cat = ns.SetCatalogue.Build(GlobalAltHelper.itemDB.items, { mode = "looks", minPieces = 3 })
-		local size, cards, bare, bad = {}, 0, 0, {}
+		local size, cards, bare, bad, uses = {}, 0, 0, {}, {}
 		for _, s in ipairs(cat.sets) do
 			size[s.key] = #s.pieces
-			if ns.People.GivesCard(s) then cards = cards + 1; if not ns.People.Of(s) then bare = bare + 1 end end
+			if ns.People.GivesCard(s) then cards = cards + 1 end
+			if #s.pieces >= ns.People.MIN_ITEMS then
+				local p = ns.People.Of(s)
+				if not p then bare = bare + 1 elseif p.shared then uses[p] = (uses[p] or 0) + 1 end
+			end
 		end
 		for key in pairs(ns.People.LIST) do if (size[key] or 0) < ns.People.MIN_ITEMS then bad[#bad + 1] = key end end
 		-- WHAT: Every real set's numbers: the right total for its cost, each side 1 to 10, and a hash of all of them.
@@ -237,9 +241,13 @@ for (const mode of ['looks', 'items']) {
 			all[table.concat(c.sides, "-")] = true
 		end
 		local kinds = 0; for _ in pairs(all) do kinds = kinds + 1 end
-		return cards .. "|" .. bare .. "|" .. table.concat(bad, ", ") .. "|" .. table.concat(wrong, ", ") .. "|" .. kinds`;
-	const [cards, bare, bad, wrong, kinds] = runLua(script).split('|');
-	console.log(`card people: ${cards} cards from finished sets, ${bare} without a person yet`);
+		local least, most = math.huge, 0
+		for _, p in ipairs(ns.People.SHARED) do least, most = math.min(least, uses[p] or 0), math.max(most, uses[p] or 0) end
+		return least .. "|" .. most .. "|" .. cards .. "|" .. bare .. "|" .. table.concat(bad, ", ") .. "|" .. table.concat(wrong, ", ") .. "|" .. kinds`;
+	const [least, most, cards, bare, bad, wrong, kinds] = runLua(script).split('|');
+	console.log(`card people: ${cards} cards from finished sets; each shared person stands for ${least} to ${most} sets`);
+	check('every set of five or more items has a person', bare === '0', bare);
+	check('every shared person is used', Number(least) > 0, least);
 	console.log(`card numbers: ${kinds} different sets of four numbers`);
 	check('every real set has the numbers its cost allows', wrong === '', wrong);
 	check('every person on a card belongs to a real set of five or more items', bad === '', bad);

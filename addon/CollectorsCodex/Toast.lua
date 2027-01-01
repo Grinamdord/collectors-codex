@@ -93,15 +93,16 @@ function Toast.ChatLines(changes)
 	return out
 end
 
--- WHAT: The names on the cards that the finished sets among the changes give, in the panel's order: a person's role, or the
---       set's name without one. Empty with the card messages off and where there is no card game (Retail).
+-- WHAT: The names on the cards that the finished sets among the changes give, in the panel's order: its own person's role,
+--       or the set's name. Empty with the card messages off and where there is no card game (Retail).
 -- WHY:  PRD-004 #56. Only changes since the last snapshot are asked about, so sets finished long ago are never announced.
 function Toast.NewCards(changes)
 	local out = {}
 	if not ns.Cards or not ns.Cards.MessagesOn() then return out end
 	for _, c in ipairs(changes) do
-		local person = ns.People.Of(c.set)
-		if c.finished and #c.set.pieces >= ns.People.MIN_ITEMS then out[#out + 1] = { key = c.set.key, name = person and person.role or c.set.name } end
+		if c.finished and #c.set.pieces >= ns.People.MIN_ITEMS then
+			out[#out + 1] = { key = c.set.key, name = ns.Cards.Title({ set = c.set, person = ns.People.Of(c.set) }) }
+		end
 	end
 	return out
 end

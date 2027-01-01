@@ -26,9 +26,13 @@ Cards.SORTS = { "cost", "edition", "name" }
 local SORT_TEXT = { cost = "Cost", edition = "Edition", name = "Name" }
 local EDITION_RANK = { Masterwork = 1, Gold = 2, Silver = 3, Bronze = 4 }
 
--- WHAT: The name a card goes by: its person's role (an opponent's name on a character card), or the set's name without one.
-local function Title(card) return card.person and card.person.role or card.set.name end
-Cards.Title = Title -- WHAT: Shared with the match page, whose log names cards.
+-- WHAT: The name a card goes by: the role of the set's own person (an opponent's name on a character card), else the set's name.
+-- WHY:  A shared person is on many cards (#55); by role they would all have the same name.
+local function Title(card)
+	local p = card.person
+	return p and not p.shared and p.role or card.set.name
+end
+Cards.Title = Title -- WHAT: Shared with the match page, whose log names cards, and the toast.
 
 -- WHAT: What orders equal cards: a set's level and name. WHY: A character card has no set; level 0 puts it before them.
 local function Level(card) return card.set and ns.Album.SetLevel(card.set) or 0 end
@@ -76,7 +80,7 @@ function Cards.Of(s, edition, grade)
 end
 
 -- WHAT: The cards the sets give, cheapest first: a list of { set, person, edition, grade, key, cost, sides, up, trait } (the
---       last five from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set nobody is written for.
+--       last five from CardRules.Of). `gradeOf` gives a set's grade summary. `person` is nil for a set without an armour type.
 -- WHY:  Worked out on every showing and never saved, so the cards always match the finished sets and their editions.
 function Cards.List(sets, gradeOf)
 	local out = {}
@@ -170,10 +174,10 @@ end
 -- WHAT: What an edition adds, as printed on the card.
 local ADDS = { [0] = "adds nothing", "+1 on one side", "+1 on two sides", [4] = "+1 on every side" }
 
--- WHAT: A card's texts: title, the set's name with armour type and level, the armour rule's name and text, the edition
+-- WHAT: A card's texts: title, the set's name (or the shared person's role) with armour type and level, the armour rule's name and text, the edition
 --       with its grade (an opponent's card has none) and what it adds, the line.
 --       A character card has its ability in place of the armour rule and says where its owner lives.
--- WHY:  A set without a person shows its own name as the title, so the card still says what it is.
+-- WHY:  A set without a person of its own has its name as the title, so the card still says what it is.
 function Cards.Texts(card)
 	local s, p = card.set, card.person
 	if card.char then
@@ -183,7 +187,8 @@ function Cards.Texts(card)
 	local a = ns.Album.Card(s)
 	return {
 		title = Title(card),
-		set = (p and s.name .. DOT or "") .. a.armor .. DOT .. a.level,
+		-- WHAT: The set's name, or a shared person's role when the name is the title already.
+		set = (p and (p.shared and p.role or s.name) .. DOT or "") .. a.armor .. DOT .. a.level,
 		rule = card.trait and card.trait[1] or "No armour rule",
 		ruleText = card.trait and card.trait[2] or "This set has no armour type of its own.",
 		grade = card.edition and (card.edition .. (card.grade and ", grade " .. card.grade or "") .. ": " .. ADDS[ns.CardRules.RAISED[card.edition]]) or "Not graded yet",

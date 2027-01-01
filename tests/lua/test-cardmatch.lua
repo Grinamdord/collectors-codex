@@ -300,11 +300,11 @@ m.hands[2][1] = Card(1); M.Place(m, 2, 1, 9)
 m.hands[1][1] = Card(5); local again = M.Place(m, 1, 1, 3)
 check("Gets Back Up: holds the first flip, not the second", #e.held == 1 and #e.flips == 0 and #again.flips == 1 and Owners(m, 2) == "1")
 
--- WHAT: The opponent's cards: painted people of his type, in Bronze, finished or not.
+-- WHAT: The opponent's cards: every set of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end
-local sets = { Set("stem:Flax:1:5", "Flax", 1, 5, 0), Set("stem:Nobody:1:5", "Nobody", 1, 5, 5), Set("stem:Rough Leather:2:10", "Rough Leather", 2, 5, 5) }
+local sets = { Set("stem:Flax:1:5", "Flax", 1, 5, 0), Set("stem:Small:1:5", "Small", 1, 4, 4), Set("stem:Other:1:5", "Other", 1, 5, 5), Set("stem:Rough Leather:2:10", "Rough Leather", 2, 5, 5) }
 local theirs = O.Cards(sets, O.Find("pestle"))
-check("his cards: his armour type, with a person, not collected by the player", #theirs == 1 and theirs[1].set == sets[1] and theirs[1].edition == "Bronze" and not ns.People.GivesCard(sets[1]))
+check("his cards: his armour type, five or more items, each with a person, collected or not", #theirs == 2 and theirs[2].person.shared and theirs[1].set == sets[1] and theirs[1].edition == "Bronze" and not ns.People.GivesCard(sets[1]))
 
 -- WHAT: Whole matches, computer against computer, ten in each zone, with sudden death when it comes to that.
 local clean, wins, replays = true, { [0] = 0, 0, 0 }, 0

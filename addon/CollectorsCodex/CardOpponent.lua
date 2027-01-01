@@ -38,14 +38,15 @@ function Opponent.Zone(foe)
 	for _, z in ipairs(ns.CardMatch.ZONES) do if z.name == (foe.board or foe.zone) then return z end end
 end
 
--- WHAT: The cards an opponent may use: every set of its armour type that has a person, in Bronze, collected or not.
+-- WHAT: The cards an opponent may use: every set of its armour type, in Bronze, collected or not.
 -- WHY:  The opponent needs cards the player may not have. They are made for the match only, so they never become the
---       player's. Sets without a person would be cards without a painting.
+--       player's.
 function Opponent.Cards(sets, foe)
 	local out = {}
 	for _, s in ipairs(sets) do
-		local person = ns.People.Of(s)
-		if person and s.armor == foe.armor and #s.pieces >= ns.People.MIN_ITEMS then
+		-- WHAT: The person is looked up last. WHY: It takes a hash, and most sets are of another armour type.
+		local person = s.armor == foe.armor and #s.pieces >= ns.People.MIN_ITEMS and ns.People.Of(s)
+		if person then
 			local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, "Bronze")
 			card.set, card.person, card.edition = s, person, "Bronze"
 			out[#out + 1] = card

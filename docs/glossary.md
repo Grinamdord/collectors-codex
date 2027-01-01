@@ -138,7 +138,7 @@ What follows a match that ends 5-5: the board is cleared and both sides play aga
 
 ## Person
 
-Who a set card shows: a role ("The Pig Herder"), a short line and a painting. A person belongs to one set and never has a personal name. See also: Set card.
+Who a set card shows: a role ("The Pig Herder"), a short line and a painting. Never a personal name. Some sets have a person of their own, whose role is the card's title. All other sets get a **shared person** for their armour type and level, and their card's title is the set's name. See also: Set card.
 
 ---
 

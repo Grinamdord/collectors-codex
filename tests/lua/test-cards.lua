@@ -23,7 +23,8 @@ local flax = Set("stem:Flax:1:5", "Flax", 5, 5, 5, 1)
 local four = Set("stem:Copper Chain:3:10", "Copper Chain", 4, 4, 10, 3)
 local almost = Set("stem:Knitted:1:10", "Knitted", 6, 5, 10, 1)
 local ranger = Set("stem:Tanned Leather:2:17", "Tanned Leather", 6, 6, 17, 2)
-local new = Set("stem:Someday:4:40", "Someday", 8, 8, 40, 4)
+-- WHAT: A set without an armour type. WHY: The only kind that still has no person.
+local new = Set("stem:Someday::40", "Someday", 8, 8, 40, nil)
 local sets = { new, ranger, almost, four, flax }
 
 local db, cat, why = { sets = { minPieces = 3 } }, nil, nil
@@ -62,18 +63,49 @@ for key, p in pairs(P.LIST) do
 end
 check("25 people, each complete and with a painting of its own", n == 25 and whole, n)
 
+-- WHAT: The shared people (#55): every field, no painting or role twice, in order, and who a set gets.
+local bad, roles, last = {}, {}, 0
+for _, p in pairs(P.LIST) do roles[p.role] = true end
+for i, p in ipairs(P.SHARED) do
+	local place = (tonumber(p.armor) or 0) * 10 + (tonumber(p.group) or 0)
+	if not (ns.SetCatalogue.ARMOR[p.armor] and p.group and p.group >= 1 and p.group <= 6 and p.shared and type(p.role) == "string" and #p.role >= 5
+		and type(p.line) == "string" and #p.line >= 5 and type(p.art) == "string" and p.art:match("^[%w%-]+$")) or art[p.art] or roles[p.role] or place < last then bad[#bad + 1] = tostring(p.role or i) end
+	art[p.art or ""], roles[p.role or ""], last = true, true, place
+end
+check("30 shared people, each complete, low to high, with a role and painting of its own", #P.SHARED == 30 and #bad == 0, table.concat(bad, ", "))
+local function Who(armor, level, name) return P.Of(Set("stem:" .. (name or "Other") .. ":" .. armor .. ":" .. level, "Other", 5, 0, level, armor)) end
+local wrong, seen, kinds = {}, {}, 0
+for armor = 1, 4 do for group = armor == 4 and 4 or 1, 6 do for i = 1, 40 do
+	local p = Who(armor, group * 10 - i % 10, "Set " .. i)
+	if not p or p.armor ~= armor or p.group ~= group then wrong[#wrong + 1] = armor .. "/" .. group end
+	if p and not seen[p] then seen[p] = true; kinds = kinds + 1 end
+end end end
+check("a set gets someone of its armour type and levels, and everybody is used", #wrong == 0 and kinds == 30, kinds .. " " .. table.concat(wrong, ", "))
+check("the choice is fixed: these sets keep these people", Who(1, 55, "Alpha").role == "The Shadow Oracle" and Who(1, 55, "Beta").role == "The Frost Magistrate"
+	and Who(1, 55, "Gamma").role == "The Star Thief" and Who(1, 55, "Delta").role == "The Shadow Oracle")
+check("no one at those levels: the nearest", Who(4, 5).role == "The Siege Smith" and Who(4, 30).role == "The Siege Smith" and Who(1, 75).group == 6)
+check("a set's own person comes before a shared one", P.Of(flax).shared == nil and P.Of(new) == nil)
+local keep = P.SHARED
+P.SHARED = { { armor = 1, group = 2, role = "low" }, { armor = 1, group = 4, role = "high" } }
+check("two groups equally near: the lower one", Who(1, 25).role == "low" and Who(1, 31).role == "high")
+P.SHARED = keep
+
 -- WHAT: Pictures and texts.
 local a = C.Art(list[2])
 check("the body follows the armour type, the metal the edition", a.body:match("body%-leather%.jpg$") and a.badge:match("badge%-leather%.png$")
 	and a.frame:match("frame%-gold%.png$") and a.tile:match("tile%-gold%.png$") and a.painting:match("tanned%-leather%.jpg$"), a.body .. a.frame)
 a = C.Art(list[3])
-check("no person: no painting, still a frame", a.painting == nil and a.frame:match("frame%-bronze%.png$") and a.body:match("body%-plate%.jpg$"), a.body)
+check("no person: no painting, still a frame", a.painting == nil and a.frame:match("frame%-bronze%.png$") and a.body:match("body%-any%.jpg$"), a.body)
 check("no armour type of its own: the neutral body", C.Art({ set = { pieces = {} }, key = "x" }).body:match("body%-any%.jpg$") ~= nil)
 local t = C.Texts(list[2])
 check("texts: role, set, grade, items, line", t.title == "The Young Ranger" and t.set:match("^Tanned Leather.*Leather.*Level 17$")
 	and t.grade == "Gold, grade 80: +1 on two sides" and t.rule == "Cunning" and t.ruleText:match("equal numbers") and t.line:match("They were mine"), t.set .. t.grade)
 t = C.Texts(list[3])
-check("texts without a person: the set's own name, not graded", t.title == "Someday" and t.grade == "Not graded yet" and t.set:match("^Plate"), t.title .. t.grade)
+check("texts without a person: the set's own name, not graded", t.title == "Someday" and t.grade == "Not graded yet" and t.set:match("Level 40$"), t.title .. t.grade)
+local shared = C.Of(Set("stem:Other:4:40", "Other", 5, 5, 40, 4))
+t = C.Texts(shared)
+check("a shared person: the set's name is the title, the role stands below it", t.title == "Other" and t.set:match("^The Siege Smith.*Plate.*Level 40$") and t.line == "This is the small one."
+	and C.Art(shared).painting:match("siege%-smith%.jpg$"), t.title .. " " .. t.set)
 check("a set without an armour type says it has no rule", C.Texts({ set = Set("x", "Rings", 5, 5, 5, nil) }).rule == "No armour rule")
 local function S(n, all, won) local l = {}; for i = 1, all do l[i] = {} end; for i = 1, won or 0 do l[all + i] = { char = "c" .. i } end return C.Summary(n, l) end
 check("summary: none, one, more, filtered", S(0, 0) == "" and S(1, 1):match("^1 card from") and S(3, 3):match("^3 cards from")
@@ -87,8 +119,8 @@ check("by cost: cheapest first", Order(C.Sort(list, "cost")) == "Flax, Tanned Le
 check("by edition: best first, not graded last", Order(C.Sort(list, "edition")) == "Tanned Leather, Flax, Someday", Order(list))
 check("by name: the name on the card", Order(C.Sort(list, "name")) == "Someday, Flax, Tanned Leather", Order(list))
 check("one armour type only", Order(C.Filter(list, "Leather")) == "Tanned Leather" and #C.Filter(list, "Mail") == 0 and #C.Filter(list, "all") == 3)
-check("other: sets without an armour type", #C.Filter({ { set = { } }, list[1] }, "other") == 1)
-check("other: also character cards, which come first of their cost", #C.Filter({ { char = "x" }, list[1] }, "other") == 1 and C.Sort({ list[2], { char = "x", key = "npc:x", cost = list[2].cost, person = { role = "X" } } }, "cost")[1].char == "x")
+check("other: sets without an armour type", #C.Filter({ { set = { } }, list[2] }, "other") == 1)
+check("other: also character cards, which come first of their cost", #C.Filter({ { char = "x" }, list[2] }, "other") == 1 and C.Sort({ list[2], { char = "x", key = "npc:x", cost = list[2].cost, person = { role = "X" } } }, "cost")[1].char == "x")
 
 -- WHAT: The sets closest to a card (#56).
 do
@@ -130,7 +162,7 @@ end
 check("cost and four numbers on the whole card, two marked for Gold", cost == 2 and f.tiles[2].cost.text == 2 and green == 2 and sum == 18, green .. " " .. sum)
 check("the card pointed at stays after a redraw", f.whole.title.text == "The Young Ranger")
 f.tiles[3].scripts.OnEnter(f.tiles[3])
-check("a set nobody is painted for: its item's icon, no painting", f.whole.icon.shown and not f.whole.painting.shown and f.whole.icon.texture == "icon4001", f.whole.icon.texture)
+check("a set without a person: its item's icon, no painting", f.whole.icon.shown and not f.whole.painting.shown and f.whole.icon.texture == "icon4001", f.whole.icon.texture)
 f.tiles[2].scripts.OnClick(f.tiles[2])
 check("a click opens the set's page", shown == ranger.key, shown)
 grades[ranger.key] = { grade = 97, edition = "Masterwork" }

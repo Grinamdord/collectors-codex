@@ -10,7 +10,7 @@ end
 local M, O, R = ns.CardMatch, ns.CardOpponent, math.random
 
 -- WHAT: Every opponent in the game, then trial ones that exist only here. WHY: The trial ones show what hard play and each
---       armour type are worth before #62 and #65 add opponents. No plate: no painted set is plate yet (#55).
+--       armour type are worth. No plate: its cheapest set costs 4 points, so five of them don't fit any budget yet.
 local foes = {}
 for _, foe in ipairs(O.LIST) do foes[#foes + 1] = foe end
 for armor, name in ipairs({ "cloth", "leather", "mail" }) do
@@ -18,7 +18,7 @@ for armor, name in ipairs({ "cloth", "leather", "mail" }) do
 end
 
 -- WHAT: The players: the highest set level and how many hands they choose from, whether every second card is Silver, and
---       whether they look at replies. WHY: A new player, one with all painted sets, and the same one playing well.
+--       whether they look at replies. WHY: A new player, one with all sets that have a person of their own, and the same one playing well.
 local PLAYERS = {
 	{ name = "new player", level = 10, tries = 1 },
 	{ name = "counts flips", level = 60, tries = 40, silver = true },
@@ -51,17 +51,32 @@ for i, key in ipairs(keys) do
 	end
 end
 
+-- WHAT: The sets with a shared person, which opponents may use too: how many there are per armour type and ten levels, as
+--       counted in the owner's game data on 2026-12-31, with made-up names, spread over the ten levels.
+-- WHY:  #55: an opponent's hand comes from all sets, not only the 25 with a person of their own. The player's cards stay
+--       those 25, which are sets a real player has finished. A card's numbers need only a key and a level.
+for armor, counts in ipairs({ { 24, 21, 17, 28, 16, 55 }, { 24, 25, 17, 18, 20, 51 }, { 21, 14, 20, 20, 19, 48 }, { 0, 0, 0, 11, 21, 48 } }) do
+	for group, n in ipairs(counts) do for i = 1, n do
+		local level = group * 10 - i % 10
+		local s = { key = "stem:Made up " .. i .. ":" .. armor .. ":" .. level, name = "Made up", armor = armor, total = 5, collected = 0, minLevel = level, maxLevel = level, pieces = {} }
+		for p = 1, 5 do s.pieces[p] = { id = p, rl = level } end
+		sets[#sets + 1] = s
+	end end
+end
+
 -- WHAT: Nearly no luck for the player who counts flips. WHY: An easy opponent's luck makes him miss things; the player's
 --       only has to choose between equal moves.
 local function Steady() return R() * 0.02 end
 
+-- WHAT: The opponent's cards, made once. WHY: Making them anew for each match took longer than playing it.
+local theirs = O.Cards(sets, foe)
 local won = { [0] = 0, 0, 0 }
 for g = 1, tonumber(matches) do
 	-- WHAT: An opponent's own zone; trial ones have none, so the zones take turns, and so does the first side.
 	-- WHY:  So that few matches still cover all of them evenly.
 	local zone = O.Zone(foe) or M.ZONES[(g - 1) % #M.ZONES + 1]
 	local first = math.floor((g - 1) / #M.ZONES) % 2 + 1
-	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(O.Cards(sets, foe), foe.budget, foe.tries, R, nil, O.Own(foe)), M.Tiles(zone.armor, R), first, zone)
+	local m = M.New(O.Hand(mine, O.BUDGET, player.tries, R, zone), O.Hand(theirs, foe.budget, foe.tries, R, nil, O.Own(foe)), M.Tiles(zone.armor, R), first, zone)
 	while not m.over do
 		if m.tie then M.Replay(m)
 		elseif m.turn == 1 then M.Place(m, 1, O.Move(m, 1, player.hard and R or Steady, player.hard))

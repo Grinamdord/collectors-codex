@@ -142,7 +142,7 @@ check("preview: two unfinished sets fit without a more line", panel.height == 30
 -- WHAT: The card a finished set gives (#56). `big` makes a set with items enough for a card.
 T.Close()
 local on = true
-ns.Cards = { MessagesOn = function() return on end }
+ns.Cards = { MessagesOn = function() return on end, Title = function(c) return c.person and c.person.role or c.set.name end }
 ns.People = { MIN_ITEMS = 5, Of = function(s) if s.key == "pig" then return { role = "The Pig Herder" } end end }
 local function big(key, name, have) local s = set(key, name, 5, have); s.pieces = { 1, 2, 3, 4, 5 }; return s end
 local pig, odd, small = big("pig", "Dirty Leather", 4), big("odd", "Oddments", 4), set("small", "Small", 4, 3)
