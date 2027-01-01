@@ -1,6 +1,6 @@
 # Issue #0070: [P2] The win-rate measurement lets the player start every match — win-rates.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 018
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/70
@@ -15,16 +15,19 @@ Switch the starting side every match, `first = (g - 1) % 2 + 1`. Give each job a
 Opponents' strength is chosen by these numbers. A short comparison of six opponents showed no clear difference (the player won 17 of 116 matches when starting and 15 of 124 when not), so no opponent is known to need a change, but the earlier rates are only rough.
 
 ## Checklist
-- [ ] Alternate the starting side by match, whatever the number of zones
-- [ ] Spread the zones over the jobs for opponents without a zone of their own
-- [ ] Correct the comments in both files
-- [ ] Check that both sides start equally often in a job
-- [ ] Measure the opponents again and report any that no longer fit their level group
-- [ ] Run this project's lint and test commands (per CLAUDE.md's Operational Commands section) after changes
-- [ ] Verify no regressions
+- [x] Alternate the starting side by match, whatever the number of zones
+- [x] Spread the zones over the jobs for opponents without a zone of their own
+- [x] Correct the comments in both files
+- [x] Check that both sides start equally often in a job
+- [x] Measure the opponents again and report any that no longer fit their level group
+- [x] Run this project's lint and test commands (per CLAUDE.md's Operational Commands section) after changes
+- [x] Verify no regressions
 
 ## Parallelization
 None — every substantive checklist item touches an overlapping file, or there is only one. Work this issue sequentially.
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-31 — Closed
+All 34 opponents measured again (36 to 60 matches each); the rates are in the GitHub issue. None was changed. Watch Bolvar (5 wins in 48) and Jaina (12 in 48).
