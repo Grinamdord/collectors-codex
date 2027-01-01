@@ -15,7 +15,7 @@ It started big on purpose: the first version has all of it, to be cut back once 
 ## Current State
 
 <!-- SUMMARY:current-state:START -->
-The Codex runs on both WoW: Forever and Retail (version 0.5.1), with the same pages in each, apart
+The Codex runs on both WoW: Forever and Retail (version 0.5.2), with the same pages in each, apart
 from the card game, which is for Forever only. It has been tested in
 game by one person; the parts that need a second Codex user have so far been tested only with simulated players. A few Retail
 details are also still to be seen in game, listed under What's in Progress.

@@ -42,6 +42,7 @@ The window opens on your card: a rank and title earned from your collection, you
 - **Your collection decides how a card plays**: the set's level sets its strength and cost, the armour type gives it a rule (Cloth, for example, flips in a chain), and a better grade makes it stronger at no extra cost.
 - **Opponents are NPCs out in the world.** Target one and ask for a game. Some play, some know who does, and the famous ones want to see you win first. Once found, you can play them again from anywhere.
 - **Beat an opponent and you win their own character card**, with a special ability. Some enemies drop theirs when you defeat them. There are 52 to win, for levels 1 to 60, and both the Alliance and the Horde can meet plenty of them.
+- **Practice anywhere.** With five cards of your own you can play a practice match wherever you are, without a target. It gives no card and isn't counted.
 - Only finishing sets gives set cards. Nothing is bought, and losing a match never costs you a card.
 
 ### Here and the Roster

@@ -22,7 +22,7 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, s) printed[#printed + 1] = s end
 local ns = {}
 assert(loadfile(ADDON_FILE))("CollectorsCodex", ns)
 
-check("version set", ns.VERSION == "0.5.1")
+check("version set", ns.VERSION == "0.5.2")
 check("/codex registered", SLASH_COLLECTORSCODEX1 == "/codex" and type(SlashCmdList.COLLECTORSCODEX) == "function")
 check("compartment hooks exist", type(CollectorsCodex_OnCompartmentClick) == "function"
 	and type(CollectorsCodex_OnCompartmentEnter) == "function" and type(CollectorsCodex_OnCompartmentLeave) == "function")
@@ -33,7 +33,7 @@ handler(frame, "ADDON_LOADED", "SomeOtherAddon")
 check("other addon's load ignored", CollectorsCodexDB == nil)
 handler(frame, "ADDON_LOADED", "CollectorsCodex")
 check("saved data created", type(CollectorsCodexDB) == "table" and CollectorsCodexDB.created == 5000
-	and CollectorsCodexDB.version == "0.5.1")
+	and CollectorsCodexDB.version == "0.5.2")
 check("stops listening after its load", registered.ADDON_LOADED == nil)
 
 -- WHAT: After a /reload the game hands back the saved table; nothing in it is reset.
@@ -41,7 +41,7 @@ CollectorsCodexDB = { created = 1234, window = { page = "roster" }, version = "0
 now = 9999
 local db = ns.InitDB()
 check("existing data kept across reload", db.created == 1234 and db.window.page == "roster" and db.other.kept == true)
-check("version updated", db.version == "0.5.1")
+check("version updated", db.version == "0.5.2")
 
 -- WHAT: The command opens the window through Window.lua's function, or explains if that file is missing.
 local toggled = 0
