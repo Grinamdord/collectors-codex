@@ -15,7 +15,7 @@ It started big on purpose: the first version has all of it, to be cut back once 
 ## Current State
 
 <!-- SUMMARY:current-state:START -->
-The Codex runs on both WoW: Forever and Retail (version 0.5.0), with the same pages in each, apart
+The Codex runs on both WoW: Forever and Retail (version 0.5.1), with the same pages in each, apart
 from the card game, which is for Forever only. It has been tested in
 game by one person; the parts that need a second Codex user have so far been tested only with simulated players. A few Retail
 details are also still to be seen in game, listed under What's in Progress.
@@ -53,7 +53,8 @@ realms, names show their realm, and each realm group keeps its own records, seas
 - post a one-hour hunt notice on the noticeboard;
 - compete in monthly seasons whose winners, Masterwork finds and record holders go into the Hall of Fame.
 
-**The card game (Forever only).** Every finished set of five or more items gives a card with a painted person. On the Cards
+**The card game (Forever only).** Every finished set of five or more items gives a card with a painted person, shown in a window of
+its own the moment you finish the set. On the Cards
 tab you play Card Grid with them, on a 3 by 3 board, against NPCs you find in the world. A set's level, armour type and
 edition decide how strong its card is and how it plays.
 

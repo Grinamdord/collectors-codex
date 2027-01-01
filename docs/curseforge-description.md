@@ -37,7 +37,7 @@ The window opens on your card: a rank and title earned from your collection, you
 
 ### The card game (WoW: Forever only)
 
-- **Every finished set of five or more items gives you a card**, with a painted person and a short line. Sets you finished earlier count too. The **Cards** tab shows them all, and the unfinished sets closest to giving you a card.
+- **Every finished set of five or more items gives you a card**, with a painted person and a short line. The card appears on your screen as soon as you finish the set. Sets you finished earlier count too. The **Cards** tab shows them all, and the unfinished sets closest to giving you a card.
 - **Play Card Grid**: you and your opponent take turns placing five cards on a 3 by 3 board. Each card has a number on every side, and a higher number flips the enemy card it touches. Whoever owns the most cards at the end wins. A rules page explains the rest.
 - **Your collection decides how a card plays**: the set's level sets its strength and cost, the armour type gives it a rule (Cloth, for example, flips in a chain), and a better grade makes it stronger at no extra cost.
 - **Opponents are NPCs out in the world.** Target one and ask for a game. Some play, some know who does, and the famous ones want to see you win first. Once found, you can play them again from anywhere.
