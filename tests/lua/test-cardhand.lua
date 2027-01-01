@@ -121,6 +121,12 @@ local Z = {}; for _, z in ipairs(M.ZONES) do Z[z.name] = z end
 local function Lows(z) local n = 0; for _ = 1, 40 do for _, c in ipairs(ns.CardOpponent.Hand(list, 15, 40, math.random, z)) do if c.cost <= 2 then n = n + 1 end end end return n end
 local west, plain = Lows(Z.Westfall), Lows(nil)
 check("the suggestion suits the zone: more low cards in Westfall", west > plain, west .. " against " .. plain)
+-- WHAT: Seven cards of which one costs 4. Its numbers add up to 2 less, so only Tanaris, +1 on every side for a cost of 4 or
+--       more, makes the hand with it the better one. WHY: With the cards above, dear ones fill the hand in any zone.
+local seven = {}
+for i, cost in ipairs({ 3, 3, 3, 3, 3, 2, 4 }) do seven[i] = { key = "k" .. i, cost = cost, sides = { 5, 5, 5, cost == 4 and 3 or 5 } } end
+local function Dear(z) for _, c in ipairs(ns.CardOpponent.Hand(seven, 15, 300, math.random, z)) do if c.cost == 4 then return true end end return false end
+check("and the dear card in Tanaris only", Dear(Z.Tanaris) and not Dear(nil) and not Dear(Z.Westfall))
 
 -- WHAT: Leaving and coming back changes neither zone nor choice.
 local before, first = f.zone.text, f.slots[1].card.set.key
