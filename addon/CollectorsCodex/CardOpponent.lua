@@ -61,7 +61,7 @@ end
 --       isn't in the four numbers, but is worth about one more on every side.
 local function Worth(card, zone)
 	local worth = card.sides[1] + card.sides[2] + card.sides[3] + card.sides[4]
-	if zone and (zone.rule == "low" and card.cost <= 2 or zone.rule == "high" and card.cost >= 4) then worth = worth + 4 end
+	worth = worth + 4 * ns.CardMatch.CostBonus(zone, card)
 	if zone and zone.armor == card.armor then worth = worth + 3 end
 	if card.ability then worth = worth + 4 end
 	return worth

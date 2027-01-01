@@ -370,6 +370,9 @@ m = On(Card(5), {}, { [1] = CLOTH, [2] = PLATE }); m.zone = Z["Desolace"]
 check("Desolace: marked tiles count double, but not for character cards", M.Plus(m, Card(4, CLOTH), 1, 1) == 2 and M.Plus(m, Card(4, CLOTH), 2, 1) == -2 and M.Plus(m, Card(4, CLOTH), 5, 1) == 0 and M.Plus(m, With("curse"), 1, 1) == 0 and M.MarkWorth(m) == 2
 	and M.Reasons(m, Card(4, CLOTH), 1, 1)[1] == "+2 for the Cloth tile" and M.Reasons(m, Card(4, CLOTH), 2, 1)[1] == "-2 for the Plate tile", M.Reasons(m, Card(4, CLOTH), 1, 1)[1])
 local function Cost(cost, n) local x = Card(n); x.cost = cost; return x end
+-- WHAT: The bonus for a card's cost at each cost from 1 to 6, as one text.
+local function Bonus(zone) local out = ""; for cost = 1, 6 do out = out .. M.CostBonus(zone, { cost = cost }) end return out end
+check("the cost bonus: low, high, another rule, no zone", Bonus(Z["Westfall"]) == "110000" and Bonus(Z["Tanaris"]) == "000111" and Bonus(Z["The Barrens"]) == "000000" and Bonus(nil) == "000000")
 m.zone, m.tiles = Z["Tanaris"], {}
 check("Tanaris: cards of cost 4 or more get +1", M.Plus(m, Cost(4, 4), 5, 1) == 1 and M.Plus(m, Cost(3, 4), 5, 1) == 0 and M.Reasons(m, Cost(5, 4), 5, 1)[1] == "+1 for its high cost" and M.MarkWorth(m) == 1)
 check("the other new zones play like older ones", Z["Dustwallow Marsh"].rule == "equal" and Z["Feralas"].rule == "chain" and Z["The Hinterlands"].rule == "edge")

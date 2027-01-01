@@ -143,6 +143,14 @@ function Match.TileBonus(m, tile)
 	return 0
 end
 
+-- WHAT: What `zone` adds to every side of `card` for its cost: 1 for a low cost (1 or 2) or a high one (4 or more) where that
+--       is the rule, else 0. No zone: 0.
+-- WHY:  The match counts it and a suggested hand is chosen by it (CardOpponent.lua), so both must use the same rule (#73).
+function Match.CostBonus(zone, card)
+	local rule = zone and zone.rule
+	return (rule == "low" and card.cost <= 2 or rule == "high" and card.cost >= 4) and 1 or 0
+end
+
 -- WHAT: How many cards lie on the board, and how many of them `side` owns. WHY: Not `placed`, which counts a card only after its flips.
 local function Count(m, side)
 	local n, own = 0, 0
@@ -296,9 +304,8 @@ function Match.Effects(m, card, tile, side, parts)
 			end
 		end
 	end
-	local zoned = Match.TileBonus(m, tile)
+	local zoned = Match.TileBonus(m, tile) + Match.CostBonus(m.zone, card)
 	if turned and m.zone and m.zone.rule == "risen" then zoned = zoned + 1 end
-	if m.zone and (m.zone.rule == "low" and card.cost <= 2 or m.zone.rule == "high" and card.cost >= 4) then zoned = zoned + 1 end
 	return fromTile, linked, zoned, lit, own, lowered
 end
 
