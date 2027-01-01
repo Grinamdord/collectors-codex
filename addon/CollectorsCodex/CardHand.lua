@@ -219,6 +219,9 @@ end
 -- WHY:  /codex ask is typed with the window closed.
 function Hand.Open(who)
 	foe = who
+	-- WHAT: Practice always gets a new zone and tiles. WHY: With nothing to win, looking for better tiles gains nothing, and the
+	--       board must be that of the zone the player is in now.
+	if who.practice then setups[who.id] = nil end
 	ns.OpenPage("hand")
 end
 

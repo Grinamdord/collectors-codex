@@ -307,6 +307,57 @@ db.setCards.found, db.setCards.hints = { nobody = true }, { [1] = true, [253] = 
 ns.ShowPage("cards")
 check("unknown ones show nothing", panel.found.empty.shown and panel.hints.empty.shown)
 
+-- WHAT: A practice match: no target, the player's own zone, and nothing kept of it whoever wins.
+-- WHY:  The owner's rule: a way to play anywhere that never gives a card.
+local here = "Duskwood"
+function GetRealZoneText() return here end
+target = nil
+if ns.CardTable.Current() then ns.CardTable.Current().over = 0 end
+db.setCards.found, db.setCards.won, db.setCards.results, db.setCards.match = nil, nil, nil, nil
+ns.ShowPage("cards")
+check("with nobody found the practice button is there", panel.found.empty.shown and not panel.practice.disabled)
+panel.practice.scripts.OnClick(panel.practice)
+check("it opens the hand page on the board of the zone the player is in", shown == "hand" and frames.hand.foe.text == "Against Practice partner" and frames.hand.zone.text == "Duskwood" and frames.hand.record.text:match("^Practice"), frames.hand.zone.text)
+here = "Westfall"
+ns.CardNpcs.Practice()
+check("in another zone it is that one's board", frames.hand.zone.text == "Westfall", frames.hand.zone.text)
+for _, z in ipairs({ "Stormwind City", HIDDEN }) do
+	here = z
+	ns.CardNpcs.Practice()
+	check("a zone without a board, or a hidden one, gets some board", shown == "hand" and #frames.hand.zone.text > 3, frames.hand.zone.text)
+end
+here = "Duskwood"
+combat, shown, printed = true, "cards", {}
+ns.CardNpcs.Practice()
+check("not in a fight", shown == "cards" and printed[1]:match("^you're in a fight"), printed[1])
+combat = false
+for winner = 1, 2 do
+	ns.CardNpcs.Practice()
+	frames.hand.suggest.scripts.OnClick(frames.hand.suggest); frames.hand.play.scripts.OnClick(frames.hand.play)
+	local m = ns.CardTable.Current()
+	check("the match starts, their hand costs no more than the player's", shown == "match" and not m.over and m.cost[2] <= m.cost[1], m.cost[2] .. " to " .. m.cost[1])
+	check("it is saved like any match", db.setCards.match and db.setCards.match.foe == "practice")
+	-- WHAT: Ends it by giving up; for a win the other side gives up. WHY: The page's own button, so the real end of a match runs.
+	local giveUp = ns.CardMatch.GiveUp
+	ns.CardMatch.GiveUp = function(x) giveUp(x, 3 - winner) end
+	frames.match.giveUp.scripts.OnClick(frames.match.giveUp); frames.match.giveUp.scripts.OnClick(frames.match.giveUp)
+	ns.CardMatch.GiveUp = giveUp
+	check("side " .. winner .. " wins: no card, no result, no opponent", m.over == winner and not m.prize and Count(db.setCards.won) == 0 and Count(db.setCards.results) == 0 and Count(db.setCards.found) == 0 and db.setCards.match == nil)
+	check("and no famous one plays because of it", Refuses("topper") ~= nil)
+end
+frames.match.again.scripts.OnClick(frames.match.again)
+check("Play again leads to more practice", shown == "hand" and frames.hand.foe.text == "Against Practice partner")
+frames.hand.suggest.scripts.OnClick(frames.hand.suggest); frames.hand.play.scripts.OnClick(frames.hand.play)
+Load(); ns.OpenPage("match")
+check("a practice match comes back after a reload", ns.CardTable.Current() and ns.CardTable.Current().zone.name == "Duskwood")
+frames.match.giveUp.scripts.OnClick(frames.match.giveUp); frames.match.giveUp.scripts.OnClick(frames.match.giveUp)
+frames.match.again.scripts.OnClick(frames.match.again)
+check("and can be followed by another", shown == "hand" and frames.hand.zone.text == "Duskwood")
+for i = 1, 3 do sets[i].collected = 4 end
+shown = "cards"; ns.OpenPage("cards"); ns.Cards.View(true); panel = frames.cards.npcs
+check("with too few cards it is grey, and the view says why", panel.practice.disabled and panel.answer.text:match("more cards? to play"), panel.answer.text)
+for i = 1, 3 do sets[i].collected = 5 end
+
 -- WHAT: On Retail the file adds nothing. /codex ask itself is in test-core.lua.
 local retail = Test.Namespace { RegisterPage = function() end }
 retail.Game.IsRetail = function() return true end

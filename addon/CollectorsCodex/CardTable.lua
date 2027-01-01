@@ -64,6 +64,7 @@ end
 
 -- WHAT: "3 won, 1 lost" against `foe`. WHY: PRD story 49: see who is still to be beaten.
 function Table.RecordText(foe)
+	if foe.practice then return "Practice: nothing is counted" end
 	local r = Record(foe)
 	return r.won .. " won, " .. r.lost .. " lost"
 end
@@ -89,6 +90,8 @@ local function Keep()
 	s.match = nil
 	if match.counted then return end
 	match.counted = true
+	-- WHAT: A practice match leaves nothing behind. WHY: It may never give a card or count as a win that opens a famous opponent.
+	if foe.practice then return end
 	local r, k = Record(foe), match.over == 1 and "won" or match.over == 2 and "lost"
 	if k then r[k] = r[k] + 1 end
 	-- WHAT: Lets go of the tile pointed at. WHY: Draw shows the prize only then, and the mouse may rest on the board.
@@ -133,7 +136,8 @@ function Table.Start(mine, setup)
 	-- WHAT: No new match over one in progress. WHY: It would be a way out of losing.
 	local going = Table.Current()
 	if going and not going.over then return nil, "You have a match in progress. Continue it from the Cards tab." end
-	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget, setup.foe.tries, math.random, nil, O.Own(setup.foe))
+	-- WHAT: A practice partner's hand may cost what the player's does. WHY: So practice is as fair with five cheap cards as with a full 15 points.
+	local theirs = O.Hand(O.Cards(sets, setup.foe), setup.foe.budget or ns.CardMatch.HandCost(mine), setup.foe.tries, math.random, nil, O.Own(setup.foe))
 	if not theirs then return nil, setup.foe.name .. " has no cards: scan your items with Global Alt Helper" end
 	foe, picked, over, thinking = setup.foe, nil, nil, nil
 	match = ns.CardMatch.New(mine, theirs, setup.tiles, math.random(2), setup.zone)
@@ -149,7 +153,7 @@ end
 
 -- WHAT: What the page says about the match: whose turn, or the result.
 function Table.Status()
-	if asking then return "Giving up counts as a loss" end
+	if asking then return foe.practice and "Giving up ends the practice" or "Giving up counts as a loss" end
 	if match.gaveUp then return "You gave up" end
 	if match.tie then return "5-5! Play on with the cards you own now" end
 	if match.cheap then return match.over == 1 and "You win: still 5-5, and your hand cost less" or "You lose: still 5-5, and their hand cost less" end
@@ -318,7 +322,7 @@ end
 local LOG_LINES = 3
 function Table.LogText()
 	local out, lines = {}, LOG_LINES
-	if match.over then out[1], lines = "Against them: " .. Table.RecordText(foe), LOG_LINES - 1 end
+	if match.over then out[1], lines = (foe.practice and "" or "Against them: ") .. Table.RecordText(foe), LOG_LINES - 1 end
 	for i = #match.log, math.max(1, #match.log - lines + 1), -1 do
 		local e = match.log[i]
 		out[#out + 1] = ns.CardMatch.LogText(e, e.side == 1 and "You" or "They", e.card and ns.Cards.Title(e.card))
@@ -446,7 +450,9 @@ end
 --       match against the same opponent. WHY: Other tiles are marked then, which the player should see before choosing.
 local function Again(frame)
 	if not ns.CardMatch.Replay(match) then
-		if ns.Need(ns.CardHand, "card hand") then ns.CardHand.Open(foe) end
+		-- WHAT: More practice is set up anew. WHY: The player may be in another zone by now, and after a reload no zone is known.
+		if foe.practice then ns.CardNpcs.Practice()
+		elseif ns.Need(ns.CardHand, "card hand") then ns.CardHand.Open(foe) end
 		return
 	end
 	picked, over = nil, nil

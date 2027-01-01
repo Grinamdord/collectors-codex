@@ -75,6 +75,7 @@ A gear in the window's title bar opens the Settings page: the smallest named-set
 - `/codex card First Last` (WoW: Forever) or `/codex card Name-Realm` (Retail): view another Codex user's card.
 - `/codex post <text>` and `/codex unpost`: put up or take down a hunt notice for your zone.
 - `/codex ask` (WoW: Forever): ask the NPC you're targeting for a card game.
+- `/codex practice` (WoW: Forever): play a practice card match anywhere. It gives no card.
 - `/codex records`: how many realm records you hold and know of.
 - `/codex community`: turn the community features on or off.
 - `/codex hidecard`: hide or show your card to other players.

@@ -594,7 +594,7 @@ ns.RegisterSetting({
 --       or shows the card to other players, "/codex card First Last" views another Codex user's card, "/codex records"
 --       says how many realm records are held and known, "/codex today" names today's Commission, the hot zone and
 --       the daily streak, "/codex post <text>" puts up a hunt notice for the zone you're in, "/codex unpost" takes it
---       down, "/codex ask" asks the targeted NPC if they play cards, "/codex testcard" shows a sample of the window of a
+--       down, "/codex ask" asks the targeted NPC if they play cards, "/codex practice" opens a practice card match, "/codex testcard" shows a sample of the window of a
 --       card won from an enemy and "/codex testcard set" that of a finished set's card, "/codex gameinfo" prints and
 --       saves the game report (#39).
 -- WHY:  The agreed way to open the window from chat. The switches are also on the Settings page (PRD-002); each chat
@@ -669,6 +669,10 @@ SlashCmdList["COLLECTORSCODEX"] = function(msg)
 		--       file adds nothing, so a missing one would wrongly ask for a restart.
 		if ns.Game.IsRetail() then ns.Print("the card game is only in WoW: Forever."); return end
 		if Need(ns.CardNpcs, "card opponents") then ns.CardNpcs.Ask() end
+	elseif word == "practice" then
+		-- WHAT: A card match without a target or a reward. WHY: Can be started anywhere, also from a macro.
+		if ns.Game.IsRetail() then ns.Print("the card game is only in WoW: Forever."); return end
+		if Need(ns.CardNpcs, "card opponents") then ns.CardNpcs.Practice() end
 	elseif word == "gameinfo" then
 		-- WHAT: The game report (#39). WHY: Works in both games, so it isn't one of the community words.
 		ns.Game.ShowReport()

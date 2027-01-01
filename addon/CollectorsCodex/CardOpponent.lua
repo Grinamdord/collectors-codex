@@ -14,8 +14,14 @@ Opponent.LIST = {}
 -- WHY:  An enemy can't be played against, but its card can be in a hand or a saved match.
 Opponent.OWNERS = {}
 
--- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id.
+-- WHAT: The partner for practice matches: an easy one with sets of every armour type, no `card` and no `budget` (their hand may
+--       cost what the player's does). CardNpcs.lua sets `zone` before each match.
+-- WHY:  A match anywhere without finding or targeting anybody. Not in LIST, so they are never found, counted or won from.
+Opponent.PRACTICE = { id = "practice", name = "Practice partner", practice = true, tries = 3, hard = false }
+
+-- WHAT: The opponent with that id, or nil. WHY: A saved match names its opponent by id, a practice match too.
 function Opponent.Find(id)
+	if id == Opponent.PRACTICE.id then return Opponent.PRACTICE end
 	for _, foe in ipairs(Opponent.LIST) do if foe.id == id then return foe end end
 end
 
@@ -38,14 +44,14 @@ function Opponent.Zone(foe)
 	for _, z in ipairs(ns.CardMatch.ZONES) do if z.name == (foe.board or foe.zone) then return z end end
 end
 
--- WHAT: The cards an opponent may use: every set of its armour type, in Bronze, collected or not.
+-- WHAT: The cards an opponent may use: every set of its armour type (of any, when it names none), in Bronze, collected or not.
 -- WHY:  The opponent needs cards the player may not have. They are made for the match only, so they never become the
 --       player's.
 function Opponent.Cards(sets, foe)
 	local out = {}
 	for _, s in ipairs(sets) do
 		-- WHAT: The person is looked up last. WHY: It takes a hash, and most sets are of another armour type.
-		local person = s.armor == foe.armor and ns.People.BigEnough(s) and ns.People.Of(s)
+		local person = s.armor and s.armor == (foe.armor or s.armor) and ns.People.BigEnough(s) and ns.People.Of(s)
 		if person then
 			local card = ns.CardRules.Of(s.key, ns.Album.SetLevel(s), s.armor, "Bronze")
 			card.set, card.person, card.edition = s, person, "Bronze"

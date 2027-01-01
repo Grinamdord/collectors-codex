@@ -61,7 +61,7 @@ edition decide how strong its card is and how it plays.
 To find opponents, target an NPC and ask. Some play, some give a hint about who does, and the famous ones want you to win
 against somebody else first. Once found, an opponent can be played again from anywhere. Beating one wins their own character
 card with a special ability, and some enemies drop theirs the first time you defeat them. There are 52 character cards, for
-levels 1 to 60. The paintings are made with AI.
+levels 1 to 60. A practice match can be played anywhere without a target; it gives no card and isn't counted. The paintings are made with AI.
 
 **Settings.** A gear in the window's title bar opens the Settings page, where you can change the smallest named-set
 size, switch the community off, hide your card, hide the minimap button and, on Forever, turn off the card messages. Each change takes effect at once, and the

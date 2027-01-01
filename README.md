@@ -51,6 +51,7 @@ Useful commands:
 | `/codex card First Last` | View another Codex user's card (`/codex card Name-Realm` on Retail). |
 | `/codex post <text>` / `/codex unpost` | Put up or take down a hunt notice for your zone. |
 | `/codex ask` | Ask the NPC you're targeting for a card game (WoW: Forever). |
+| `/codex practice` | Play a practice card match anywhere, with no target and no reward (WoW: Forever). |
 | `/codex records` | How many realm records you hold and know of. |
 | `/codex setsize N` | The fewest pieces a named set needs (2 to 10; default 3). |
 | `/codex community` | Turn the community features on or off. |

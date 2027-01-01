@@ -94,6 +94,12 @@ One game of cards: two hands of five, placed in turns on a 3 by 3 board. Whoever
 
 An NPC who plays card matches. The player finds one by asking them, and can play a found one anywhere. Beating one gives their character card, never a set card. See also: Match, Famous opponent, Hint, Character card.
 
+## Practice match
+
+A match against the practice partner, started anywhere without a target. Their hand costs no more than the player's. It gives no card, isn't counted, and opens no famous opponent. See also: Match, Famous opponent.
+
+---
+
 ## Famous opponent
 
 A well-known NPC who plays card matches only with someone who has already beaten a lesser-known opponent, or defeated an enemy with a card, of the same level group. See also: Opponent.

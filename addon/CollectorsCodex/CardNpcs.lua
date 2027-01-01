@@ -376,6 +376,23 @@ function Npcs.Ask()
 	if ns.CurrentPage() == "cards" then ns.RefreshOpenPage() end
 end
 
+-- WHAT: Opens the hand page for a practice match, without a target, or says why none can be started. It is played on the board
+--       of the zone the player is in, or on any board where the zone has none (a city, a dungeon, another language's names).
+-- WHY:  The owner, 2027-01-01: there must be a way to play in the field without targeting someone, and it gives no card.
+function Npcs.Practice()
+	local why = ns.InCombat() and "you're in a fight. Practice when it's over." or Npcs.CantPlay()
+	if why then
+		Npcs.last = nil -- WHAT: Drops the last answer. WHY: It has nothing to do with this click.
+		ns.Print(why)
+		if ns.CurrentPage() == "cards" then ns.RefreshOpenPage() end
+		return
+	end
+	local partner, zones = ns.CardOpponent.PRACTICE, ns.CardMatch.ZONES
+	partner.zone = Tell(GetRealZoneText)
+	if not ns.CardOpponent.Zone(partner) then partner.zone = zones[math.random(#zones)].name end
+	ns.CardHand.Open(partner)
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- The Opponents view of the Cards tab
 -- ---------------------------------------------------------------------------------------------
@@ -450,7 +467,13 @@ function Npcs.Build(frame)
 	panel:SetPoint("BOTTOMRIGHT", 0, 0)
 	panel.answer = Line(panel, "GameFontHighlight", 0, 32, 780)
 	-- WHAT: The empty texts tell how to go on. WHY: PRD story 40: nothing may tell how many there are or where.
-	panel.found = Column(panel, 0, LEFT_W, "Opponents you have found", "Nobody yet. Some people in the world play cards. Target an NPC and click \"Ask your target\", or type /codex ask.")
+	panel.found = Column(panel, 0, LEFT_W, "Opponents you have found", "Nobody yet. Some people in the world play cards. Target an NPC and click \"Ask your target\", or type /codex ask. Until then, try a practice match.")
+	-- WHAT: The way into a practice match, beside the opponents' heading. WHY: It must be there before anyone is found.
+	panel.practice = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	panel.practice:SetSize(120, 22)
+	panel.practice:SetPoint("TOPLEFT", LEFT_W - 120, -(TOP - 27))
+	panel.practice:SetText("Practice match")
+	panel.practice:SetScript("OnClick", Npcs.Practice)
 	panel.hints = Column(panel, RIGHT_X, RIGHT_W, "Hints you were given", "None yet. Some who don't play know someone who does.")
 	return panel
 end
@@ -459,7 +482,9 @@ end
 function Npcs.Refresh(panel)
 	local why, found = Npcs.CantPlay(), Npcs.Found()
 	local lines = { Npcs.last }
-	if why and #found > 0 then lines[#lines + 1] = why end
+	-- WHAT: Also with nobody found. WHY: The practice button is grey then, and the player must see why.
+	if why then lines[#lines + 1] = why end
+	panel.practice:SetEnabled(not why)
 	panel.answer:SetText(table.concat(lines, "\n"))
 	FillColumn(panel.found, found, ROW_H, NewOpponent, function(r, e)
 		r.foe = e

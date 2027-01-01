@@ -79,9 +79,12 @@ printed = {}
 SlashCmdList.COLLECTORSCODEX("ask")
 check("missing opponents file reported", #printed == 1 and printed[1]:find("restart", 1, true) and toggled == 3)
 local asked, isRetail = 0, ns.Game.IsRetail
-ns.CardNpcs = { Ask = function() asked = asked + 1 end }
+local practised = 0
+ns.CardNpcs = { Ask = function() asked = asked + 1 end, Practice = function() practised = practised + 1 end }
 SlashCmdList.COLLECTORSCODEX("Ask")
 check("/codex ask asks the target", asked == 1 and #printed == 1 and toggled == 3)
+SlashCmdList.COLLECTORSCODEX("practice")
+check("/codex practice opens a practice match", practised == 1 and asked == 1 and #printed == 1 and toggled == 3)
 ns.Game.IsRetail = function() return true end
 SlashCmdList.COLLECTORSCODEX("ask")
 check("on Retail it says the card game is only in Forever", asked == 1 and #printed == 2 and printed[2]:find("Forever", 1, true))
