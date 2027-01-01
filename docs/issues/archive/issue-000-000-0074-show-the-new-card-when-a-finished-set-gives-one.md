@@ -1,6 +1,6 @@
 # Issue #0074: Show the new card when a finished set gives one
 
-**Status:** open
+**Status:** closed
 **PRD:** N/A
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/74
 
