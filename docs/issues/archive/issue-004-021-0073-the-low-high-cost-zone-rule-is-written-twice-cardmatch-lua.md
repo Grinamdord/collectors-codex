@@ -1,6 +1,6 @@
 # Issue #0073: [P2] The low/high cost zone rule is written twice — CardMatch.lua
 
-**Status:** open
+**Status:** closed
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 021
 **GitHub:** https://github.com/Grinamdord/collectors-codex/issues/73
@@ -15,16 +15,19 @@ Add one function to `CardMatch.lua`, for example `Match.CostBonus(zone, card)`, 
 If only one copy is changed, the suggested hand no longer suits the rule the match is played by.
 
 ## Checklist
-- [ ] Confirm test coverage exists for the affected functions/branches
-- [ ] If coverage is missing, add tests first and commit them before touching production code
-- [ ] Add `Match.CostBonus` and use it in `Match.Effects`
-- [ ] Use it in `Worth` in `CardOpponent.lua`
-- [ ] Search for other copies of the same condition
-- [ ] Run this project's lint and test commands (per CLAUDE.md's Operational Commands section) after changes
-- [ ] Verify no regressions
+- [x] Confirm test coverage exists for the affected functions/branches
+- [x] If coverage is missing, add tests first and commit them before touching production code
+- [x] Add `Match.CostBonus` and use it in `Match.Effects`
+- [x] Use it in `Worth` in `CardOpponent.lua`
+- [x] Search for other copies of the same condition
+- [x] Run this project's lint and test commands (per CLAUDE.md's Operational Commands section) after changes
+- [x] Verify no regressions
 
 ## Parallelization
 None — every substantive checklist item touches an overlapping file, or there is only one. Work this issue sequentially.
 
 ## Working Log
 <!-- address-issue appends timestamped entries here -->
+
+### 2026-12-31 — Closed
+One test for suggested hands came first and passed on the old code; the check of the new function came with it.
