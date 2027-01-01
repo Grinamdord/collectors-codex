@@ -43,6 +43,9 @@ Match.ZONES = {
 	{ name = "Feralas", armor = LEATHER, rule = "chain", text = "Every flip chains, not only from cloth cards." },
 	{ name = "Tanaris", armor = PLATE, rule = "high", text = "Cards that cost 4 or more get +1 on every side.", short = "its high cost" },
 	{ name = "The Hinterlands", armor = PLATE, rule = "edge", text = "The four tiles between the corners give +1 on every side.", short = "the edge" },
+	{ name = "Teldrassil", armor = LEATHER, rule = "corner", text = "Corner tiles give +1 on every side.", short = "the corner" },
+	{ name = "Western Plaguelands", armor = CLOTH, rule = "row", text = "The middle row gives +1 on every side.", short = "the middle row" },
+	{ name = "Eastern Plaguelands", armor = PLATE, rule = "risen", text = "A card that has changed sides gets +1 on every side.", short = "having changed sides" },
 }
 
 -- WHAT: How many times a 5-5 is played on. WHY: PRD-004: two, so a match always ends.
@@ -94,12 +97,13 @@ function Match.Tiles(armor, random)
 end
 
 -- WHAT: A new match. `mine` and `theirs` are hands of five cards (from CardRules.Of), `first` is the side to start, `zone`
---       one of ZONES (none: no zone rule). Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held, from }, where
---       `from` is the side that placed it.
+--       one of ZONES (none: no zone rule). Side 1 is the player, side 2 the opponent. A placed card is { card, owner, held, from, at, gift, ate },
+--       where `from` is the side that placed it, `at` how many cards lay on the board then (itself too), `gift` that Forsaken
+--       flipped it, and `ate` how many cards Devourer flipped.
 -- WHY:  `cost` keeps what each hand cost at the start: it settles a match that stays level, when cards have changed sides.
 --       `start` keeps the hands and the first side as they were, for Match.Save.
 function Match.New(mine, theirs, tiles, first, zone)
-	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { Match.HandCost(mine), Match.HandCost(theirs) }, turn = first, first = first, placed = 0, replays = 0, log = {}, start = { {}, {}, first = first } }
+	local m = { board = {}, tiles = tiles or {}, zone = zone, hands = { {}, {} }, cost = { Match.HandCost(mine), Match.HandCost(theirs) }, turn = first, first = first, placed = 0, replays = 0, lost = {}, log = {}, start = { {}, {}, first = first } }
 	for i = 1, Match.HAND do
 		m.hands[1][i], m.hands[2][i] = mine[i], theirs[i]
 		m.start[1][i], m.start[2][i] = mine[i], theirs[i]
@@ -110,10 +114,10 @@ end
 -- WHAT: A copy that can be played on without touching the match. WHY: Previews and the opponent try moves this way.
 function Match.Copy(m)
 	local c = { board = {}, tiles = m.tiles, zone = m.zone, hands = { {}, {} }, cost = m.cost, turn = m.turn, first = m.first,
-		placed = m.placed, replays = m.replays, wide = m.wide, tie = m.tie, over = m.over, cheap = m.cheap, log = {} }
+		placed = m.placed, replays = m.replays, wide = m.wide, hush = m.hush, lost = { m.lost[1], m.lost[2] }, tie = m.tie, over = m.over, cheap = m.cheap, log = {} }
 	for i = 1, 9 do
 		local b = m.board[i]
-		if b then c.board[i] = { card = b.card, owner = b.owner, from = b.from, held = b.held } end
+		if b then c.board[i] = { card = b.card, owner = b.owner, from = b.from, held = b.held, at = b.at, gift = b.gift, ate = b.ate } end
 	end
 	for side = 1, 2 do for i, card in ipairs(m.hands[side]) do c.hands[side][i] = card end end
 	return c
@@ -126,7 +130,7 @@ end
 -- WHAT: How much a marked tile adds or takes: 1, or 2 in Desolace. WHY: The page prints it on the tile too.
 function Match.MarkWorth(m) return m.zone and m.zone.rule == "marks" and 2 or 1 end
 
--- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner or between two corners, or +2 in the centre, else 0.
+-- WHAT: What the match's zone rule adds on `tile` whatever lies there: +1 on a corner, between two corners or in the middle row, or +2 in the centre, else 0.
 -- WHY:  Apart from the card, so the page can mark the empty tile too.
 function Match.TileBonus(m, tile)
 	local rule = m.zone and m.zone.rule
@@ -134,6 +138,7 @@ function Match.TileBonus(m, tile)
 	if rule == "corner" and tile ~= 5 and tile % 2 == 1 then return 1 end
 	-- WHAT: The tiles between them are the even ones.
 	if rule == "edge" and tile % 2 == 0 then return 1 end
+	if rule == "row" and tile >= 4 and tile <= 6 then return 1 end
 	if rule == "centre" and tile == 5 then return 2 end
 	return 0
 end
@@ -161,8 +166,29 @@ local function Types(m)
 	return n
 end
 
+-- WHAT: How many cards were placed after the one on `tile`, 0 for an empty tile. WHY: For Wind-Up Yeti and Firewater. A card being
+--       placed counts at once, as it already lies there when the numbers are compared.
+local function After(m, tile) return m.board[tile] and Count(m) - (m.board[tile].at or Count(m)) or 0 end
+
+-- WHAT: Whether an enemy's Whispers at Court lies next to `tile`, for a card of `side`, and the ability that the card on `tile` has now: nil when it was silenced.
+-- WHY:  Every ability is asked for through these, so a silenced one does nothing anywhere. Whispers itself can't be silenced, or
+--       two of them side by side would have no answer. `hush` is set once such a card was placed, as this runs for every number.
+local function Silenced(m, tile, side)
+	if not m.hush then return false end
+	for _, n in ipairs(Match.NEAR[tile]) do
+		local b = m.board[n[1]]
+		if b and b.owner ~= side and b.card.ability == "whispers" then return true end
+	end
+	return false
+end
+local function Active(m, tile)
+	local b = m.board[tile]
+	if b.card.ability ~= "whispers" and Silenced(m, tile, b.owner) then return nil end
+	return b.card.ability
+end
+
 -- WHAT: The abilities that depend on the whole board or on the card itself: what each adds, from the match, the tile, the
---       side, `friends`, the number of that side's cards next to it, and the card.
+--       side, `friends` and `foes`, the numbers of that side's and of enemy cards next to it, and the card.
 -- WHY:  A table, so a new ability is one entry. Those that look at each neighbour are in Match.Effects.
 local BOARD = {
 	seasoning = function(m, tile) return m.tiles[tile] and 2 or 0 end,
@@ -187,51 +213,91 @@ local BOARD = {
 	end,
 	blood = function(_, _, _, friends) return friends * 2 end,
 	sandfury = function(m, _, side) local n, own = Count(m, side); return math.floor((n - own) / 2) end,
+	roots = function(_, _, _, friends) return -friends end,
+	cleave = function(_, _, _, _, _, foes) return foes >= 2 and 3 or 0 end,
+	tyrant = function(_, _, _, friends, _, foes) return friends + foes end,
+	yeti = function(m, tile) return math.min(3, After(m, tile)) end,
+	firewater = function(m, tile) return math.max(0, 3 - After(m, tile)) end,
+	devourer = function(m, tile) return m.board[tile] and m.board[tile].ate or 0 end,
+	summoner = function(m, _, side)
+		local n = 0
+		for i = 1, 9 do local b = m.board[i]; if b and b.owner == side and b.card.cost <= 3 then n = n + 1 end end
+		return math.min(3, n)
+	end,
 }
 
+-- WHAT: The abilities that reach cards further away. WHY: Looking at all nine tiles for every number would slow a hard
+--       opponent's search, so `m.wide` turns it on only once such a card has been placed.
+local WIDE = { blizzard = true, tax = true, guard = true, elune = true, gadgets = true, redemption = true, livingfire = true, order = true, portal = true }
+
+-- WHAT: Whether two tiles share a row or a column.
+local function InLine(a, b) return (a - 1) % 3 == (b - 1) % 3 or math.floor((a - 1) / 3) == math.floor((b - 1) / 3) end
+
 -- WHAT: What every side of `card` gains on `tile` for `side`: from the marked tile (+1, -1 or 0), from Linked (+1 or 0),
---       from the zone's rule (0 to 2), from Candlelight (+1 for each such card of the side next to it), from its own
---       ability (Bitter Rivals, Spare Change, Big Game Hunter and those in BOARD; 0 and up), and from other cards' abilities that
---       lower it (Hex, Bitter Brew, Blood Ritual, Blizzard, Dock Tax). `parts`, if given, gets what each of those took, by ability.
+--       from the zone's rule (0 to 2), from other cards' abilities that
+--       raise it (Candlelight, Highlord's Guard, Elune's Light, Gadgets, Poisoned Roots, Redemption, Forsaken), from its own
+--       ability (Bitter Rivals, Spare Change, Big Game Hunter and those in BOARD; only Poisoned Roots takes), and from other cards' abilities that
+--       lower it (Hex, Bitter Brew, Blood Ritual, Blizzard, Dock Tax, Poison, Living Fire, Emperor's Order, Shadow Portal). `parts`, if given, gets what each of those gave or took, by ability.
 -- WHY:  Six numbers, so the page can say where each comes from. Marked tiles are about armour, so they leave a character
 --       card alone. Candlelight works for whoever owns that card now.
 function Match.Effects(m, card, tile, side, parts)
-	local mark, linked, lit, own, lowered, friends = m.tiles[tile], 0, 0, 0, 0, 0
+	local mark, linked, lit, own, lowered, friends, foes = m.tiles[tile], 0, 0, 0, 0, 0, 0
 	local function Lower(ability, by)
 		lowered = lowered - by
 		if parts then parts[ability] = (parts[ability] or 0) - by end
 	end
-	local ability = card.ability
+	local function Raise(name, by)
+		lit = lit + by
+		if parts then parts[name] = (parts[name] or 0) + by end
+	end
+	local ability = not Silenced(m, tile, side) and card.ability or nil
+	local placed = m.board[tile]
 	local fromTile = (not mark or card.char) and 0 or (mark == card.armor and 1 or -1) * Match.MarkWorth(m)
 	for _, n in ipairs(Match.NEAR[tile]) do
 		local b = m.board[n[1]]
+		local other = b and Active(m, n[1])
+		if other == "poison" then Lower("poison", 2) end
 		if b and b.owner == side then
 			friends = friends + 1
 			if card.armor == MAIL then linked = 1 end
-			if b.card.ability == "candlelight" then lit = lit + 1 end
-			if b.card.ability == "blood" then Lower("blood", 1) end
+			if other == "candlelight" then Raise("candlelight", 1) end
+			if other == "roots" then Raise("roots", 2) end
+			if other == "blood" then Lower("blood", 1) end
 		elseif b then
+			foes = foes + 1
 			if ability == "rivals" then own = own + 1 end
 			if ability == "biggame" and b.card.cost >= 3 then own = 2 end
-			if b.card.ability == "hex" then Lower("hex", 1) end
-			if b.card.ability == "brew" and card.cost >= 2 then Lower("brew", 2) end
+			if other == "hex" then Lower("hex", 1) end
+			if other == "brew" and card.cost >= 2 then Lower("brew", 2) end
 		elseif ability == "change" then
 			own = own + 1
 		end
 	end
-	if BOARD[ability] then own = BOARD[ability](m, tile, side, friends, card) end
-	-- WHAT: Blizzard and Dock Tax reach over the whole board. WHY `wide`: Looking at all nine tiles for every number would slow
-	--       a hard opponent's search, so it is done only once such a card has been placed.
+	if BOARD[ability] then own = BOARD[ability](m, tile, side, friends, card, foes) end
+	if placed and placed.gift then Raise("forsaken", 2) end
+	-- WHAT: Whether the card lying here was placed by the other side.
+	local turned = placed and placed.from and placed.from ~= side
 	if m.wide then
+		local corner = tile ~= 5 and tile % 2 == 1
 		for i = 1, 9 do
 			local b = m.board[i]
-			if b and b.owner ~= side then
-				if b.card.ability == "blizzard" then Lower("blizzard", 1) end
-				if b.card.ability == "tax" and mark then Lower("tax", 2) end
+			local far = b and i ~= tile and WIDE[b.card.ability] and Active(m, i)
+			if far and b.owner == side then
+				if far == "guard" and InLine(i, tile) then Raise("guard", 1) end
+				if far == "elune" and corner then Raise("elune", 2) end
+				if far == "gadgets" and mark then Raise("gadgets", 2) end
+				if far == "redemption" and turned then Raise("redemption", 2) end
+			elseif far then
+				if far == "blizzard" then Lower("blizzard", 1) end
+				if far == "tax" and mark then Lower("tax", 2) end
+				if far == "livingfire" and InLine(i, tile) then Lower("livingfire", 1) end
+				if far == "order" and card.cost >= 5 then Lower("order", 2) end
+				if far == "portal" and corner then Lower("portal", 2) end
 			end
 		end
 	end
 	local zoned = Match.TileBonus(m, tile)
+	if turned and m.zone and m.zone.rule == "risen" then zoned = zoned + 1 end
 	if m.zone and (m.zone.rule == "low" and card.cost <= 2 or m.zone.rule == "high" and card.cost >= 4) then zoned = zoned + 1 end
 	return fromTile, linked, zoned, lit, own, lowered
 end
@@ -248,20 +314,23 @@ function Match.Value(m, tile, s)
 	return b.card.sides[s] + Match.Plus(m, b.card, tile, b.owner)
 end
 
--- WHAT: The abilities that lower other cards, in the order the reasons name them.
-local LOWERS = { "hex", "brew", "blood", "blizzard", "tax" }
+-- WHAT: The abilities that raise and those that lower other cards, in the order the reasons name them.
+local RAISES = { "candlelight", "guard", "elune", "gadgets", "roots", "redemption", "forsaken" }
+local LOWERS = { "hex", "brew", "blood", "blizzard", "tax", "poison", "livingfire", "order", "portal" }
 
 -- WHAT: Why a card's numbers differ from the printed ones on `tile`: a list like "-1 for the Mail tile", empty when they
 --       don't. WHY: Short parts, because up to four can apply at once and the page has room for two lines.
 function Match.Reasons(m, card, tile, side)
 	local parts = {}
-	local fromTile, linked, zoned, lit, own = Match.Effects(m, card, tile, side, parts)
+	local fromTile, linked, zoned, _, own = Match.Effects(m, card, tile, side, parts)
 	local out, mark = {}, ns.SetCatalogue.ARMOR[m.tiles[tile] or 0]
 	if fromTile ~= 0 then out[#out + 1] = (fromTile > 0 and "+" or "") .. fromTile .. " for the " .. mark .. " tile" end
 	if linked > 0 then out[#out + 1] = "+1 for Linked" end
 	if zoned > 0 then out[#out + 1] = "+" .. zoned .. " for " .. m.zone.short end
-	if lit > 0 then out[#out + 1] = "+" .. lit .. " for Candlelight" end
-	if own > 0 then out[#out + 1] = "+" .. own .. " for " .. card.trait[1] end
+	for _, ability in ipairs(RAISES) do
+		if parts[ability] then out[#out + 1] = "+" .. parts[ability] .. " for " .. ns.CardRules.ABILITIES[ability][1] end
+	end
+	if own ~= 0 then out[#out + 1] = (own > 0 and "+" or "") .. own .. " for " .. card.trait[1] end
 	for _, ability in ipairs(LOWERS) do
 		if parts[ability] then out[#out + 1] = parts[ability] .. " for " .. ns.CardRules.ABILITIES[ability][1] end
 	end
@@ -287,16 +356,18 @@ local STRIKES = {
 	ambush = { bonus = 2 },
 	stormhammer = { sure = true, chain = { sure = true } },
 	elixir = { top = true },
+	lightning = { bonus = 1, chain = PLAIN },
+	deadaim = { equal = true, sure = true },
 }
 
 -- WHAT: Whether the card on `tile` shrugs off a flip now: it can, or a friendly Big Bad Voodoo lies next to it, and it hasn't yet.
 local function Holds(m, tile)
 	local b = m.board[tile]
 	if b.held then return false end
-	if b.card.armor == PLATE or HOLDS[b.card.ability] then return true end
+	if b.card.armor == PLATE or HOLDS[Active(m, tile)] then return true end
 	for _, n in ipairs(Match.NEAR[tile]) do
 		local o = m.board[n[1]]
-		if o and o.owner == b.owner and o.card.ability == "voodoo" then return true end
+		if o and o.owner == b.owner and Active(m, n[1]) == "voodoo" then return true end
 	end
 	return false
 end
@@ -329,7 +400,8 @@ local function Step(m, from, equal, side, strike)
 		end
 	end
 	for _, tile in ipairs(held) do m.board[tile].held = true end
-	for _, tile in ipairs(flips) do m.board[tile].owner = side end
+	-- WHAT: A flipped card loses Forsaken's gift. WHY: It lasts only while the card stays on that side.
+	for _, tile in ipairs(flips) do m.board[tile].owner, m.board[tile].gift = side, nil end
 	return flips, held
 end
 
@@ -360,6 +432,7 @@ function Match.Replay(m)
 		table.insert(m.hands[b.owner], b.card)
 	end
 	m.first = 3 - m.first
+	m.lost = {}
 	m.board, m.placed, m.turn, m.tie, m.replays = {}, 0, m.first, nil, m.replays + 1
 	m.log[#m.log + 1] = { sudden = m.replays }
 	return true
@@ -379,20 +452,27 @@ function Match.Place(m, side, index, tile)
 	local card = m.hands[side][index]
 	if m.over or m.tie or m.turn ~= side or not card or m.board[tile] or not Match.NEAR[tile] then return nil end
 	table.remove(m.hands[side], index)
-	m.board[tile] = { card = card, owner = side, from = side }
-	m.wide = m.wide or card.ability == "blizzard" or card.ability == "tax"
+	m.board[tile] = { card = card, owner = side, from = side, at = Count(m) + 1 }
+	m.wide = m.wide or WIDE[card.ability]
+	m.hush = m.hush or card.ability == "whispers"
+	local ability = Active(m, tile)
 	-- WHAT: Arise!: the side's own cards next to it come back before the numbers are compared. They count as flips, but strike nobody.
 	local back = {}
-	if card.ability == "arise" then
+	if ability == "arise" then
 		for _, n in ipairs(Match.NEAR[tile]) do
 			local b = m.board[n[1]]
-			if b and b.owner ~= side and b.from == side then b.owner = side; back[#back + 1] = n[1] end
+			if b and b.owner ~= side and b.from == side then b.owner, b.gift = side, nil; back[#back + 1] = n[1] end
 		end
 	end
+	-- WHAT: Turn Back Time: the last card this side lost, if the enemy still has it, comes back the same way.
+	local last = ability == "turnback" and m.lost[side]
+	if last and m.board[last].owner ~= side then m.board[last].owner, m.board[last].gift = side, nil; back[1] = last end
 	local rule = m.zone and m.zone.rule
-	local strike = STRIKES[card.ability] or PLAIN
+	local strike = STRIKES[ability] or PLAIN
 	-- WHAT: Cunning: leather wins equal numbers, and in Winterspring every card, but only the card just placed.
 	local flips, held = Step(m, { tile }, card.armor == LEATHER or strike.equal or rule == "equal", side, strike)
+	if ability == "forsaken" then for _, t in ipairs(flips) do m.board[t].gift = true end end
+	if ability == "devourer" then m.board[tile].ate = math.min(3, #flips) end
 	local chain = {}
 	local follow = strike.chain or (card.armor == CLOTH or rule == "chain") and PLAIN
 	if follow and #flips > 0 then
@@ -402,6 +482,12 @@ function Match.Place(m, side, index, tile)
 		chain, more = Step(m, flips, follow.equal, side, follow)
 		for _, t in ipairs(more) do held[#held + 1] = t end
 	end
+	-- WHAT: The last card the other side lost: of several flipped together, the one that costs most.
+	local lost
+	for _, t in ipairs(#chain > 0 and chain or flips) do
+		if not lost or m.board[t].card.cost > m.board[lost].card.cost then lost = t end
+	end
+	if lost then m.lost[3 - side] = lost end
 	for _, t in ipairs(back) do flips[#flips + 1] = t end
 	m.placed, m.turn = m.placed + 1, 3 - side
 	if m.placed == 9 then Finish(m) end

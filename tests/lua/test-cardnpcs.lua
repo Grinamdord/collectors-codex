@@ -125,9 +125,9 @@ for _, e in ipairs(ns.CardNpcs.LIST) do
 		drops[e.group] = (drops[e.group] or 0) + (e.enemy and 1 or 0)
 	end
 end
-check("in every level group both sides can meet the same number, and at least two drop their card", table.concat(even, ",") == "0,0,0,0,0" and table.concat(drops, ",") == "2,2,2,2,3", table.concat(even, ",") .. " " .. table.concat(drops, ","))
+check("in every level group both sides can meet the same number, and at least two drop their card", table.concat(even, ",") == "0,0,0,0,0,0" and table.concat(drops, ",") == "2,2,2,2,3,7", table.concat(even, ",") .. " " .. table.concat(drops, ","))
 check("each side has hints", led.Alliance >= 1 and led.Horde >= 1)
-check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 21 and #ns.CardOpponent.OWNERS == 32 and ns.CardOpponent.Find("hogger") == nil)
+check("loading the files again adds nobody twice, and an enemy is no opponent", #ns.CardOpponent.LIST == 34 and #ns.CardOpponent.OWNERS == 52 and ns.CardOpponent.Find("hogger") == nil)
 
 -- WHAT: Before anyone is found.
 ns.OpenPage("cards")

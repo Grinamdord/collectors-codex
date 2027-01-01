@@ -106,10 +106,10 @@ for _, z in ipairs(M.ZONES) do Z[z.name] = z end
 local function In(zone, ...) local x = On(...); x.zone = Z[zone]; return x end
 local known = true
 for _, z in ipairs(M.ZONES) do if not ns.Zones.Range(z.name) or z.text == "" or not ns.SetCatalogue.ARMOR[z.armor] then known = false end end
-check("sixteen zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 16 and known)
+check("nineteen zones, all known to the zone list, each with a text and an armour type", #M.ZONES == 19 and known)
 -- WHAT: The zones' order. WHY: A saved match names its zone by number, so a new one may only be added at the end.
 local order = {}; for i, z in ipairs(M.ZONES) do order[i] = z.name end
-check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades,Duskwood,Hillsbrad Foothills,Dustwallow Marsh,Desolace,Feralas,Tanaris,The Hinterlands", table.concat(order, ","))
+check("the zones keep their numbers", table.concat(order, ",") == "Elwynn Forest,Westfall,The Barrens,Winterspring,Stranglethorn Vale,Burning Steppes,Durotar,Dun Morogh,Tirisfal Glades,Duskwood,Hillsbrad Foothills,Dustwallow Marsh,Desolace,Feralas,Tanaris,The Hinterlands,Teldrassil,Western Plaguelands,Eastern Plaguelands", table.concat(order, ","))
 local function Plain(zone) local x = In(zone, Card(4), { { 2, 2, Card(4) }, { 3, 2, Card(3) } }); M.Place(x, 1, 1, 1); return Owners(x, 2, 3) end
 check("Elwynn Forest and Durotar: nothing changes", Plain("Elwynn Forest") == "22" and Z["Elwynn Forest"].rule == nil and Plain("Durotar") == "22")
 check("Dun Morogh raises corners, in Tirisfal Glades equal numbers win", Plain("Dun Morogh") == "12" and M.TileBonus({ zone = Z["Dun Morogh"] }, 1) == 1 and M.TileBonus({ zone = Z["Dun Morogh"] }, 5) == 0
@@ -432,6 +432,107 @@ check("Blood Ritual: +2 for each friend next to it, who get -1; enemies don't", 
 local sand = With("sandfury")
 m = On(Card(1), { { 1, 2, Card(1) }, { 2, 2, Card(1) }, { 3, 2, Card(1) }, { 4, 1, Card(1) } })
 check("Sandfury: +1 for every two enemy cards, rounded down", M.Plus(m, sand, 9, 1) == 1 and M.Plus(m, sand, 9, 2) == 0)
+
+-- WHAT: The boards and abilities of #69.
+m = On(Card(5), {}); m.zone = Z["Western Plaguelands"]
+local rows = {}; for i = 1, 9 do rows[i] = M.TileBonus(m, i) end
+check("Western Plaguelands: +1 on the middle row only", table.concat(rows) == "000111000" and M.Reasons(m, Card(4), 4, 1)[1] == "+1 for the middle row", table.concat(rows))
+check("Teldrassil plays like the Barrens", Z["Teldrassil"].rule == "corner")
+m = On(Card(5), { { 2, 2, Card(3) } }); m.zone, m.board[2].from = Z["Eastern Plaguelands"], 2
+check("Eastern Plaguelands: a card where it was placed gets nothing", M.Plus(m, m.board[2].card, 2, 2) == 0)
+M.Place(m, 1, 1, 1)
+check("and +1 once it changed sides", Owners(m, 2) == "1" and M.Plus(m, m.board[2].card, 2, 1) == 1 and M.Plus(m, m.board[1].card, 1, 1) == 0 and M.Reasons(m, m.board[2].card, 2, 1)[1] == "+1 for having changed sides")
+
+-- WHAT: Abilities that reach further: the card with one is placed on `tile`, the others lie there already.
+local function Reach(ability, tile, cards, tiles) local x = On(With(ability), cards, tiles); M.Place(x, 1, 1, tile); return x end
+local function Gain(x, tile) return M.Plus(x, x.board[tile].card, tile, x.board[tile].owner) end
+m = Reach("guard", 1, { { 3, 1, Card(4) }, { 7, 1, Card(4) }, { 5, 1, Card(4) }, { 2, 2, Card(9) } })
+check("Highlord's Guard: +1 in its row and column, not for itself, enemies or the rest", Gain(m, 3) == 1 and Gain(m, 7) == 1 and Gain(m, 5) == 0 and Gain(m, 2) == 0 and Gain(m, 1) == 0 and M.Reasons(m, Card(4), 3, 1)[1] == "+1 for Highlord's Guard")
+m = Reach("elune", 1, { { 9, 1, Card(4) }, { 5, 1, Card(4) }, { 6, 1, Card(4) }, { 3, 2, Card(9) } })
+check("Elune's Light: +2 for your other cards on corners", Gain(m, 9) == 2 and Gain(m, 5) == 0 and Gain(m, 6) == 0 and Gain(m, 3) == 0 and Gain(m, 1) == 0)
+m = Reach("gadgets", 1, { { 9, 1, With("curse") }, { 5, 1, Card(4) }, { 3, 2, Card(9, CLOTH) } }, { [1] = CLOTH, [3] = CLOTH, [9] = MAIL })
+check("Gadgets: +2 for your other cards on marked tiles, character cards too", Gain(m, 9) == 2 and Gain(m, 5) == 0 and Gain(m, 3) == 1 and Gain(m, 1) == 0)
+m = Reach("redemption", 1, { { 9, 1, Card(4) }, { 5, 1, Card(4) }, { 3, 2, Card(9) } })
+m.board[9].from, m.board[5].from, m.board[3].from = 2, 1, 1
+check("Redemption: +2 for your cards that the enemy placed", Gain(m, 9) == 2 and Gain(m, 5) == 0 and Gain(m, 3) == 0 and M.Reasons(m, Card(4), 9, 1)[1] == "+2 for Redemption")
+m = Reach("livingfire", 1, { { 3, 2, Card(9) }, { 7, 2, Card(9) }, { 5, 2, Card(9) }, { 4, 1, Card(4) } })
+check("Living Fire: -1 for enemies in its row and column", Gain(m, 3) == -1 and Gain(m, 7) == -1 and Gain(m, 5) == 0 and Gain(m, 4) == 0 and M.Reasons(m, Card(9), 3, 2)[1] == "-1 for Living Fire")
+m = Reach("order", 1, { { 9, 2, Cost(5, 9) }, { 3, 2, Cost(6, 9) }, { 5, 2, Cost(4, 9) }, { 7, 1, Cost(6, 9) } })
+check("Emperor's Order: -2 for enemies of cost 5 or 6", Gain(m, 9) == -2 and Gain(m, 3) == -2 and Gain(m, 5) == 0 and Gain(m, 7) == 0)
+m = Reach("portal", 5, { { 9, 2, Card(9) }, { 6, 2, Card(9) }, { 7, 1, Card(9) } })
+check("Shadow Portal: -2 for enemies on corners", Gain(m, 9) == -2 and Gain(m, 6) == 0 and Gain(m, 7) == 0 and Gain(M.Copy(m), 9) == -2)
+m = On(Card(1), { { 5, 1, With("roots") }, { 2, 1, Card(4) }, { 4, 1, Card(4) }, { 6, 2, Card(4) }, { 9, 1, Card(4) } })
+check("Poisoned Roots: +2 for your cards next to it, -1 for itself for each", Gain(m, 2) == 2 and Gain(m, 9) == 0 and Gain(m, 6) == 0 and Gain(m, 5) == -2 and M.Reasons(m, m.board[5].card, 5, 1)[1] == "-2 for Poisoned Roots")
+m.board[5].card = With("poison")
+check("Poison: -2 for every card next to it, its own side's too", Gain(m, 2) == -2 and Gain(m, 6) == -2 and Gain(m, 9) == 0 and Gain(m, 5) == 0)
+m.board[5].card = With("tyrant")
+check("Tyrant King: +1 for each card next to it, whoever owns it", Gain(m, 5) == 3)
+m.board[5].card = With("cleave")
+check("Cleave: nothing beside one enemy", Gain(m, 5) == 0)
+m.board[4].owner = 2
+check("+3 beside two", Gain(m, 5) == 3 and M.Reasons(m, m.board[5].card, 5, 1)[1] == "+3 for Cleave")
+m = On(With("summoner"), { { 1, 1, Card(4) }, { 9, 1, Cost(4, 4) }, { 3, 2, Card(4) } })
+check("Summoner: +1 for each of your cards of cost 3 or less, wherever it lies", M.Plus(m, With("summoner"), 5, 1) == 1)
+for _, i in ipairs({ 2, 4, 6, 7 }) do m.board[i] = { card = Card(1), owner = 1 } end
+check("up to +3", M.Plus(m, With("summoner"), 5, 1) == 3)
+
+-- WHAT: Abilities of the moment: what a placed card's own strike does.
+m = On(With("lightning"), { { 2, 2, Card(4) }, { 3, 2, Card(3) } })
+e = M.Place(m, 1, 1, 1)
+check("Chain Lightning: +1 when placed, its flips chain, and afterwards it has no +1", Owners(m, 2, 3) == "11" and #e.chain == 1 and Gain(m, 1) == 0, Owners(m, 2, 3))
+m = On(With("deadaim"), { { 2, 2, Card(4, PLATE) }, { 4, 2, Card(5) } })
+e = M.Place(m, 1, 1, 1)
+check("Dead Aim: equal numbers win and plate can't hold; a higher number still can", Owners(m, 2, 4) == "12" and #e.held == 0)
+m = On(With("forsaken"), { { 2, 2, Card(3) } })
+M.Place(m, 1, 1, 1)
+check("Forsaken: what it flipped gets +2", Owners(m, 2) == "1" and Gain(m, 2) == 2 and Gain(M.Copy(m), 2) == 2 and M.Reasons(m, Card(3), 2, 1)[1] == "+2 for Forsaken")
+m.hands[2][1] = Card(6); M.Place(m, 2, 1, 3)
+check("until it is flipped back", Owners(m, 2) == "2" and Gain(m, 2) == 0)
+m = On(With("devourer"), { { 2, 2, Card(1) }, { 4, 2, Card(1) }, { 6, 2, Card(1) }, { 8, 2, Card(1) } })
+M.Place(m, 1, 1, 5)
+check("Devourer: +1 for each card it flipped, up to +3, kept in a copy", Gain(m, 5) == 3 and Gain(M.Copy(m), 5) == 3)
+-- WHAT: Two that change with every card placed after them, whoever places it.
+for _, w in ipairs({ { "yeti", "0,1,2,3,3", "Wind-Up Yeti: grows by 1 with each card after it, up to +3" }, { "firewater", "3,2,1,0,0", "Firewater: +3 that fades by 1 with each card after it" } }) do
+	m = On(With(w[1]), {})
+	M.Place(m, 1, 1, 1)
+	local seen = { Gain(m, 1) }
+	for i, t in ipairs({ 9, 3, 7, 6 }) do M.Place(m, i % 2 == 1 and 2 or 1, 1, t); seen[i + 1] = Gain(m, 1) end
+	check(w[3], table.concat(seen, ",") == w[2], table.concat(seen, ","))
+end
+check("Firewater is there before it is placed, the yeti's gain isn't", M.Plus(On(Card(1), {}), With("firewater"), 1, 1) == 3 and M.Plus(On(Card(1), {}), With("yeti"), 1, 1) == 0)
+
+-- WHAT: Turn Back Time: side 2 flips two cards at once, then side 1 takes back the dearer one.
+local function Lost(mine)
+	local x = On(mine, { { 2, 1, Card(1) }, { 4, 1, Cost(3, 1) }, { 9, 2, Card(1) } })
+	x.turn, x.hands[2][1] = 2, Card(5)
+	M.Place(x, 2, 1, 1)
+	return x
+end
+m = Lost(With("turnback"))
+local taken = Owners(m, 2, 4)
+e = M.Place(M.Copy(m), 1, 1, 8)
+check("Turn Back Time: the last card the enemy flipped comes back, the dearest of several, also in a copy", taken == "22" and #e.flips == 2 and e.flips[2] == 4, #e.flips)
+M.Place(m, 1, 1, 8)
+check("and only that one", Owners(m, 2, 4) == "21")
+m = On(With("turnback"), { { 9, 2, Card(1) } })
+check("nothing lost yet: it places like any card", #M.Place(m, 1, 1, 1).flips == 0)
+
+-- WHAT: Whispers at Court: abilities next to it stop, each kind of them, and start again when it is gone.
+m = Reach("whispers", 5, { { 2, 2, With("hex") }, { 3, 1, Card(4) }, { 4, 2, With("rivals") }, { 9, 2, With("blizzard") }, { 6, 2, With("endurance") } })
+m.wide, m.board[6].held = true, true
+check("Whispers at Court: neighbours, whole-board reach and own gains", Gain(m, 3) == -1 and Gain(m, 4) == 0 and Gain(m, 6) == 0 and Gain(m, 5) == -1, Gain(m, 3) .. " " .. Gain(m, 5))
+m.board[5].owner = 2
+check("on your side it silences nobody of yours", Gain(m, 3) == -2 and Gain(m, 6) == 1)
+m = Reach("whispers", 5, { { 2, 2, With("getsup") }, { 7, 1, With("whispers") } })
+m.board[2].owner = 2
+m.turn, m.hands[1][1] = 1, Card(9)
+check("a silenced card shrugs off nothing", #M.Place(m, 1, 1, 1).held == 0 and Owners(m, 2) == "1")
+m = Reach("whispers", 5, { { 2, 1, Card(1) }, { 3, 2, Card(1) } })
+m.hands[2][1] = With("ambush"); m.turn = 2
+M.Place(m, 2, 1, 4)
+check("a card placed next to it can't use its ability", Owners(m, 5) == "1")
+m = Reach("whispers", 5, { { 2, 2, With("whispers") }, { 1, 1, With("closing") } })
+check("two of them don't silence each other", m.board[2].owner == 2 and M.Plus(On(Card(1), {}), With("longbow"), 1, 1) == 2 and (function() m.board[1].card = With("longbow"); return Gain(m, 1) end)() == 0)
 
 -- WHAT: The opponent's cards: every set of his type, in Bronze, finished or not.
 local function Set(key, name, armor, n, have) local s = { key = key, name = name, armor = armor, total = n, collected = have, minLevel = 5, maxLevel = 5, pieces = {} }; for i = 1, n do s.pieces[i] = { id = i, rl = 5 } end; return s end

@@ -37,7 +37,7 @@ function Help.Columns()
 		{
 			{ "Armour types", table.concat(armors, "\n") },
 			{ "Marked tiles", "Three tiles carry an armour type. Cards of that type get +1 on every side there, others -1." },
-			{ "Zones", "Each match is played in a zone. Two of its marked tiles have the armour type in brackets.\n" .. table.concat(zones, "\n") },
+			{ "Zones", "Each match is in a zone. Two marked tiles have the armour in brackets.\n" .. table.concat(zones, "\n") },
 		},
 	}
 end

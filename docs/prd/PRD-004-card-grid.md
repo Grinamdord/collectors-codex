@@ -292,7 +292,7 @@ These go into the glossary when the first issue that uses them is done.
 | ✅ | 014 | [#0066](https://github.com/Grinamdord/collectors-codex/issues/66) | First release of the card game | [#55](https://github.com/Grinamdord/collectors-codex/issues/55), [#56](https://github.com/Grinamdord/collectors-codex/issues/56), [#65](https://github.com/Grinamdord/collectors-codex/issues/65) |
 | ✅ | 015 | [#0067](https://github.com/Grinamdord/collectors-codex/issues/67) | Opponents for levels 11-30 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |
 | ✅ | 016 | [#0068](https://github.com/Grinamdord/collectors-codex/issues/68) | Opponents for levels 31-50 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |
-| ⬜ | 017 | [#0069](https://github.com/Grinamdord/collectors-codex/issues/69) | Opponents for levels 51-60 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |
+| ✅ | 017 | [#0069](https://github.com/Grinamdord/collectors-codex/issues/69) | Opponents for levels 51-60 | [#66](https://github.com/Grinamdord/collectors-codex/issues/66) |
 
 ---
 
