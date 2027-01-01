@@ -543,11 +543,11 @@ local sets = { Set("stem:Flax:1:5", "Flax", 1, 5, 0), Set("stem:Small:1:5", "Sma
 local theirs = O.Cards(sets, O.Find("pestle"))
 check("his cards: his armour type, five or more items, each with a person, collected or not", #theirs == 2 and theirs[2].person.shared and theirs[1].set == sets[1] and theirs[1].edition == "Bronze" and not ns.People.GivesCard(sets[1]))
 
--- WHAT: Whole matches, computer against computer, ten in each zone, with sudden death when it comes to that.
+-- WHAT: Whole matches, computer against computer, three in each zone, with sudden death when it comes to that.
 local clean, wins, replays = true, { [0] = 0, 0, 0 }, 0
-for g = 1, 60 do
+for g = 1, 3 * #M.ZONES do
 	local g1, g2 = O.Hand(pool, 15, 3, math.random), O.Hand(pool, 15, 3, math.random)
-	local zone = M.ZONES[g % 6 + 1]
+	local zone = M.ZONES[g % #M.ZONES + 1]
 	m = M.New(g1, g2, M.Tiles(zone.armor, math.random), g % 2 + 1, zone)
 	for turn = 1, 27 do
 		if m.tie then M.Replay(m); replays = replays + 1 end
@@ -557,7 +557,7 @@ for g = 1, 60 do
 	end
 	if not m.over or #m.log ~= 9 + 10 * m.replays or m.replays > 2 or #m.hands[1] + #m.hands[2] ~= 1 then clean = false else wins[m.over] = wins[m.over] + 1 end
 end
-check("60 matches: nine legal moves on each board, always ten cards in all, then a result", clean)
+check("three matches in every zone: nine legal moves on each board, always ten cards in all, then a result", clean)
 check("both sides can win, and sudden death happens", wins[1] > 0 and wins[2] > 0 and replays > 0, wins[1] .. "-" .. wins[2] .. ", " .. replays .. " replays")
 check("no move when it isn't his turn or the match is over", O.Move(m, m.turn, math.random) == nil and O.Move(On(Card(1), {}), 2, math.random) == nil)
 m = On(Card(5), { { 2, 1, Card(1) }, { 4, 1, Card(1) }, { 6, 1, Card(9) } })
@@ -586,8 +586,9 @@ local function Until(empty, z)
 	return x
 end
 local exact, winsThere, lostWins = true, 0, 0
-for g = 1, 36 do
-	local x = Until(g % 4 + 1, g % 6 + 1)
+-- WHAT: Two matches in every zone, with one to four empty tiles.
+for g = 1, 2 * #M.ZONES do
+	local x = Until(g % 4 + 1, g % #M.ZONES + 1)
 	local side, value = x.turn, Truth(x, x.turn)
 	local i, t = O.Move(x, side, math.random, true)
 	local _, after = M.Preview(x, side, i, t)
@@ -610,8 +611,15 @@ check("the winning card for the last tile, whatever the luck", O.Move(m, 2, func
 -- WHAT: The same luck twice: a fixed row of numbers. WHY: Both searches must differ in nothing but the pauses.
 local function Luck(seed) return function() seed = (seed * 137 + 59) % 1009; return seed / 1009 end end
 local same, pauses = true, 0
-for g = 1, 6 do
-	local x = Until(({ 9, 8, 7, 5, 4, 2 })[g], g)
+-- WHAT: One zone for each rule, by its number, and the empty tiles there. WHY: The full search slows with empty tiles, so only
+--       some start early.
+local RULED = { { 1, 9 }, { 2, 8 }, { 3, 7 }, { 4, 5 }, { 5, 4 }, { 6, 2 }, { 10, 5 }, { 13, 7 }, { 15, 4 }, { 18, 5 }, { 19, 4 } }
+local ruled, rules = {}, 0
+for _, r in ipairs(RULED) do ruled[M.ZONES[r[1]].rule or "none"] = true end
+for _, z in ipairs(M.ZONES) do if not ruled[z.rule or "none"] then rules = rules + 1 end end
+check("the paused searches below cover every zone rule", rules == 0, rules .. " zones left out")
+for g, r in ipairs(RULED) do
+	local x = Until(r[2], r[1])
 	local log = #x.log
 	local i1, t1 = O.Move(x, x.turn, Luck(g), true)
 	local co = coroutine.create(function() return O.Move(x, x.turn, Luck(g), true, coroutine.yield) end)
