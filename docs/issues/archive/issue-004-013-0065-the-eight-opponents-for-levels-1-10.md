@@ -1,6 +1,6 @@
 # Issue #65: The eight opponents for levels 1-10
 
-**Status:** open
+**Status:** closed
 **Type:** HITL
 **PRD:** [PRD-004](docs/prd/PRD-004-card-grid.md)
 **PRD Issue #:** 013
